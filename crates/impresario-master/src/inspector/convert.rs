@@ -28,6 +28,12 @@ const MAX_DEPTH: u32 = 80;
 const MAX_TEXT_CHARS: usize = 4_096;
 /// Maximum characters kept in a node's platform-native `raw` payload.
 const MAX_RAW_CHARS: usize = 16_384;
+/// Maximum characters kept in a Flutter widget type.
+const MAX_WIDGET_TYPE_CHARS: usize = 128;
+/// Maximum characters kept in a Flutter widget key.
+const MAX_WIDGET_KEY_CHARS: usize = 256;
+/// Maximum characters kept in a Flutter widget source location.
+const MAX_SOURCE_LOCATION_CHARS: usize = 512;
 /// Maximum characters kept in a device name or degraded message.
 const MAX_MESSAGE_CHARS: usize = 1_024;
 /// Maximum number of degraded entries emitted, including the summary.
@@ -389,6 +395,24 @@ fn node_from_proto(
     normalized.secure = node.secure;
     sanitize_optional_into(&mut normalized.css_selector, &node.css_selector, &mut flags);
     sanitize_optional_into(&mut normalized.xpath, &node.xpath, &mut flags);
+    sanitize_optional_into_with(
+        &mut normalized.widget_type,
+        &node.widget_type,
+        MAX_WIDGET_TYPE_CHARS,
+        &mut flags,
+    );
+    sanitize_optional_into_with(
+        &mut normalized.widget_key,
+        &node.widget_key,
+        MAX_WIDGET_KEY_CHARS,
+        &mut flags,
+    );
+    sanitize_optional_into_with(
+        &mut normalized.source_location,
+        &node.source_location,
+        MAX_SOURCE_LOCATION_CHARS,
+        &mut flags,
+    );
 
     let (raw, truncated) = sanitize_text(&node.raw, MAX_RAW_CHARS);
     flags.raw = truncated;
@@ -425,12 +449,27 @@ fn sanitize_optional_into(target: &mut Option<String>, value: &str, flags: &mut 
 }
 
 fn sanitize_optional(value: &str) -> (Option<String>, bool) {
-    let (text, truncated) = sanitize_message(value, MAX_TEXT_CHARS);
+    sanitize_optional_with(value, MAX_TEXT_CHARS)
+}
+
+fn sanitize_optional_with(value: &str, limit: usize) -> (Option<String>, bool) {
+    let (text, truncated) = sanitize_message(value, limit);
     if text.trim().is_empty() {
         (None, truncated)
     } else {
         (Some(text), truncated)
     }
+}
+
+fn sanitize_optional_into_with(
+    target: &mut Option<String>,
+    value: &str,
+    limit: usize,
+    flags: &mut NodeFlags,
+) {
+    let (text, truncated) = sanitize_optional_with(value, limit);
+    *target = text;
+    flags.other |= truncated;
 }
 
 /// Strip all control characters and truncate to `limit` characters. Used for
@@ -667,6 +706,56 @@ mod tests {
                 "unexpected focus model for {platform}"
             );
         }
+    }
+
+    #[test]
+    fn normalizes_flutter_widget_metadata() {
+        let response = pb::InspectorSnapshotResponse {
+            nodes: vec![
+                pb::InspectorNode {
+                    id: 1,
+                    parent_id: 0,
+                    widget_type: "ElevatedButton".to_string(),
+                    widget_key: "['go']".to_string(),
+                    source_location: "lib/main.dart:12:5".to_string(),
+                    ..Default::default()
+                },
+                pb::InspectorNode {
+                    id: 2,
+                    parent_id: 1,
+                    widget_type: "x".repeat(MAX_WIDGET_TYPE_CHARS + 8),
+                    widget_key: "k".repeat(MAX_WIDGET_KEY_CHARS + 8),
+                    source_location: "s".repeat(MAX_SOURCE_LOCATION_CHARS + 8),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let snapshot = snapshot_from_proto(&response, &device());
+        let button = snapshot.find(1).expect("button");
+        assert_eq!(button.widget_type.as_deref(), Some("ElevatedButton"));
+        assert_eq!(button.widget_key.as_deref(), Some("['go']"));
+        assert_eq!(
+            button.source_location.as_deref(),
+            Some("lib/main.dart:12:5")
+        );
+
+        let truncated = snapshot.find(2).expect("truncated");
+        assert_eq!(
+            truncated.widget_type.as_deref().map(str::len),
+            Some(MAX_WIDGET_TYPE_CHARS)
+        );
+        assert_eq!(
+            truncated.widget_key.as_deref().map(str::len),
+            Some(MAX_WIDGET_KEY_CHARS)
+        );
+        assert_eq!(
+            truncated.source_location.as_deref().map(str::len),
+            Some(MAX_SOURCE_LOCATION_CHARS)
+        );
+        assert!(snapshot.degraded.iter().any(|entry| {
+            entry.reason == DegradedReason::Partial && entry.message.contains("truncated")
+        }));
     }
 
     #[test]
@@ -1010,6 +1099,21 @@ mod tests {
                     escapes_clip: flags & 4_194_304 != 0,
                     depth: flags % 100,
                     text_truncated: flags & 8_388_608 != 0,
+                    widget_type: if flags & 16_777_216 != 0 {
+                        name.clone()
+                    } else {
+                        String::new()
+                    },
+                    widget_key: if flags & 33_554_432 != 0 {
+                        name.clone()
+                    } else {
+                        String::new()
+                    },
+                    source_location: if flags & 67_108_864 != 0 {
+                        format!("{name}:1:1")
+                    } else {
+                        String::new()
+                    },
                 }
             })
     }
@@ -1119,6 +1223,15 @@ mod tests {
                 }
                 for raw in node.raw.values() {
                     assert!(raw.chars().count() <= MAX_RAW_CHARS);
+                }
+                if let Some(value) = node.widget_type.as_deref() {
+                    assert!(value.chars().count() <= MAX_WIDGET_TYPE_CHARS);
+                }
+                if let Some(value) = node.widget_key.as_deref() {
+                    assert!(value.chars().count() <= MAX_WIDGET_KEY_CHARS);
+                }
+                if let Some(value) = node.source_location.as_deref() {
+                    assert!(value.chars().count() <= MAX_SOURCE_LOCATION_CHARS);
                 }
 
                 if node.parent_id == 0 {

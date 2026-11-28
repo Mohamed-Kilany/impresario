@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import 'options.dart';
 import 'semantics.dart';
+import 'widget_info.dart';
 
 /// A viewport-pruned, normalized Flutter semantics snapshot.
 ///
@@ -142,6 +143,9 @@ class ImpresarioSnapshot {
         : Matrix4.diagonal3Values(dpr, dpr, 1.0);
     final rootInverse = Matrix4.copy(rootMatrix)..invert();
     final viewport = Rect.fromLTWH(0, 0, size.width, size.height);
+    final widgets = options.includeWidgets
+        ? captureWidgetInfo()
+        : const <int, ImpresarioWidgetInfo>{};
     final walker = _Walker(options: options, viewport: viewport);
     final candidate = walker.visit(root, null, rootInverse, viewport, 0);
 
@@ -158,7 +162,7 @@ class ImpresarioSnapshot {
           node.data.flagsCollection.isFocused == ui.Tristate.isTrue) {
         focusedId = id;
       }
-      nodes.add(_nodeJson(node, id, parentId, depth, options));
+      nodes.add(_nodeJson(node, id, parentId, depth, options, widgets));
       for (final child in node.children) {
         emit(child, id, depth + 1);
       }
@@ -331,11 +335,13 @@ Map<String, Object?> _nodeJson(
   int parentId,
   int depth,
   ImpresarioSnapshotOptions options,
+  Map<int, ImpresarioWidgetInfo> widgets,
 ) {
   final data = candidate.data;
   final flags = data.flagsCollection;
   final actions = data.actions;
   final secure = flags.isObscured;
+  final widget = widgets[candidate.node.id];
   final label = _normalize(data.label);
   final value = secure && !options.includeSecureValues
       ? ''
@@ -388,6 +394,9 @@ Map<String, Object?> _nodeJson(
     'escapes_clip': false,
     'depth': depth,
     'text_truncated': text.length < label.length,
+    'widget_type': _cap(widget?.type ?? '', 128),
+    'widget_key': _cap(widget?.key ?? '', 256),
+    'source_location': _cap(widget?.sourceLocation ?? '', 512),
   };
 }
 

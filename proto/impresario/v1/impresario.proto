@@ -268,6 +268,7 @@ message InspectorSnapshotRequest {
   bool include_screenshot = 6;           // embed a frame in the response
   bool screenshot_only = 7;              // return only a frame; nodes are empty
   uint32 screenshot_scale = 8;           // percent (1-100), 0 = 100
+  bool include_widgets = 9;              // Flutter widget metadata (debug/profile)
 }
 
 message InspectorRect { float x = 1; float y = 2; float w = 3; float h = 4; }
@@ -312,6 +313,11 @@ message InspectorNode {
   bool escapes_clip = 36;                // fixed/sticky/transformed overlay
   uint32 depth = 37;                     // 0-based tree depth
   bool text_truncated = 38;              // text was clipped for transport
+  // Flutter widget-inspector metadata (INS-6.3). Empty outside debug/profile
+  // Flutter builds or when include_widgets is off.
+  string widget_type = 39;               // closest user widget runtime type
+  string widget_key = 40;                // widget key rendered as text
+  string source_location = 41;           // file:line:column (debug builds)
 }
 
 message InspectorSnapshotResponse {

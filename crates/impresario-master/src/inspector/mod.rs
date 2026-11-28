@@ -712,6 +712,10 @@ impl Snapshotter {
             include_screenshot,
             screenshot_only: false,
             screenshot_scale: u32::from(self.shared.config.inspector.screenshot_scale),
+            // Flutter Layer B opts in to widget metadata for the details pane
+            // (INS-6.3). Layer A agents ignore the field, and the package only
+            // walks the widget tree when it is set.
+            include_widgets: true,
         };
         // Layer B first (INS-6.2). The bridge is tree-only, so a screenshot
         // request must go to the agent; a failed attempt falls through to
@@ -1211,6 +1215,7 @@ impl Actor {
             include_screenshot: true,
             screenshot_only: true,
             screenshot_scale: u32::from(self.shared.config.inspector.screenshot_scale),
+            include_widgets: false,
         };
         tokio::time::timeout(SNAPSHOT_TIMEOUT, inspector.snapshot(&session_id, request))
             .await

@@ -428,7 +428,9 @@ This is the recommended path for Flutter: faster and richer than reading it back
 
 ### 8.3 Layer C — Widget inspector (debug/profile only, authoring aid)
 
-When a VM service is reachable (debug/profile), query `ext.flutter.inspector.*` (widget summary tree, selected widget, creation location). Use it to enrich a selected semantics node with: widget type, `Key`/`ValueKey`, **source location (file:line)**. This lets the owner/AI jump to the code and add a missing `Semantics(identifier:)`. Optional; never required for locators.
+Query the widget inspector (widget summary tree, selected widget, creation location) to enrich a semantics node with: widget type, `Key`/`ValueKey`, **source location (file:line:column)**. This lets the owner/AI jump to the code and add a missing `Semantics(identifier:)`. Optional; never required for locators.
+
+INS-6.3 implements this inside the opt-in package instead of as a host-side VM-service client: the package already owns the element tree and can map semantics ids to widgets in-process, it works over the existing service extension/bridge, and it is testable without a device. The walk uses `WidgetInspectorService` serialization plus `RenderObject.debugSemantics`, skips `Semantics`/`MergeSemantics`/`ExcludeSemantics`/`IndexedSemantics` wrappers, and is gated by `include_widgets`. Widget type and key are available in debug/profile; source locations are debug-only because creation tracking and `DiagnosticsNode.toJsonMap` are assert-gated. Release builds return empty fields.
 
 ### 8.4 Role mapping for Flutter
 
@@ -596,7 +598,7 @@ For each agent, produce a short design note and implementation, then tick the ch
 - [ ] **Web/CDP agent** (web, webOS, Tizen): injected script, binding push, screencast, old-engine fallback, webview/iframe handling.
 - [ ] **Android agent / helper APK** (Android, Android TV): viewport-pruned traversal, events, focus, WebView bridge, Compose test tags, screenshot path.
 - [ ] **Apple runner** (iOS, tvOS): minimal-attribute lazy-expansion snapshots, change fingerprint, focus fast path, screenshot stream, WKWebView bridge.
-- [x] **Flutter bridge** (Dart package + host adapter): semantics extension, bridge, shared normalization and Layer A fallback implemented; widget-inspector enrichment (INS-6.3) and on-device acceptance remain pending.
+- [x] **Flutter bridge** (Dart package + host adapter): semantics extension, bridge, shared normalization, Layer A fallback and opt-in widget enrichment implemented; on-device acceptance remains pending.
 - [ ] **Existing automation paths** (tap/swipe/key/text/launch, TASK-3 on-device checks like Showing/Player/DRM): unchanged API and behavior; verify by running the existing end-to-end suites unchanged.
 
 Rules for every agent change:
@@ -758,7 +760,7 @@ Each task: **Goal → Steps → Acceptance**. Do phases in order; tasks inside a
 
 - [x] **INS-6.1 Dart package** (`ensureSemantics`, `ImpresarioTag`, service extension, `SemanticsOwner` push) with example app and docs. Implemented at `sdk/flutter/impresario_flutter` with a CI `flutter` job (I-218); the Rust host adapter landed with INS-6.2, and on-device Layer B acceptance remains pending.
 - [x] **INS-6.2 Host adapter + normalizer** for Layer B on Android/iOS/web; Layer A auto-detection and `FLUTTER_SEMANTICS_OFF` diagnosis; Flutter web placeholder activation. Implemented 2026-11-29 (I-219): bridge-first host adapter with Layer A fallback/backoff, shared normalization, Android port forwarding, iOS/desktop environment endpoints, web placeholder activation and `flt-semantics-identifier`; CI run `46194818512` at `7763eab` passed all nine jobs, and on-device acceptance remains pending.
-- [ ] **INS-6.3 Widget inspector enrichment** (debug/profile): widget type, key, source location.
+- [x] **INS-6.3 Widget inspector enrichment** (debug/profile): widget type, key, source location. Implemented in-package behind `include_widgets` (I-220); exposed as `InspectorNode` fields 39-41, the Web UI details pane and MCP `inspector_describe`. Source locations are debug-only; release builds return empty fields. On-device enrichment remains blocked by the release-only Doo build.
 - [ ] **INS-6.4 Visual fallback** (§13.5) end-to-end.
 - [ ] *Acceptance:* in the sample Flutter app, every interactive widget tagged with `ImpresarioTag` is selectable and produces a unique `testid` locator on Android, iOS and web; untagged widgets with labels produce `role`/`label` locators; a deliberately untagged, unlabeled widget triggers the diagnostic and visual fallback.
 

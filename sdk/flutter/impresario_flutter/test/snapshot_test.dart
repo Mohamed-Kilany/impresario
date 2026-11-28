@@ -211,6 +211,68 @@ void main() {
     }
   });
 
+  testWidgets('widget enrichment reports type, key and source location', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: ImpresarioTag(
+                id: 'widget.tag',
+                child: TextButton(
+                  key: const ValueKey<String>('go'),
+                  onPressed: () {},
+                  child: const Text('Go'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final snapshot = ImpresarioSnapshot.capture(
+        options: const ImpresarioSnapshotOptions(includeWidgets: true),
+      );
+      final tagged = snapshot.nodes.firstWhere(
+        (Map<String, Object?> node) => node['test_id'] == 'widget.tag',
+      );
+      expect(tagged['widget_type'], 'TextButton');
+      expect(tagged['widget_key'], contains('go'));
+      expect(tagged['source_location'], contains('snapshot_test.dart'));
+      expect(tagged['source_location'], matches(RegExp(r':\d+:\d+$')));
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  testWidgets('widget enrichment stays off unless requested', (tester) async {
+    final handle = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: ImpresarioTag(id: 'plain.tag', child: Text('Plain')),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final snapshot = ImpresarioSnapshot.capture();
+      final tagged = snapshot.nodes.firstWhere(
+        (Map<String, Object?> node) => node['test_id'] == 'plain.tag',
+      );
+      expect(tagged['widget_type'], isEmpty);
+      expect(tagged['widget_key'], isEmpty);
+      expect(tagged['source_location'], isEmpty);
+    } finally {
+      handle.dispose();
+    }
+  });
+
   testWidgets('session captures and stops', (tester) async {
     final handle = tester.ensureSemantics();
     try {

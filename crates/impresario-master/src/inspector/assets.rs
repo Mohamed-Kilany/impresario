@@ -44,4 +44,11 @@ mod tests {
         assert!(APP_JS.contains("byId('flutter-banner')"));
         assert!(APP_JS.contains("Impresario.ensureSemantics()"));
     }
+
+    #[test]
+    fn details_pane_shows_flutter_widget_metadata() {
+        assert!(APP_JS.contains("node.widget_type"));
+        assert!(APP_JS.contains("node.widget_key"));
+        assert!(APP_JS.contains("node.source_location"));
+    }
 }

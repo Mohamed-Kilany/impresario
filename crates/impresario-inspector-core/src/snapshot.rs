@@ -221,6 +221,15 @@ pub struct SnapshotNode {
     pub css_selector: Option<String>,
     #[serde(default)]
     pub xpath: Option<String>,
+    /// Closest user-created Flutter widget type (INS-6.3).
+    #[serde(default)]
+    pub widget_type: Option<String>,
+    /// Flutter widget key rendered as text.
+    #[serde(default)]
+    pub widget_key: Option<String>,
+    /// Widget creation site as `file:line:column` (debug builds only).
+    #[serde(default)]
+    pub source_location: Option<String>,
     /// `e<id>` reference used by the compact view and MCP.
     #[serde(skip)]
     pub ref_id: String,
@@ -260,6 +269,9 @@ impl SnapshotNode {
             secure: false,
             css_selector: None,
             xpath: None,
+            widget_type: None,
+            widget_key: None,
+            source_location: None,
             ref_id: String::new(),
             parent_index: None,
         }

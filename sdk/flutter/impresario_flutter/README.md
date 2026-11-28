@@ -14,10 +14,10 @@ It is deliberately small: Flutter plus the Dart SDK, no other dependencies.
 
 > Status: the package, its example and its tests are implemented, and the
 > Impresario host adapter (INS-6.2) consumes the loopback bridge with Layer A
-> fallback. Widget-inspector enrichment (INS-6.3) and the visual fallback
-> (INS-6.4) are not part of this package, and on-device Layer B acceptance is
-> still pending hardware. See `docs/FLUTTER.md` for the host-side endpoint and
-> forwarding settings.
+> fallback. Opt-in widget enrichment (INS-6.3) adds widget type, key and debug
+> source location to snapshot nodes. The visual fallback (INS-6.4) is not part
+> of this package, and on-device Layer B acceptance is still pending hardware.
+> See `docs/FLUTTER.md` for the host-side endpoint and forwarding settings.
 
 ## Requirements
 
@@ -164,6 +164,7 @@ error payload.
 | `include_raw` | `false` | Add the Flutter payload to `raw` |
 | `include_secure_values` | `false` | Include secure-field values |
 | `include_system_ui` | `false` | Reserved; no-op for Flutter |
+| `include_widgets` | `false` | Add widget type/key/source metadata (debug/profile) |
 
 ## Snapshot shape
 
@@ -223,7 +224,10 @@ The JSON mirrors the inspector's `InspectorSnapshotResponse` /
       "xpath": "",
       "escapes_clip": false,
       "depth": 5,
-      "text_truncated": false
+      "text_truncated": false,
+      "widget_type": "ElevatedButton",
+      "widget_key": "",
+      "source_location": "lib/main.dart:31:9"
     }
   ],
   "degraded": [],
@@ -247,6 +251,25 @@ The JSON mirrors the inspector's `InspectorSnapshotResponse` /
   `fuchsia`. Flutter's logical coordinates already include rotation, so
   `screen.rotation` is always `0`.
 
+### Widget enrichment
+
+`include_widgets: true` (or
+`ImpresarioSnapshotOptions(includeWidgets: true)`) attaches three additive
+fields to each node:
+
+| Field | Availability | Meaning |
+|---|---|---|
+| `widget_type` | debug/profile | Closest user-created widget runtime type, e.g. `ElevatedButton` |
+| `widget_key` | debug/profile | The widget's `Key` rendered as text, e.g. `['login.submit']` |
+| `source_location` | debug only | Creation site as `file:line:column` |
+
+The walk skips `Semantics`/`MergeSemantics`/`ExcludeSemantics`/`IndexedSemantics`
+wrappers so a tagged button reports `TextButton`, not `Semantics`. Release
+builds return empty values because `RenderObject.debugSemantics` is
+debug/profile-only. Source locations additionally need debug-mode creation
+tracking; profile builds keep the type and key but not the location. The host
+opts in for inspector polls; ordinary `capture()` calls keep the previous cost.
+
 ## Example and tests
 
 ```text
@@ -268,8 +291,9 @@ Repository CI runs the same commands in the `flutter` job on Flutter `3.47.5`.
 ## Limits
 
 - The bridge is read-only: it serves snapshots, not input.
-- Layer C (widget type, key, source location) and the visual fallback are not
-  implemented.
+- Widget enrichment is debug/profile-only and opt-in; release builds return
+  empty widget fields, and source locations are debug-only. The visual fallback
+  is not implemented.
 - The inspector consumes the bridge first and falls back to Layer A when it is
   absent or fails; Android forwards the port automatically, while iOS/desktop
   use `IMPRESARIO_FLUTTER_BRIDGE=host:port`.

@@ -8,7 +8,7 @@ still missing.
 |---|---|---|
 | A — semantics tree | The platform accessibility tree (`AccessibilityNodeInfo`, iOS accessibility, Flutter web `flt-semantics`) | Wired into the inspector; detection, web placeholder activation and `FLUTTER_SEMANTICS_OFF` diagnosis are implemented |
 | B — in-app snapshot | The `impresario_flutter` package (`ext.impresario.snapshot` or a loopback bridge) | Package, example, tests and the Rust host adapter (INS-6.2) are implemented; on-device acceptance is pending |
-| C — widget inspector | `ext.flutter.inspector.*` over the VM service | Not implemented (INS-6.3) |
+| C — widget inspector | In-package `WidgetInspectorService`/`RenderObject.debugSemantics` (INS-6.3), no host VM-service client | Implemented as opt-in snapshot enrichment; debug/profile only |
 
 The package lives at `sdk/flutter/impresario_flutter`. Its README is the API
 reference; this page covers the inspector integration.
@@ -101,6 +101,38 @@ ImpresarioTag(
 - Prefer `Semantics(identifier:)` for ids and `label` for user-facing names.
 - Tag interactive controls and important read-only values. An untagged widget
   can still be found by `role`/`label`, but ids are the stable contract.
+
+### Widget enrichment (INS-6.3)
+
+The task's Layer C sketch queried `ext.flutter.inspector.*` from the host over
+the Dart VM service. INS-6.3 implements the same enrichment inside the package
+instead: a host-side VM-service client cannot reach a release build, cannot
+easily map a semantics id to the widget that created it, and would add a second
+transport beside the bridge. The package walks the root element
+(`WidgetsBinding.instance.rootElement`), reads `RenderObject.debugSemantics` and
+maps each semantics id to the closest user-created widget, skipping
+`Semantics`/`MergeSemantics`/
+`ExcludeSemantics`/`IndexedSemantics` wrappers so a tagged button reports
+`TextButton` rather than `Semantics`.
+
+Enrichment is opt-in. The inspector poll sets
+`InspectorSnapshotRequest.include_widgets`, the bridge forwards it as
+`include_widgets`, and ordinary `ImpresarioSnapshot.capture()` calls keep their
+previous cost. Three additive node fields carry the result:
+
+| Field | Availability | Meaning |
+|---|---|---|
+| `widget_type` | debug/profile | Closest user widget runtime type |
+| `widget_key` | debug/profile | `Key`/`ValueKey` rendered as text |
+| `source_location` | debug only | `file:line:column` creation site |
+
+`RenderObject.debugSemantics` is null in release, and
+`DiagnosticsNode.toJsonMap` is assert-gated, so release builds return empty
+fields and profile builds omit the source location. The host sanitizes the
+fields to 128/256/512 characters and the Web UI shows them in the details pane;
+MCP `inspector_describe` returns the same fields through `/api/node`. The
+enrichment is an authoring aid: locators still use only semantics, never widget
+types or keys.
 
 ### Host adapter status
 
@@ -272,7 +304,7 @@ iOS/web app available for Layer B. No on-device Layer B result is claimed here.
 | Item | Status |
 |---|---|
 | INS-6.2 host adapter + normalizer | Implemented; on-device acceptance pending |
-| INS-6.3 widget-inspector enrichment | Pending |
+| INS-6.3 widget-inspector enrichment | Implemented in-package (opt-in, debug/profile); no hardware result claimed |
 | INS-6.4 visual fallback | Pending |
 | On-device Layer B acceptance (Android/iOS/web) | Blocked on hardware |
 | Host UI hint for the active layer and bridge endpoint | Pending |

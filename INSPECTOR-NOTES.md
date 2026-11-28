@@ -139,8 +139,9 @@ Why this deviates from §3.1:
    `IMPRESARIO_FLUTTER_BRIDGE=host:port`; web stays Layer A only. The connector
    now detects `flt-glass-pane`, clicks `flt-semantics-placeholder` once per
    page and reads `flt-semantics-identifier` as the test id. Widget-inspector
-   enrichment (INS-6.3), visual fallback (INS-6.4) and on-device Layer B
-   acceptance are still missing; the inspector reports the last acquisition
+   enrichment (INS-6.3, I-220) is opt-in (`include_widgets`), in-package and
+   debug/profile-only; visual fallback (INS-6.4) and on-device Layer B
+   acceptance are still missing. The inspector reports the last acquisition
    path as `status.layer` (`"a"`/`"b"`).
 7. **Runner execution is shared for the web family only.** The inspector,
    `impresario-inspector-core` and the connector run path all use
@@ -373,8 +374,12 @@ the implementation keeps the grammar in one module so a rename is local.
       loopback bridge before Layer A, normalizes through the shared converter,
       backs off failed probes and forwards the Android bridge port (I-219).
       No on-device Layer B result is claimed.
-- [ ] **INS-6.3 Widget-inspector enrichment** (debug/profile): widget type, key,
-      source location.
+- [x] **INS-6.3 Widget-inspector enrichment — implemented, on-device acceptance
+      pending.** The opt-in package maps semantics ids to user widgets behind
+      `include_widgets`; `widget_type`/`widget_key` are debug/profile and
+      `source_location` is debug-only. The wire adds request field 9 and node
+      fields 39-41, the Web UI details pane and MCP `inspector_describe` expose
+      them, and no hardware result is claimed (I-220).
 - [ ] **INS-6.4 Visual fallback** (§13.5) end-to-end.
 - [ ] *Acceptance:* in the sample Flutter app, every interactive widget tagged
       with `ImpresarioTag` is selectable and produces a unique `testid` locator
@@ -419,7 +424,7 @@ the implementation keeps the grammar in one module so a rename is local.
 | Auto-update on scroll/navigation/modal/focus | **Web family: yes** (INS-R3): `MutationObserver` plus scroll/resize/focus/transition/history/visibility listeners call a `Runtime.addBinding`, and the inspector re-acquires on the connector's change counter (still capped at `inspector.fps`, default 4), with post-input refresh. Android/Apple refresh at `inspector.fps`; old engines without the binding fall back to polling. |
 | Select → ranked locators → scene add with column auto-fill → verify | **Partial**: select/suggest/add/fill/replace/validate/undo work for web; column ambiguity/missing cases are tested. Written locator cells execute through the web connector and through Android/Apple (`NODE_REF`, INS-R4). Commit re-resolves the written cell against the live snapshot and the UI surfaces the result (INS-R6). |
 | Graceful degradation + fuzz/property suites | **Yes** (2026-11-24): converters are total; malformed, duplicate, cyclic, missing-parent and over-depth nodes are skipped into `Snapshot.degraded[]` with a node path and reason; limits bound 5,000 nodes, depth 80, text/identifiers/`raw`/messages and 256 degraded entries; non-finite geometry is clamped and control characters are stripped while RTL/bidi text is preserved. A 128-case proptest fuzzes arbitrary agent snapshots through conversion, validation, JSON round-trip and compact rendering; delta/geometry property tests remain green. |
-| Flutter addressability + fallback | **Partial**: Layer A semantics with detection, `FLUTTER_SEMANTICS_OFF` diagnosis and web placeholder activation are wired; the opt-in package provides `ImpresarioTag`/identifiers and Layer B snapshots, and the host adapter (INS-6.2) consumes them with Layer A fallback. Widget enrichment (INS-6.3), visual fallback (INS-6.4) and on-device Layer B acceptance remain. No on-device Layer B result is claimed. |
+| Flutter addressability + fallback | **Partial**: Layer A semantics with detection, `FLUTTER_SEMANTICS_OFF` diagnosis and web placeholder activation are wired; the opt-in package provides `ImpresarioTag`/identifiers and Layer B snapshots, and the host adapter (INS-6.2) consumes them with Layer A fallback. Widget enrichment (INS-6.3) is implemented in-package behind `include_widgets` (debug/profile; source locations debug-only) and surfaced in the Web UI/MCP. Visual fallback (INS-6.4) and on-device Layer B acceptance remain. No on-device Layer B result is claimed. |
 | Master changes, leases, capability negotiation, config/CLI | Capability/config/CLI done; file-lease coordination is enforced (`readonly`/`exclusive`/`block_run`) with mode/owner surfaced in status and the SPA; shared device sessions remain out of scope. |
 | Anti-breakage gates | **Yes** (INS-R12): existing suites are untouched; CI `buf lint`/`buf breaking` compares `proto/` with the previous commit in a patched detached worktree; the connector executes `LOCATOR` cells through the shared matcher while `dispatch` routes every legacy selector exactly as before; `tests/handshake_matrix.rs` proves a `1.0.0` executor without `INSPECTOR` still runs, a future `1.x` with an unknown capability is tolerated and a `0.x` major mismatch is a `PROTOCOL` device error with exit 3; `run_path_locator_resolution_stays_within_budget` gates 2,000-node p95 resolution at 100 ms; the LSP and VS Code/WASM front ends complete and hover locator cells. |
 | Docs + notes reviewed | Docs added; owner review pending. |
@@ -725,6 +730,20 @@ pipeline metric. It accepts `--device` only as a report label; it does not
 contact a device. Real-device and Appium numbers are manual and will be
 committed here only when observed.
 
+INS-6.3 Flutter widget enrichment (2026-11-29): implemented in the package
+rather than as a host VM-service client, because the element tree and
+semantics-id mapping are already in-process and the existing extension/bridge
+can carry the result. `include_widgets` is opt-in; the walk skips semantics
+wrappers and reports the closest user widget. Type/key are available in
+debug/profile and `source_location` only in debug, because
+`RenderObject.debugSemantics` is release-null and `DiagnosticsNode.toJsonMap` is
+assert-gated. The host forwards the flag, sanitizes the three fields to
+128/256/512 characters, shows them in the Web UI details pane and returns them
+from MCP `inspector_describe`. Dart widget tests cover enrichment and the
+opt-out path; Rust tests cover bridge forwarding/normalization; asset tests pin
+the details rows. No hardware result is claimed: the installed Doo build is
+release and ships neither the package nor a VM service.
+
 INS-6.2 Flutter Layer B host adapter (2026-11-29): the master resolves an
 endpoint before launch, tries the package's newline-delimited bridge first,
 normalizes a successful snapshot through `convert::snapshot_from_proto`, and
@@ -764,16 +783,17 @@ and no iOS/web app is available.
   to polling.
 - **No bidi protobuf stream** (spec §4.2): unary RPCs + SSE; append-only
   proto leaves room.
-- **Flutter Layer A and the Layer B host adapter are wired; enrichment and
-  visual fallback are pending**: Android/Apple acquisition is implemented and
-  hardware-verified, Layer A detection, `FLUTTER_SEMANTICS_OFF` diagnosis and
-  web placeholder activation landed, and `sdk/flutter/impresario_flutter`
-  supplies `ImpresarioTag`, the service extension and the loopback bridge
-  (I-218). The Rust host adapter (INS-6.2, I-219) consumes the bridge with
-  Layer A fallback. Widget enrichment (INS-6.3), visual fallback (INS-6.4) and
-  on-device Layer B acceptance are pending; roles remain limited to what the
-  app's `Semantics` declares. No result is fabricated when a platform lacks a
-  capability.
+- **Flutter Layer A, the Layer B host adapter and widget enrichment are
+  wired; visual fallback is pending**: Android/Apple acquisition is implemented
+  and hardware-verified, Layer A detection, `FLUTTER_SEMANTICS_OFF` diagnosis
+  and web placeholder activation landed, and `sdk/flutter/impresario_flutter`
+  supplies `ImpresarioTag`, the service extension, the loopback bridge and
+  opt-in widget metadata (I-218, I-220). The Rust host adapter (INS-6.2, I-219)
+  consumes the bridge with Layer A fallback. Widget enrichment is
+  debug/profile-only and source locations are debug-only; visual fallback
+  (INS-6.4) and on-device Layer B acceptance are pending. Roles remain limited
+  to what the app's `Semantics` declares. No result is fabricated when a
+  platform lacks a capability.
 - **Scene grammar extension**: additive and isolated; owner may veto. The LSP
   and TypeScript grammar do not yet complete/hover locator cells.
 - **Same-platform actors**: not representable in the current table; explicit

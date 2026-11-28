@@ -216,6 +216,7 @@ impl BridgeClient {
                 "include_raw": request.include_raw,
                 "include_secure_values": false,
                 "include_system_ui": request.include_system_ui,
+                "include_widgets": request.include_widgets,
             }
         });
         if let (Some(token), Some(object)) = (&self.token, message.as_object_mut()) {
@@ -423,6 +424,9 @@ fn node_from_json(value: &Value) -> pb::InspectorNode {
         escapes_clip: bool_of(object, "escapes_clip"),
         depth: u32_of(object, "depth"),
         text_truncated: bool_of(object, "text_truncated"),
+        widget_type: string_of(object, "widget_type"),
+        widget_key: string_of(object, "widget_key"),
+        source_location: string_of(object, "source_location"),
     }
 }
 
@@ -536,7 +540,10 @@ mod tests {
                     "focused": true,
                     "enabled": true,
                     "visible_fraction": 1.0,
-                    "raw": "{\"semantics_id\":2,\"flags\":[\"isButton\"],\"actions\":[\"tap\"]}"
+                    "raw": "{\"semantics_id\":2,\"flags\":[\"isButton\"],\"actions\":[\"tap\"]}",
+                    "widget_type": "TextButton",
+                    "widget_key": "['login.submit']",
+                    "source_location": "lib/login.dart:42:9"
                 },
                 {
                     "id": 3,
@@ -578,6 +585,12 @@ mod tests {
         assert_eq!(
             button.raw.get("raw").map(String::as_str),
             Some("{\"semantics_id\":2,\"flags\":[\"isButton\"],\"actions\":[\"tap\"]}")
+        );
+        assert_eq!(button.widget_type.as_deref(), Some("TextButton"));
+        assert_eq!(button.widget_key.as_deref(), Some("['login.submit']"));
+        assert_eq!(
+            button.source_location.as_deref(),
+            Some("lib/login.dart:42:9")
         );
         let email = snapshot.find(3).expect("email");
         assert_eq!(email.test_id.as_deref(), Some("login.email"));
@@ -697,6 +710,7 @@ mod tests {
             assert_eq!(request["token"], "secret");
             assert_eq!(request["params"]["max_nodes"], json!(5000));
             assert_eq!(request["params"]["include_raw"], json!(true));
+            assert_eq!(request["params"]["include_widgets"], json!(true));
             assert_eq!(request["params"]["min_visible_fraction"], json!(0.25));
             let reply = json!({"id": request["id"], "ok": true, "result": fixture()});
             let mut bytes = serde_json::to_vec(&reply).expect("reply");
@@ -709,6 +723,7 @@ mod tests {
         );
         let request = pb::InspectorSnapshotRequest {
             include_raw: true,
+            include_widgets: true,
             min_visible_fraction: 0.25,
             ..Default::default()
         };

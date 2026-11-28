@@ -10,6 +10,7 @@ class ImpresarioSnapshotOptions {
     this.includeRaw = false,
     this.includeSecureValues = false,
     this.includeSystemUi = false,
+    this.includeWidgets = false,
   });
 
   /// A node must have at least this fraction of its area inside the viewport
@@ -35,6 +36,10 @@ class ImpresarioSnapshotOptions {
   /// expose a separate system UI tree, so this is currently a no-op.
   final bool includeSystemUi;
 
+  /// Attach widget-inspector metadata (type, key, debug source location) to
+  /// each node. Off by default; only populated in debug/profile builds.
+  final bool includeWidgets;
+
   /// Parses service-extension/bridge parameters. Unknown keys are ignored and
   /// malformed values fall back to the current option.
   ImpresarioSnapshotOptions mergeParams(Map<String, Object?> params) {
@@ -51,6 +56,7 @@ class ImpresarioSnapshotOptions {
       includeSecureValues:
           _bool(params['include_secure_values']) ?? includeSecureValues,
       includeSystemUi: _bool(params['include_system_ui']) ?? includeSystemUi,
+      includeWidgets: _bool(params['include_widgets']) ?? includeWidgets,
     );
   }
 

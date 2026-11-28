@@ -1773,6 +1773,9 @@ fn convert_node(node: RawNode, include_raw: bool) -> pb::InspectorNode {
         escapes_clip: node.escapes_clip,
         depth: node.depth,
         text_truncated: node.text_truncated,
+        widget_type: String::new(),
+        widget_key: String::new(),
+        source_location: String::new(),
     }
 }
 
