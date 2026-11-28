@@ -12,11 +12,12 @@ The package does three things:
 
 It is deliberately small: Flutter plus the Dart SDK, no other dependencies.
 
-> Status: the package, its example and its tests are implemented. The Impresario
-> host-side adapter (INS-6.2), widget-inspector enrichment (INS-6.3) and the
-> visual fallback (INS-6.4) are not part of this package yet, and on-device
-> Layer B acceptance is still pending hardware. Today the inspector continues to
-> read Flutter apps through Layer A (the platform accessibility tree).
+> Status: the package, its example and its tests are implemented, and the
+> Impresario host adapter (INS-6.2) consumes the loopback bridge with Layer A
+> fallback. Widget-inspector enrichment (INS-6.3) and the visual fallback
+> (INS-6.4) are not part of this package, and on-device Layer B acceptance is
+> still pending hardware. See `docs/FLUTTER.md` for the host-side endpoint and
+> forwarding settings.
 
 ## Requirements
 
@@ -269,8 +270,9 @@ Repository CI runs the same commands in the `flutter` job on Flutter `3.47.5`.
 - The bridge is read-only: it serves snapshots, not input.
 - Layer C (widget type, key, source location) and the visual fallback are not
   implemented.
-- The inspector does not consume this bridge yet; the Rust host adapter is
-  INS-6.2.
+- The inspector consumes the bridge first and falls back to Layer A when it is
+  absent or fails; Android forwards the port automatically, while iOS/desktop
+  use `IMPRESARIO_FLUTTER_BRIDGE=host:port`.
 - The web target has no loopback bridge; use Layer A.
 - `include_system_ui` is reserved and currently a no-op.
 - On-device acceptance (Android/iOS/web) is pending; the package tests are

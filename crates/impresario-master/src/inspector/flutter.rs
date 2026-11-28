@@ -205,20 +205,21 @@ impl BridgeClient {
         }
 
         let id = 1_u64;
+        let (max_nodes, max_depth) = bridge_budgets(request);
         let mut message = json!({
             "id": id,
             "method": "snapshot",
             "params": {
                 "min_visible_fraction": request.min_visible_fraction,
-                "max_nodes": BRIDGE_MAX_NODES,
-                "max_depth": BRIDGE_MAX_DEPTH,
+                "max_nodes": max_nodes,
+                "max_depth": max_depth,
                 "include_raw": request.include_raw,
                 "include_secure_values": false,
                 "include_system_ui": request.include_system_ui,
             }
         });
-        if let Some(token) = &self.token {
-            message["token"] = Value::String(token.clone());
+        if let (Some(token), Some(object)) = (&self.token, message.as_object_mut()) {
+            object.insert("token".to_string(), Value::String(token.clone()));
         }
         let mut line = serde_json::to_vec(&message)
             .map_err(|error| format!("cannot encode the Flutter bridge request: {error}"))?;
@@ -258,6 +259,22 @@ impl BridgeClient {
         }
         Err("the Flutter bridge sent too many events".to_string())
     }
+}
+
+/// The bridge is tree-only, so it honours the request budget but never lets a
+/// caller ask for more than the protocol caps. Zero means "use the cap".
+fn bridge_budgets(request: &pb::InspectorSnapshotRequest) -> (u32, u32) {
+    let max_nodes = if request.max_nodes == 0 {
+        BRIDGE_MAX_NODES
+    } else {
+        request.max_nodes.min(BRIDGE_MAX_NODES)
+    };
+    let max_depth = if request.max_depth == 0 {
+        BRIDGE_MAX_DEPTH
+    } else {
+        request.max_depth.min(BRIDGE_MAX_DEPTH)
+    };
+    (max_nodes, max_depth)
 }
 
 async fn read_json_line<R>(reader: &mut R) -> Result<Value, String>
@@ -478,7 +495,6 @@ mod tests {
     use super::*;
     use impresario_core::platforms::Platform;
     use impresario_locator::{Rect, Role};
-    use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _};
 
     fn device() -> DeviceConfig {
         DeviceConfig::new("phone", Platform::Android, "127.0.0.1")
@@ -635,6 +651,26 @@ mod tests {
         bridge.record_success();
         bridge.record_failure();
         assert!(!bridge.due(), "a proven bridge is disabled after a failure");
+    }
+
+    #[test]
+    fn bridge_budgets_default_and_cap() {
+        let mut request = pb::InspectorSnapshotRequest::default();
+        assert_eq!(
+            bridge_budgets(&request),
+            (BRIDGE_MAX_NODES, BRIDGE_MAX_DEPTH)
+        );
+
+        request.max_nodes = 250;
+        request.max_depth = 12;
+        assert_eq!(bridge_budgets(&request), (250, 12));
+
+        request.max_nodes = u32::MAX;
+        request.max_depth = u32::MAX;
+        assert_eq!(
+            bridge_budgets(&request),
+            (BRIDGE_MAX_NODES, BRIDGE_MAX_DEPTH)
+        );
     }
 
     #[tokio::test]
