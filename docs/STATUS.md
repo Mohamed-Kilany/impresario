@@ -256,8 +256,9 @@ that supplies the Layer B in-app side landed on 2026-11-27
 loopback bridge first, normalizes through the shared converter and falls back
 to Layer A with backoff. Android forwards the bridge port automatically;
 iOS/desktop use `IMPRESARIO_FLUTTER_BRIDGE`; web stays Layer A and the
-connector now activates the semantics placeholder. On-device Layer B
-acceptance remains pending. Native Android/Apple locator
+connector now activates the semantics placeholder. CI run `46194818512` at
+`7763eab` passed all nine jobs. On-device Layer B acceptance remains pending.
+Native Android/Apple locator
 execution is implemented (INS-R4): the master resolves canonical cells against
 the executor's inspector snapshot with the shared matcher and rewrites them to
 the additive `NODE_REF`, which the agents resolve from their current/previous
@@ -352,8 +353,9 @@ fallback. The package has an example, unit/widget tests and a `flutter` CI job
 on Flutter 3.47.5; CI run `46049803499` at `feb54ce` passed all nine jobs. The
 Rust host adapter (INS-6.2) now consumes the package bridge with Layer A
 fallback, and the Flutter web connector activates the semantics placeholder
-and reads `flt-semantics-identifier`; widget enrichment (INS-6.3) and visual
-fallback (INS-6.4) are still pending, and no on-device Layer B result is
+and reads `flt-semantics-identifier`; CI run `46194818512` at `7763eab` passed
+all nine jobs. Widget enrichment (INS-6.3) and visual fallback (INS-6.4) are
+still pending, and no on-device Layer B result is
 claimed. Roles
 are limited to what the app's `Semantics` declares
 (bottom-nav labels arrive `generic`). That Honor device

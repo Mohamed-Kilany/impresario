@@ -725,6 +725,20 @@ pipeline metric. It accepts `--device` only as a report label; it does not
 contact a device. Real-device and Appium numbers are manual and will be
 committed here only when observed.
 
+INS-6.2 Flutter Layer B host adapter (2026-11-29): the master resolves an
+endpoint before launch, tries the package's newline-delimited bridge first,
+normalizes a successful snapshot through `convert::snapshot_from_proto`, and
+falls back to Layer A on any failure. Failed probes back off 1/2/5/10/30 s; a
+proven bridge that later fails is disabled for the attachment. Android forwards
+the bridge port over a second ADB connection, iOS/desktop use
+`IMPRESARIO_FLUTTER_BRIDGE`, and web stays Layer A with one-time
+`flt-semantics-placeholder` activation and `flt-semantics-identifier` reads.
+Unit tests cover the bridge protocol/token/error paths, malformed payloads,
+platform fallback, offscreen fractions, backoff, budget forwarding and the web
+script markers. CI run `46194818512` at `7763eab` passed all nine jobs. No
+on-device Layer B result is claimed; the Android Flutter device was unreachable
+and no iOS/web app is available.
+
 ---
 
 ## 8. Deviations and risks

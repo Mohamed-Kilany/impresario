@@ -127,6 +127,10 @@ attachment instead of adding latency to every Layer A poll. Detaching clears
 the state. `/api/status` reports the path of the last snapshot as
 `"layer": "a" | "b"`.
 
+Unit tests cover the bridge protocol, token rejection, malformed payloads,
+platform fallback, offscreen fractions, backoff, budget forwarding and the web
+script markers. CI run `46194818512` at `7763eab` passed all nine jobs.
+
 #### Endpoint configuration
 
 | Environment variable | Meaning |
