@@ -6,8 +6,8 @@ still missing.
 
 | Layer | What it uses | Status |
 |---|---|---|
-| A — semantics tree | The platform accessibility tree (`AccessibilityNodeInfo`, iOS accessibility, Flutter web `flt-semantics`) | Wired into the inspector; detection and `FLUTTER_SEMANTICS_OFF` diagnosis are implemented |
-| B — in-app snapshot | The `impresario_flutter` package (`ext.impresario.snapshot` or a loopback bridge) | Package, example and tests implemented; Rust host adapter (INS-6.2) and on-device acceptance pending |
+| A — semantics tree | The platform accessibility tree (`AccessibilityNodeInfo`, iOS accessibility, Flutter web `flt-semantics`) | Wired into the inspector; detection, web placeholder activation and `FLUTTER_SEMANTICS_OFF` diagnosis are implemented |
+| B — in-app snapshot | The `impresario_flutter` package (`ext.impresario.snapshot` or a loopback bridge) | Package, example, tests and the Rust host adapter (INS-6.2) are implemented; on-device acceptance is pending |
 | C — widget inspector | `ext.flutter.inspector.*` over the VM service | Not implemented (INS-6.3) |
 
 The package lives at `sdk/flutter/impresario_flutter`. Its README is the API
@@ -24,9 +24,12 @@ enabled. With semantics on, the existing acquisition paths work unchanged:
 - **iOS/tvOS**: the XCUITest runner reads the accessibility elements Flutter
   publishes.
 - **Web**: the connector sees Flutter's `flt-semantics` DOM after accessibility
-  is activated. Automatic `flt-semantics-placeholder` activation is not
-  implemented yet (INS-6.2), so the semantics layer must be activated manually
-  for now; an empty tree reports `FLUTTER_SEMANTICS_OFF`.
+  is activated. It detects `flt-glass-pane`, clicks
+  `flt-semantics-placeholder` once per page when the semantics tree is missing,
+  and reports `flutterSemantics`/`flutterActivationPending`; the next snapshot
+  normally carries the activated tree. An empty tree reports
+  `FLUTTER_SEMANTICS_OFF`. `Semantics(identifier:)` appears as
+  `flt-semantics-identifier` and is exposed as `testid=`.
 
 Raw nodes carry `framework: "flutter" | "native"`. A detected Flutter tree with
 no addressable semantics (no name, text, description, label, placeholder,
@@ -101,49 +104,97 @@ ImpresarioTag(
 
 ### Host adapter status
 
-The package's snapshot JSON intentionally mirrors `InspectorNode` /
-`InspectorSnapshotResponse`, so the host adapter can forward it without a second
-normalization pass. That adapter is **not implemented yet** (INS-6.2): the
-master does not call `ext.impresario.snapshot` and does not connect to the
-bridge. Until it lands, the inspector continues to use Layer A, and the package
-is useful for app-side testing and for preparing the integration.
+The host adapter (INS-6.2) is implemented in
+`crates/impresario-master/src/inspector/flutter.rs` and wired into the inspector
+attachment loop. It uses the package's loopback socket bridge, not the
+VM-service extension: release builds have no VM service, and the bridge needs
+no extra host tooling.
 
-When the adapter is added it should:
+For every attachment the inspector:
 
-- prefer Layer B when a session/bridge is reachable, otherwise fall back to
-  Layer A;
-- map `test_id` to the existing `testid=` locator and `raw.semantics_id` only
-  for diagnostics;
-- preserve `degraded[]` (`FLUTTER_SEMANTICS_OFF`, `PARTIAL`) and `truncated`;
-- keep the viewport-only contract and the existing budgets.
+1. resolves an endpoint before the app under test launches;
+2. tries Layer B first on each tree acquisition;
+3. falls back to Layer A when the bridge is absent, refuses the connection, is
+   not a Flutter bridge, rejects the token or returns a malformed snapshot;
+4. normalizes a successful bridge snapshot with the same
+   `convert::snapshot_from_proto` used by Layer A, so node ids, parent repair,
+   viewport clipping, budgets, `degraded[]` and `truncated` behave identically.
+
+A failed probe backs off for 1, 2, 5, 10, then 30 seconds so a non-Flutter app
+does not pay a connection attempt on every poll. Once a bridge has produced at
+least one snapshot, a later failure disables Layer B for the rest of that
+attachment instead of adding latency to every Layer A poll. Detaching clears
+the state. `/api/status` reports the path of the last snapshot as
+`"layer": "a" | "b"`.
+
+#### Endpoint configuration
+
+| Environment variable | Meaning |
+|---|---|
+| `IMPRESARIO_FLUTTER_BRIDGE` | Unset/empty: automatic (Android forwards the device port; other platforms stay on Layer A). `off`, `none`, `0`, `false` or `disabled`: disable Layer B. Any other value: an explicit `host:port` endpoint. |
+| `IMPRESARIO_FLUTTER_BRIDGE_PORT` | Device-side bridge port to forward on Android. Default `7312`; invalid or `0` values fall back to the default. |
+| `IMPRESARIO_FLUTTER_BRIDGE_TOKEN` | Token sent with every bridge request. Must match `ImpresarioSession.start(bridgeToken:)`; empty means no token. |
+
+These are environment variables rather than `InspectorConfig` fields on
+purpose: `InspectorConfig` rejects unknown keys, and the endpoint is a
+host/process concern that should not be written into a shared workspace file.
+
+#### Android forwarding
+
+Android opens a second ADB connection to forward the device's loopback bridge
+port to a host loopback port. The forward is torn down with the attachment. If
+the device or the ADB link refuses the second connection, the listener fails
+and Layer B backs off; Layer A continues to work. Disable Layer B explicitly
+with `IMPRESARIO_FLUTTER_BRIDGE=off` when the extra connection is undesirable.
+
+#### iOS, desktop and manual forwarding
+
+`dart:io` can listen on a loopback socket on iOS and desktop, but the host
+cannot open an arbitrary TCP forward to those devices. Use an explicit
+endpoint:
+
+- iOS simulator: the app and the inspector share the host loopback, so
+  `IMPRESARIO_FLUTTER_BRIDGE=127.0.0.1:7312` is enough when the app binds the
+  default port;
+- a physical device: forward the port with the platform's tooling and point
+  `IMPRESARIO_FLUTTER_BRIDGE` at the resulting host endpoint.
+
+The bridge remains read-only and is not exposed beyond the forwarded loopback
+port.
 
 ## Platform notes
 
 ### Android
 
-The bridge listens on the device's loopback. Forward the port from the host
-with the usual Android debugging tooling, or run the inspector on the device
-network if that is available. The bridge is not reachable from another machine
-without forwarding. Layer A remains available when the app is a release build
-with no bridge.
+The bridge listens on the device's loopback. The inspector automatically opens
+a second ADB forward from a host loopback port to device port `7312` (or
+`IMPRESARIO_FLUTTER_BRIDGE_PORT`) and points Layer B at it. The forward is not
+reachable from another machine. Layer A remains available when the app is a
+release build with no bridge, when the device refuses the extra ADB connection,
+or when `IMPRESARIO_FLUTTER_BRIDGE=off` is set.
 
 ### iOS and tvOS
 
 The bridge uses `dart:io`; the app must be able to open a local listening
 socket. There is no VM service in release, so use the bridge for release QA
-builds. Layer A works for semantics-only apps.
+builds. The host cannot create an arbitrary TCP forward to iOS/tvOS, so set
+`IMPRESARIO_FLUTTER_BRIDGE` to a host-reachable endpoint (simulator loopback or
+a manually forwarded port). Layer A works for semantics-only apps.
 
 ### Web
 
 `dart:io` is unavailable, so the bridge is a no-op and `bridgePort` is `null`.
-Use Layer A: Flutter web publishes `flt-semantics` nodes after accessibility is
-activated (manual activation for now; automatic placeholder activation is
-INS-6.2). `ext.impresario.snapshot` is not available in a browser.
+The inspector stays on Layer A: Flutter web publishes `flt-semantics` nodes
+after accessibility is activated, and the connector now clicks the
+`flt-semantics-placeholder` once and retries on the next snapshot. It also
+reads `flt-semantics-identifier` as the test id.
+`ext.impresario.snapshot` is not available in a browser.
 
 ### Desktop
 
-`dart:io` is available; the bridge behaves like Android/iOS. Layer A depends on
-the platform's accessibility bridge.
+`dart:io` is available; the bridge behaves like iOS. Use
+`IMPRESARIO_FLUTTER_BRIDGE=127.0.0.1:<port>` when the app and the inspector run
+on the same machine. Layer A depends on the platform's accessibility bridge.
 
 ## Snapshot options and pruning
 
@@ -170,11 +221,12 @@ and actions use `SemanticsFlag`/`SemanticsAction` names so
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `FLUTTER_SEMANTICS_OFF` in `degraded[]` | Semantics tree absent | Call `Impresario.ensureSemantics()` or start a session in a QA build; on web activate the semantics placeholder manually (automatic activation is pending) |
+| `FLUTTER_SEMANTICS_OFF` in `degraded[]` | Semantics tree absent | Call `Impresario.ensureSemantics()` or start a session in a QA build; on web the inspector clicks the placeholder once, and the next snapshot normally carries the tree |
 | No `testid` nodes | App has no identifiers | Add `ImpresarioTag`/`Semantics(identifier:)`; older Flutter uses the label fallback |
 | Roles are `generic` | App's `Semantics` does not declare a role | Add `button: true` etc. in the app; the inspector does not invent roles |
-| Bridge connection refused | Wrong port, app not in a session, or release build without the bridge | Check `session.bridgePort`/`bridgeError`; forward the port on Android |
-| `UNAUTHORIZED` | Token-enabled bridge without a token | Send the same `bridgeToken` in the request |
+| Bridge connection refused | Wrong port, app not in a session, or release build without the bridge | Check `session.bridgePort`/`bridgeError`; on Android check the forwarded port, elsewhere set `IMPRESARIO_FLUTTER_BRIDGE` |
+| Layer B never activates on a non-Flutter app | The automatic Android forward is unused | Expected; failed probes back off and Layer A is used. Set `IMPRESARIO_FLUTTER_BRIDGE=off` to skip them |
+| `UNAUTHORIZED` | Token-enabled bridge without a token | Set `IMPRESARIO_FLUTTER_BRIDGE_TOKEN` to the same value as `bridgeToken` |
 | Empty tree in a release build | No VM service and no bridge | Use the bridge path; Layer A needs semantics enabled |
 | Values of password fields are empty | Secure values are omitted by default | Leave them omitted; only use `include_secure_values` in a controlled QA run |
 
@@ -184,6 +236,12 @@ The package has unit/widget tests for the semantics mapping, viewport pruning,
 identifier and label-fallback behavior, raw mode, session lifecycle and the
 loopback bridge (including token rejection). The example app has a widget test
 that captures a snapshot and exercises a tagged control.
+
+The Rust side adds unit tests for the bridge protocol (hello, params, token,
+`UNAUTHORIZED`, malformed payloads), normalization through the shared converter,
+platform fallback, offscreen fractions and the backoff/proven-bridge rules. The
+connector tests cover the Flutter web script markers and the
+`FLUTTER_SEMANTICS_OFF` diagnosis.
 
 ```sh
 cd sdk/flutter/impresario_flutter
@@ -200,17 +258,17 @@ flutter test
 ```
 
 CI runs the same commands in the `flutter` job on Flutter `3.47.5`; run
-`46049803499` at `feb54ce` passed all nine jobs. Hardware acceptance is still
-pending: the Android Flutter device was unreachable on the last attempt, and
-there is no iOS/web app available for Layer B. No on-device Layer B result is
-claimed here.
+`46049803499` at `feb54ce` passed all nine jobs for INS-6.1. The INS-6.2 Rust
+changes run in the normal CI jobs; hardware acceptance is still pending: the
+Android Flutter device was unreachable on the last attempt, and there is no
+iOS/web app available for Layer B. No on-device Layer B result is claimed here.
 
 ## Remaining work
 
 | Item | Status |
 |---|---|
-| INS-6.2 host adapter + normalizer | Pending |
+| INS-6.2 host adapter + normalizer | Implemented; on-device acceptance pending |
 | INS-6.3 widget-inspector enrichment | Pending |
 | INS-6.4 visual fallback | Pending |
 | On-device Layer B acceptance (Android/iOS/web) | Blocked on hardware |
-| Release-build bridge packaging/forwarding guidance in the host UI | Pending |
+| Host UI hint for the active layer and bridge endpoint | Pending |

@@ -251,8 +251,13 @@ read-only, detaches it or refuses the run. Flutter Layer A detection landed on
 a `FLUTTER_SEMANTICS_OFF` degradation when a detected tree has no usable
 semantics; the SPA shows a banner for that reason). The opt-in Dart package
 that supplies the Layer B in-app side landed on 2026-11-27
-(`sdk/flutter/impresario_flutter`); the Rust host adapter and on-device
-acceptance remain pending (INS-6.2). Native Android/Apple locator
+(`sdk/flutter/impresario_flutter`), and the Rust host adapter landed on
+2026-11-29 (INS-6.2): it resolves an endpoint before launch, tries the
+loopback bridge first, normalizes through the shared converter and falls back
+to Layer A with backoff. Android forwards the bridge port automatically;
+iOS/desktop use `IMPRESARIO_FLUTTER_BRIDGE`; web stays Layer A and the
+connector now activates the semantics placeholder. On-device Layer B
+acceptance remains pending. Native Android/Apple locator
 execution is implemented (INS-R4): the master resolves canonical cells against
 the executor's inspector snapshot with the shared matcher and rewrites them to
 the additive `NODE_REF`, which the agents resolve from their current/previous
@@ -345,8 +350,11 @@ package now supplies the app-side pieces (`sdk/flutter/impresario_flutter`):
 3.38/Dart 3.10; older versions use Layer A identifiers or the QA-only label
 fallback. The package has an example, unit/widget tests and a `flutter` CI job
 on Flutter 3.47.5; CI run `46049803499` at `feb54ce` passed all nine jobs. The
-Rust host adapter (INS-6.2), widget enrichment (INS-6.3) and visual fallback
-(INS-6.4) are still pending, and no on-device Layer B result is claimed. Roles
+Rust host adapter (INS-6.2) now consumes the package bridge with Layer A
+fallback, and the Flutter web connector activates the semantics placeholder
+and reads `flt-semantics-identifier`; widget enrichment (INS-6.3) and visual
+fallback (INS-6.4) are still pending, and no on-device Layer B result is
+claimed. Roles
 are limited to what the app's `Semantics` declares
 (bottom-nav labels arrive `generic`). That Honor device
 force-stops the instrumented agent every 60-90 seconds even with notifications,

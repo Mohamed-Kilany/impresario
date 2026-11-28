@@ -37,6 +37,71 @@ use crate::log::{unix_ms_now, LogBuffer, LogLevel, LogRecord};
 /// it. Overridable with `IMPRESARIO_AGENT_START_TIMEOUT_MS`.
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Environment override for the opt-in Flutter Layer B bridge (INS-6.2).
+///
+/// Unset or empty selects the automatic path (Android forwards the device
+/// loopback port). `off`/`none`/`0`/`false` disables Layer B, and any other
+/// value is used as an explicit `host:port` endpoint for iOS/desktop/manual
+/// forwarding.
+pub const FLUTTER_BRIDGE_ENV: &str = "IMPRESARIO_FLUTTER_BRIDGE";
+/// Device-side port of the `impresario_flutter` loopback bridge.
+pub const FLUTTER_BRIDGE_PORT_ENV: &str = "IMPRESARIO_FLUTTER_BRIDGE_PORT";
+/// Token expected by the app's bridge (`ImpresarioSession.start(bridgeToken:)`).
+pub const FLUTTER_BRIDGE_TOKEN_ENV: &str = "IMPRESARIO_FLUTTER_BRIDGE_TOKEN";
+/// Default bridge port documented by the package (I-218).
+pub const DEFAULT_FLUTTER_BRIDGE_PORT: u16 = 7312;
+
+/// How the host should reach the opt-in Flutter bridge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FlutterBridgeConfig {
+    /// The user disabled Layer B for this process.
+    Disabled,
+    /// An explicit host-reachable `host:port` endpoint; no forwarding.
+    Endpoint(String),
+    /// Forward the device's loopback bridge port (Android).
+    DeviceForward,
+}
+
+/// Parse the `IMPRESARIO_FLUTTER_BRIDGE` value. Kept pure so it is testable
+/// without mutating the process environment.
+#[must_use]
+pub fn parse_flutter_bridge_config(value: Option<&str>) -> FlutterBridgeConfig {
+    let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return FlutterBridgeConfig::DeviceForward;
+    };
+    match value.to_ascii_lowercase().as_str() {
+        "off" | "none" | "0" | "false" | "disabled" => FlutterBridgeConfig::Disabled,
+        _ => FlutterBridgeConfig::Endpoint(value.to_string()),
+    }
+}
+
+/// Resolve the current process's Flutter bridge mode.
+#[must_use]
+pub fn flutter_bridge_config() -> FlutterBridgeConfig {
+    let value = std::env::var(FLUTTER_BRIDGE_ENV).ok();
+    parse_flutter_bridge_config(value.as_deref())
+}
+
+/// Device-side port to forward when [`FlutterBridgeConfig::DeviceForward`] is
+/// selected. Invalid or zero values fall back to the package default.
+#[must_use]
+pub fn flutter_bridge_device_port() -> u16 {
+    std::env::var(FLUTTER_BRIDGE_PORT_ENV)
+        .ok()
+        .and_then(|value| value.trim().parse().ok())
+        .filter(|port| *port != 0)
+        .unwrap_or(DEFAULT_FLUTTER_BRIDGE_PORT)
+}
+
+/// Optional bridge token. Empty values are treated as no token.
+#[must_use]
+pub fn flutter_bridge_token() -> Option<String> {
+    std::env::var(FLUTTER_BRIDGE_TOKEN_ENV)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
 /// Agent packages (must match `agents/android`, spec section 11).
 const AGENT_PACKAGE: &str = "com.impresario.agent";
 const AGENT_INSTRUMENTATION_PACKAGE: &str = "com.impresario.agent.test";
@@ -200,6 +265,17 @@ pub trait DeviceTransport: Send {
     /// their inspector port; other transports use the configured endpoint.
     fn target_endpoint(&self, device: &DeviceConfig) -> String {
         device.target_endpoint()
+    }
+
+    /// Prepare a host-reachable endpoint for the opt-in Flutter Layer B
+    /// bridge (INS-6.2). The default is `None`; Android forwards the device
+    /// loopback port. An explicit `IMPRESARIO_FLUTTER_BRIDGE` endpoint
+    /// bypasses this hook, and a failure only falls back to Layer A.
+    async fn prepare_flutter_bridge(
+        &mut self,
+        _device: &DeviceConfig,
+    ) -> Result<Option<String>, TransportError> {
+        Ok(None)
     }
 
     /// Host-side log sources this transport manages.
@@ -562,6 +638,9 @@ pub struct AdbTransport {
     local_port: Option<u16>,
     device_port: u16,
     forward: Option<tokio::task::JoinHandle<()>>,
+    /// Layer B: local listener forwarded to the app's loopback bridge.
+    bridge_local_port: Option<u16>,
+    bridge_forward: Option<tokio::task::JoinHandle<()>>,
     instrument: Option<tokio::task::JoinHandle<()>>,
     logcat: Option<tokio::task::JoinHandle<()>>,
     home: Option<Home>,
@@ -583,6 +662,8 @@ impl AdbTransport {
             local_port: None,
             device_port: 0,
             forward: None,
+            bridge_local_port: None,
+            bridge_forward: None,
             instrument: None,
             logcat: None,
             home: None,
@@ -722,6 +803,22 @@ impl AdbTransport {
         self.forward = Some(handle);
         wait_for_port(&format!("127.0.0.1:{local_port}"), Duration::from_secs(3)).await?;
         Ok(())
+    }
+
+    /// Bind a second loopback listener for the app's Layer B bridge. The
+    /// listener stays alive for the attachment; a refused device port simply
+    /// leaves Layer A in use.
+    async fn forward_flutter_bridge(&mut self, client: &AdbClient) -> Result<u16, TransportError> {
+        if let Some(port) = self.bridge_local_port {
+            return Ok(port);
+        }
+        let local_port = free_local_port().await?;
+        let handle = crate::adb::spawn_forward(client, flutter_bridge_device_port(), local_port)
+            .await
+            .map_err(Self::adb_error)?;
+        self.bridge_local_port = Some(local_port);
+        self.bridge_forward = Some(handle);
+        Ok(local_port)
     }
 
     /// Reachable address of the device itself. A loopback target (an emulator)
@@ -907,6 +1004,20 @@ impl DeviceTransport for AdbTransport {
         Ok(Endpoint::new(address))
     }
 
+    async fn prepare_flutter_bridge(
+        &mut self,
+        _device: &DeviceConfig,
+    ) -> Result<Option<String>, TransportError> {
+        if flutter_bridge_config() != FlutterBridgeConfig::DeviceForward {
+            return Ok(None);
+        }
+        let Some(client) = self.client.clone() else {
+            return Ok(None);
+        };
+        let port = self.forward_flutter_bridge(&client).await?;
+        Ok(Some(format!("127.0.0.1:{port}")))
+    }
+
     async fn teardown(&mut self) -> Result<(), TransportError> {
         if let Some(handle) = self.instrument.take() {
             handle.abort();
@@ -920,7 +1031,12 @@ impl DeviceTransport for AdbTransport {
             handle.abort();
             let _ = handle.await;
         }
+        if let Some(handle) = self.bridge_forward.take() {
+            handle.abort();
+            let _ = handle.await;
+        }
         self.local_port = None;
+        self.bridge_local_port = None;
         if let Some(client) = self.client.as_ref() {
             client.force_stop(AGENT_PACKAGE).await.ok();
         }
@@ -1676,6 +1792,29 @@ mod tests {
         assert_eq!(
             transport_for(Platform::Tvos).log_sources()[0].name,
             "xctest"
+        );
+    }
+
+    #[test]
+    fn flutter_bridge_config_is_explicit() {
+        assert_eq!(
+            parse_flutter_bridge_config(None),
+            FlutterBridgeConfig::DeviceForward
+        );
+        assert_eq!(
+            parse_flutter_bridge_config(Some("   ")),
+            FlutterBridgeConfig::DeviceForward
+        );
+        for value in ["off", "NONE", "0", "false", "disabled"] {
+            assert_eq!(
+                parse_flutter_bridge_config(Some(value)),
+                FlutterBridgeConfig::Disabled,
+                "{value}"
+            );
+        }
+        assert_eq!(
+            parse_flutter_bridge_config(Some(" 127.0.0.1:7312 ")),
+            FlutterBridgeConfig::Endpoint("127.0.0.1:7312".to_string())
         );
     }
 

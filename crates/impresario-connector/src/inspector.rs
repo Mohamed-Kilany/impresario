@@ -50,7 +50,7 @@ pub const MAX_WATCH_TIMEOUT_MS: u32 = 30_000;
 /// block scoping, template strings, `async`/`await`, optional chaining or
 /// spread. `inspector_script_is_es5` enforces this in CI.
 pub const INSPECTOR_SCRIPT: &str = r##"window.__impresarioInspector = (function () {
-  if (window.__impresarioInspector && window.__impresarioInspector.version >= 5) {
+  if (window.__impresarioInspector && window.__impresarioInspector.version >= 6) {
     return window.__impresarioInspector;
   }
   var state = {
@@ -61,7 +61,8 @@ pub const INSPECTOR_SCRIPT: &str = r##"window.__impresarioInspector = (function 
     changeSeq: 0,
     changeScheduled: false,
     changeObservers: [],
-    pushInstalled: false
+    pushInstalled: false,
+    flutterActivationRequested: false
   };
 
   function trim(value) { return String(value == null ? '' : value).replace(/^\s+|\s+$/g, ''); }
@@ -356,7 +357,7 @@ pub const INSPECTOR_SCRIPT: &str = r##"window.__impresarioInspector = (function 
   }
   function testIdOf(el) {
     if (!el || !el.getAttribute) { return ''; }
-    var names = ['data-testid', 'data-test-id', 'data-test', 'data-qa', 'data-cy'];
+    var names = ['flt-semantics-identifier', 'data-testid', 'data-test-id', 'data-test', 'data-qa', 'data-cy'];
     for (var i = 0; i < names.length; i++) {
       var value = trim(el.getAttribute(names[i]));
       if (value) { return value; }
@@ -650,6 +651,7 @@ pub const INSPECTOR_SCRIPT: &str = r##"window.__impresarioInspector = (function 
     var visited = 0;
     var truncated = false;
     var docs = [document];
+    var flutter = { pane: false, semantics: false, placeholder: null };
     state.byId = {};
     var active = activeElementDeep();
     function walk(root, parentId, depth, doc) {
@@ -660,6 +662,9 @@ pub const INSPECTOR_SCRIPT: &str = r##"window.__impresarioInspector = (function 
         var el = children[i];
         var tag = lower(el.tagName);
         if (skipTag(tag)) { continue; }
+        if (tag === 'flt-glass-pane') { flutter.pane = true; }
+        if (tag === 'flt-semantics') { flutter.semantics = true; }
+        if (tag === 'flt-semantics-placeholder') { flutter.placeholder = el; }
         visited += 1;
         var entry = buildEntry(el, parentId, depth, active);
         entries.push(entry);
@@ -692,7 +697,7 @@ pub const INSPECTOR_SCRIPT: &str = r##"window.__impresarioInspector = (function 
       }
     }
     walk(document.documentElement, 0, 0, document);
-    return { entries: entries, truncated: truncated };
+    return { entries: entries, truncated: truncated, flutter: flutter };
   }
   function snapshot(options) {
     options = options || {};
@@ -702,6 +707,19 @@ pub const INSPECTOR_SCRIPT: &str = r##"window.__impresarioInspector = (function 
     state.includeRaw = options.includeRaw === true;
     var collected = collect(maxDepth);
     var entries = collected.entries;
+    var flutter = collected.flutter;
+    // Flutter web exposes its semantics tree only after the accessibility
+    // placeholder is activated. Click it once per page and report the pending
+    // state so the host can diagnose "semantics off" without guessing.
+    var activationPending = false;
+    if (!flutter.semantics && flutter.placeholder) {
+      activationPending = true;
+      if (!state.flutterActivationRequested) {
+        state.flutterActivationRequested = true;
+        try { flutter.placeholder.click(); } catch (error) { }
+      }
+    }
+    var isFlutter = flutter.pane || flutter.semantics || flutter.placeholder !== null;
     var byId = {};
     var i;
     for (i = 0; i < entries.length; i++) { byId[entries[i].id] = entries[i]; }
@@ -747,6 +765,9 @@ pub const INSPECTOR_SCRIPT: &str = r##"window.__impresarioInspector = (function 
     state.byId = registry;
     return {
       ok: true,
+      framework: isFlutter ? 'flutter' : '',
+      flutterSemantics: flutter.semantics,
+      flutterActivationPending: activationPending,
       w: num(window.innerWidth),
       h: num(window.innerHeight),
       dpr: num(window.devicePixelRatio || 1),
@@ -958,7 +979,7 @@ pub const INSPECTOR_SCRIPT: &str = r##"window.__impresarioInspector = (function 
     return { ok: true };
   }
   return {
-    version: 5,
+    version: 6,
     snapshot: snapshot,
     tap: tap,
     scroll: scroll,
@@ -975,7 +996,7 @@ pub const INSPECTOR_SCRIPT: &str = r##"window.__impresarioInspector = (function 
 #[must_use]
 pub fn inject_expression() -> String {
     format!(
-        "if (!window.__impresarioInspector || window.__impresarioInspector.version < 5) {{ {INSPECTOR_SCRIPT} }} \
+        "if (!window.__impresarioInspector || window.__impresarioInspector.version < 6) {{ {INSPECTOR_SCRIPT} }} \
          if (window.__impresarioInspector && window.__impresarioInspector.installChangeWatch) \
          {{ window.__impresarioInspector.installChangeWatch(); }} true"
     )
@@ -1482,7 +1503,7 @@ fn clip_pb_rect(rect: pb::InspectorRect, viewport: RectF) -> pb::InspectorRect {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawSnapshot {
     #[serde(default)]
@@ -1501,6 +1522,16 @@ struct RawSnapshot {
     focused: u64,
     #[serde(default)]
     truncated: bool,
+    /// `"flutter"` when the page hosts a Flutter web view (INS-6.2).
+    #[serde(default)]
+    framework: String,
+    /// True when Flutter web has produced its `flt-semantics` tree.
+    #[serde(default)]
+    flutter_semantics: bool,
+    /// True when the script found the accessibility placeholder and asked it
+    /// to activate; the next snapshot should carry semantics.
+    #[serde(default)]
+    flutter_activation_pending: bool,
 }
 
 fn default_pixel_ratio() -> f64 {
@@ -1615,6 +1646,9 @@ fn normalize(
         nodes,
         focused,
         truncated,
+        framework,
+        flutter_semantics,
+        flutter_activation_pending,
     } = raw;
     let viewport = RectF {
         x: 0.0,
@@ -1641,6 +1675,16 @@ fn normalize(
     }
     if capped {
         degraded.push("PARTIAL: max_nodes truncated the snapshot".to_string());
+    }
+    if framework.eq_ignore_ascii_case("flutter") && !flutter_semantics {
+        let message = if flutter_activation_pending {
+            "FLUTTER_SEMANTICS_OFF: Flutter web semantics are not enabled yet; \
+             the inspector requested activation and will retry on the next snapshot"
+        } else {
+            "FLUTTER_SEMANTICS_OFF: Flutter web semantics are off; call \
+             Impresario.ensureSemantics() in the app or activate accessibility"
+        };
+        degraded.push(message.to_string());
     }
     pb::InspectorSnapshotResponse {
         rev: revision,
@@ -2045,12 +2089,62 @@ mod tests {
     }
 
     #[test]
+    fn inspector_script_detects_and_activates_flutter_web_semantics() {
+        for token in [
+            "flt-glass-pane",
+            "flt-semantics-placeholder",
+            "flt-semantics",
+            "flt-semantics-identifier",
+            "flutterActivationRequested",
+            "flutterSemantics",
+            "flutterActivationPending",
+            "framework: isFlutter ? 'flutter' : ''",
+        ] {
+            assert!(
+                INSPECTOR_SCRIPT.contains(token),
+                "Flutter web support is missing {token}"
+            );
+        }
+        assert!(
+            INSPECTOR_SCRIPT.contains("flutter.placeholder.click()"),
+            "the placeholder must be activated once"
+        );
+    }
+
+    #[test]
+    fn normalize_diagnoses_flutter_semantics_off() {
+        let raw = RawSnapshot {
+            w: 100.0,
+            h: 100.0,
+            dpr: 1.0,
+            framework: "flutter".to_string(),
+            flutter_semantics: false,
+            flutter_activation_pending: true,
+            ..RawSnapshot::default()
+        };
+        let request = pb::InspectorSnapshotRequest::default();
+        let response = normalize(raw, Platform::Web, &pb::DeviceInfo::default(), 1, &request);
+        assert!(response.degraded.iter().any(|entry| {
+            entry.starts_with("FLUTTER_SEMANTICS_OFF:") && entry.contains("requested activation")
+        }));
+
+        let raw = RawSnapshot {
+            w: 100.0,
+            h: 100.0,
+            dpr: 1.0,
+            framework: "flutter".to_string(),
+            flutter_semantics: true,
+            ..RawSnapshot::default()
+        };
+        let response = normalize(raw, Platform::Web, &pb::DeviceInfo::default(), 2, &request);
+        assert!(response.degraded.is_empty());
+    }
+
+    #[test]
     fn normalize_clips_to_the_viewport_and_prunes_off_screen_nodes() {
         let mut offscreen = raw_node(2, 1, 0.0, 900.0, 100.0, 100.0);
         offscreen.fraction = 0.0;
         let raw = RawSnapshot {
-            ok: true,
-            error: None,
             w: 800.0,
             h: 600.0,
             dpr: 2.0,
@@ -2059,8 +2153,7 @@ mod tests {
                 raw_node(3, 1, 10.0, 20.0, 100.0, 50.0),
                 offscreen,
             ],
-            focused: 0,
-            truncated: false,
+            ..RawSnapshot::default()
         };
         let request = pb::InspectorSnapshotRequest::default();
         let response = normalize(raw, Platform::Web, &pb::DeviceInfo::default(), 7, &request);
@@ -2089,14 +2182,12 @@ mod tests {
         password.secure = true;
         password.value = String::new();
         let raw = RawSnapshot {
-            ok: true,
-            error: None,
             w: 100.0,
             h: 100.0,
             dpr: 1.0,
             nodes: vec![password],
             focused: 1,
-            truncated: false,
+            ..RawSnapshot::default()
         };
         let request = pb::InspectorSnapshotRequest::default();
         let response = normalize(raw, Platform::Web, &pb::DeviceInfo::default(), 1, &request);
@@ -2112,8 +2203,6 @@ mod tests {
         let mut focused = raw_node(4, 3, 0.0, 0.0, 10.0, 10.0);
         focused.focused = true;
         let raw = RawSnapshot {
-            ok: true,
-            error: None,
             w: 100.0,
             h: 100.0,
             dpr: 1.0,
@@ -2125,7 +2214,7 @@ mod tests {
                 raw_node(5, 1, 0.0, 0.0, 10.0, 10.0),
             ],
             focused: 4,
-            truncated: false,
+            ..RawSnapshot::default()
         };
         let request = pb::InspectorSnapshotRequest {
             max_nodes: 2,

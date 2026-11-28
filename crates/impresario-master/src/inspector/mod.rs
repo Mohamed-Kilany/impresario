@@ -16,6 +16,7 @@
 mod api;
 mod assets;
 pub(crate) mod convert;
+mod flutter;
 mod scene;
 
 use std::collections::{BTreeMap, HashMap};
@@ -31,7 +32,10 @@ use impresario_clients::agent_client::{
     AgentClient, AgentSession, Capability, HandshakeParams, SessionOptions,
 };
 use impresario_clients::inspector_client::InspectorClient;
-use impresario_clients::transport::{transport_for, DeviceTransport};
+use impresario_clients::transport::{
+    flutter_bridge_config, flutter_bridge_token, transport_for, DeviceTransport,
+    FlutterBridgeConfig,
+};
 use impresario_core::apps::{self, AppConfig};
 use impresario_core::ast::AppOp;
 use impresario_core::command::Command;
@@ -50,6 +54,7 @@ use sha2::{Digest as _, Sha256};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::jobs::{lease, JobStore};
+use flutter::{BridgeAttempt, FlutterLayerB};
 use scene::{AuditEntry, StoredEdit, UndoRecord};
 
 /// Default inspector port (TASK-INSPECTOR section 10.1).
@@ -215,6 +220,9 @@ pub struct AttachmentStatus {
     pub error: Option<String>,
     pub frozen: bool,
     pub lease: Option<LeaseStatus>,
+    /// Acquisition path of the last snapshot: `"a"` for the platform
+    /// accessibility tree or `"b"` for the opt-in Flutter bridge (INS-6.2).
+    pub layer: Option<String>,
 }
 
 /// Decide the master-owned revision for a new capture.
@@ -677,6 +685,9 @@ struct Snapshotter {
     inspector: InspectorClient,
     session_id: String,
     device: DeviceConfig,
+    /// Opt-in Flutter Layer B bridge. When absent, every acquisition uses the
+    /// agent's platform accessibility tree (Layer A).
+    bridge: Option<FlutterLayerB>,
     /// Cleared when the attachment detaches, so an acquisition already in
     /// flight cannot publish another device's screen afterwards.
     alive: Arc<AtomicBool>,
@@ -702,6 +713,32 @@ impl Snapshotter {
             screenshot_only: false,
             screenshot_scale: u32::from(self.shared.config.inspector.screenshot_scale),
         };
+        // Layer B first (INS-6.2). The bridge is tree-only, so a screenshot
+        // request must go to the agent; a failed attempt falls through to
+        // Layer A without failing the poll.
+        if !include_screenshot {
+            if let Some(bridge) = &self.bridge {
+                match bridge.snapshot(&request, &self.device).await {
+                    BridgeAttempt::Snapshot(response) => {
+                        if !self.alive.load(Ordering::Relaxed) {
+                            return Ok(());
+                        }
+                        let snapshot = convert::snapshot_from_proto(&response, &self.device);
+                        self.set_layer("b");
+                        self.shared.publish(snapshot);
+                        return Ok(());
+                    }
+                    BridgeAttempt::Skip => {}
+                    BridgeAttempt::Failed(error) => {
+                        tracing::debug!(
+                            %error,
+                            device = %self.device.name,
+                            "Flutter Layer B snapshot failed; using Layer A"
+                        );
+                    }
+                }
+            }
+        }
         let response = tokio::time::timeout(
             SNAPSHOT_TIMEOUT,
             self.inspector.snapshot(&self.session_id, request),
@@ -713,8 +750,20 @@ impl Snapshotter {
             return Ok(());
         }
         let snapshot = convert::snapshot_from_proto(&response, &self.device);
+        self.set_layer("a");
         self.shared.publish(snapshot);
         Ok(())
+    }
+
+    /// Record which acquisition path produced the latest snapshot. Only a
+    /// change wakes status subscribers.
+    fn set_layer(&self, layer: &str) {
+        let mut status = self.shared.status();
+        if status.layer.as_deref() == Some(layer) {
+            return;
+        }
+        status.layer = Some(layer.to_string());
+        self.shared.set_status(status);
     }
 }
 
@@ -742,6 +791,7 @@ fn spawn_watch(
     inspector: InspectorClient,
     session_id: String,
     device: DeviceConfig,
+    bridge: Option<FlutterLayerB>,
     push: Arc<AtomicU8>,
 ) -> WatchTask {
     let interval = shared.config.inspector.poll_interval();
@@ -751,6 +801,7 @@ fn spawn_watch(
         inspector,
         session_id,
         device,
+        bridge,
         alive: Arc::clone(&alive),
     };
     let handle = tokio::spawn(async move {
@@ -837,6 +888,8 @@ struct Attachment {
     /// invalidate the `Inspector` RPCs that share its session id.
     app_session: Option<AgentSession>,
     inspector: InspectorClient,
+    /// Opt-in Flutter Layer B bridge endpoint for this attachment.
+    bridge: Option<FlutterLayerB>,
     push: Arc<AtomicU8>,
     _watch: WatchTask,
     /// INS-R2 interactive lease. Dropping it (detach/shutdown) releases the
@@ -1076,7 +1129,9 @@ impl Actor {
         self.shared.set_status(status);
     }
 
-    fn connection(&self) -> Result<(InspectorClient, String, DeviceConfig), String> {
+    fn connection(
+        &self,
+    ) -> Result<(InspectorClient, String, DeviceConfig, Option<FlutterLayerB>), String> {
         let Some(attachment) = self.attachment.as_ref() else {
             return Err("no device is attached".to_string());
         };
@@ -1084,16 +1139,18 @@ impl Actor {
             attachment.inspector.clone(),
             attachment.session_id.clone(),
             attachment.device.clone(),
+            attachment.bridge.clone(),
         ))
     }
 
     async fn poll(&mut self, include_screenshot: bool) -> Result<(), String> {
-        let (inspector, session_id, device) = self.connection()?;
+        let (inspector, session_id, device, bridge) = self.connection()?;
         Snapshotter {
             shared: Arc::clone(&self.shared),
             inspector,
             session_id,
             device,
+            bridge,
             alive: Arc::new(AtomicBool::new(true)),
         }
         .poll(include_screenshot)
@@ -1128,7 +1185,7 @@ impl Actor {
                 ));
             }
         }
-        let (inspector, session_id, _) = self.connection()?;
+        let (inspector, session_id, _, _) = self.connection()?;
         let response =
             tokio::time::timeout(SNAPSHOT_TIMEOUT, inspector.input(&session_id, request))
                 .await
@@ -1144,7 +1201,7 @@ impl Actor {
     /// screenshot independently; avoiding a full traversal keeps the device
     /// actor free for snapshot polls (TASK-INSPECTOR 6 / 10.2).
     async fn screenshot(&mut self) -> Result<pb::InspectorSnapshotResponse, String> {
-        let (inspector, session_id, _) = self.connection()?;
+        let (inspector, session_id, _, _) = self.connection()?;
         let request = pb::InspectorSnapshotRequest {
             include_system_ui: false,
             min_visible_fraction: 0.0,
@@ -1173,6 +1230,10 @@ async fn connect(
         .prepare(&device, app)
         .await
         .map_err(|error| error.to_string())?;
+    // INS-6.2: open the opt-in Flutter Layer B path before the app launches so
+    // the first post-launch snapshot can already use it. A missing bridge is
+    // not an attachment error: Layer A remains the default.
+    let bridge = prepare_flutter_layer_b(&mut transport, &device).await;
     let token = crate::cli::agent_token();
     let agent = match AgentClient::connect_retry(
         endpoint.address(),
@@ -1292,6 +1353,7 @@ async fn connect(
         inspector.clone(),
         handshake.session_id.clone(),
         device.clone(),
+        bridge.clone(),
         Arc::clone(&push),
     );
     Ok(Attachment {
@@ -1301,10 +1363,60 @@ async fn connect(
         session_id: handshake.session_id,
         app_session,
         inspector,
+        bridge,
         push,
         _watch: watch,
         lease,
     })
+}
+
+/// Resolve the opt-in Flutter Layer B endpoint (INS-6.2).
+///
+/// Flutter web stays on Layer A: the package's socket bridge is a no-op there
+/// and the connector reads the semantics DOM directly. On Android the
+/// transport forwards the device's loopback bridge port; other platforms use
+/// an explicit `IMPRESARIO_FLUTTER_BRIDGE=host:port` endpoint. Every failure
+/// degrades to Layer A instead of failing the attachment.
+async fn prepare_flutter_layer_b(
+    transport: &mut Box<dyn DeviceTransport>,
+    device: &DeviceConfig,
+) -> Option<FlutterLayerB> {
+    if device.platform == Platform::Web {
+        return None;
+    }
+    let token = flutter_bridge_token();
+    match flutter_bridge_config() {
+        FlutterBridgeConfig::Disabled => None,
+        FlutterBridgeConfig::Endpoint(endpoint) => {
+            tracing::debug!(
+                device = %device.name,
+                %endpoint,
+                "using the configured Flutter bridge endpoint"
+            );
+            Some(FlutterLayerB::new(endpoint, token))
+        }
+        FlutterBridgeConfig::DeviceForward => {
+            match transport.prepare_flutter_bridge(device).await {
+                Ok(Some(endpoint)) => {
+                    tracing::debug!(
+                        device = %device.name,
+                        %endpoint,
+                        "forwarded the Flutter bridge port"
+                    );
+                    Some(FlutterLayerB::new(endpoint, token))
+                }
+                Ok(None) => None,
+                Err(error) => {
+                    tracing::debug!(
+                        device = %device.name,
+                        %error,
+                        "Flutter bridge forwarding unavailable; using Layer A"
+                    );
+                    None
+                }
+            }
+        }
+    }
 }
 
 fn handshake_options(

@@ -207,6 +207,7 @@ fn health_json(shared: &Shared) -> Value {
         "frozen": status.frozen,
         "error": status.error,
         "lease": status.lease,
+        "layer": status.layer,
     })
 }
 

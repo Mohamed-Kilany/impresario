@@ -122,17 +122,26 @@ Why this deviates from §3.1:
    inspector attached read-only while a run owns the device, `exclusive`
    detaches the inspector, and `block_run` refuses the run. Runs and the
    inspector still connect independently, which some agents may refuse.
-6. **Flutter support is layered and only Layer A is wired into the inspector.**
-   Android and Apple acquisition are implemented by their own agents and
-   hardware-verified; web/webOS/Tizen use the connector snapshot. Layer A
-   detection, `framework` raw data and the `FLUTTER_SEMANTICS_OFF` diagnosis
-   landed on 2026-11-26 (I-212/I-213). The opt-in `impresario_flutter` package
-   (I-218) now supplies `ensureSemantics`, `ImpresarioTag`, the
-   `ext.impresario.snapshot` extension and a loopback bridge, but the Rust host
-   adapter (INS-6.2), widget-inspector enrichment (INS-6.3), visual fallback
-   (INS-6.4) and on-device Layer B acceptance are still missing. The package
-   JSON is shaped for the adapter; the inspector continues to read Layer A
-   today.
+6. **Flutter support is layered; Layer A and the Layer B host adapter are
+   wired into the inspector.** Android and Apple acquisition are implemented by
+   their own agents and hardware-verified; web/webOS/Tizen use the connector
+   snapshot. Layer A detection, `framework` raw data and the
+   `FLUTTER_SEMANTICS_OFF` diagnosis landed on 2026-11-26 (I-212/I-213). The
+   opt-in `impresario_flutter` package (I-218) supplies `ensureSemantics`,
+   `ImpresarioTag`, the `ext.impresario.snapshot` extension and a loopback
+   bridge. INS-6.2 (I-219) adds the Rust host adapter: it resolves an endpoint
+   before launch, tries the newline-delimited bridge first, normalizes a
+   successful snapshot through the same `convert::snapshot_from_proto` path,
+   and falls back to Layer A on any failure. Failed probes back off 1/2/5/10/30
+   seconds; a bridge that worked once is disabled for the rest of the
+   attachment after a later failure. Android forwards the device bridge port
+   over a second ADB connection; iOS/desktop use
+   `IMPRESARIO_FLUTTER_BRIDGE=host:port`; web stays Layer A only. The connector
+   now detects `flt-glass-pane`, clicks `flt-semantics-placeholder` once per
+   page and reads `flt-semantics-identifier` as the test id. Widget-inspector
+   enrichment (INS-6.3), visual fallback (INS-6.4) and on-device Layer B
+   acceptance are still missing; the inspector reports the last acquisition
+   path as `status.layer` (`"a"`/`"b"`).
 7. **Runner execution is shared for the web family only.** The inspector,
    `impresario-inspector-core` and the connector run path all use
    `impresario-locator` for matching and synthesis. `Session::execute`
@@ -246,7 +255,7 @@ the implementation keeps the grammar in one module so a rename is local.
 | 3 | Column keys / same-platform devices | Platform keys; duplicates rejected by the parser. Same-platform devices return `AMBIGUOUS_COLUMN`. Actor-qualified columns deferred to the owner. |
 | 4 | Run-vs-inspector conflict default | `readonly` (default) is enforced: a run proceeds, inspection continues and input is refused with `LEASE_READONLY`; `exclusive` detaches the inspector and `block_run` refuses the run. |
 | 5 | Start UI automatically? | Only on `impresario inspector`. `inspector.enabled` defaults to false and is currently reserved (the resident service does not auto-start the inspector). |
-| 6 | Dart package acceptable? | Yes: `sdk/flutter/impresario_flutter` (INS-6.1, I-218), opt-in, dependency-free and version-gated at Flutter `3.38.0` / Dart `3.10.0`. The host adapter is still pending. |
+| 6 | Dart package acceptable? | Yes: `sdk/flutter/impresario_flutter` (INS-6.1, I-218), opt-in, dependency-free and version-gated at Flutter `3.38.0` / Dart `3.10.0`. The host adapter (INS-6.2, I-219) is implemented; on-device Layer B acceptance is pending. |
 | 7 | Minimum OS/engine versions | Web: Chromium/WebKit with ES5 + `MutationObserver` (webOS/Tizen dev builds). Android/Apple inherit their existing agents' targets; inspector hardware acceptance used Android 11/15, iOS 18.7.8 and tvOS 26.1. |
 | 8 | OCR for visual fallback | Template-only is the default; OCR is not implemented/claimed. `region` locators are always marked fragile. |
 | 9 | Allow input actions? | Yes when the device session is interactive; the UI shows a read-only banner when input is refused. Scene writes are always explicit. |
@@ -358,9 +367,12 @@ the implementation keeps the grammar in one module so a rename is local.
       versions are Flutter `3.38.0` / Dart `3.10.0`; older versions use Layer A
       identifiers or the QA-only label fallback. No hardware run is claimed
       (I-218).
-- [ ] **INS-6.2 Host adapter + normalizer.** Layer A detection and the
-      `FLUTTER_SEMANTICS_OFF` diagnosis are wired; the package's Layer B
-      snapshot still needs the master-side adapter and on-device validation.
+- [x] **INS-6.2 Host adapter + normalizer — implemented, on-device acceptance
+      pending.** Layer A detection, the `FLUTTER_SEMANTICS_OFF` diagnosis and
+      web placeholder activation are wired. The master consumes the package's
+      loopback bridge before Layer A, normalizes through the shared converter,
+      backs off failed probes and forwards the Android bridge port (I-219).
+      No on-device Layer B result is claimed.
 - [ ] **INS-6.3 Widget-inspector enrichment** (debug/profile): widget type, key,
       source location.
 - [ ] **INS-6.4 Visual fallback** (§13.5) end-to-end.
@@ -402,12 +414,12 @@ the implementation keeps the grammar in one module so a rename is local.
 
 | Item | Status |
 |---|---|
-| Web UI + MCP on all seven families + Flutter | **Partial**: web/webOS/Tizen through the connector, Android through UiAutomator, Apple through XCUITest; Flutter uses Layer A semantics, while the opt-in package supplies Layer B snapshots but the host adapter is pending (INS-6.2). The live view is a subscribable MCP resource (INS-R5). |
+| Web UI + MCP on all seven families + Flutter | **Partial**: web/webOS/Tizen through the connector, Android through UiAutomator, Apple through XCUITest; Flutter uses Layer A semantics plus the opt-in Layer B bridge via the host adapter (INS-6.2), with on-device Layer B acceptance pending. The live view is a subscribable MCP resource (INS-R5). |
 | Viewport-only acquisition/transport/UI | **Yes**: the web script clips before returning; Android and Apple prune to the viewport in their agents. |
 | Auto-update on scroll/navigation/modal/focus | **Web family: yes** (INS-R3): `MutationObserver` plus scroll/resize/focus/transition/history/visibility listeners call a `Runtime.addBinding`, and the inspector re-acquires on the connector's change counter (still capped at `inspector.fps`, default 4), with post-input refresh. Android/Apple refresh at `inspector.fps`; old engines without the binding fall back to polling. |
 | Select → ranked locators → scene add with column auto-fill → verify | **Partial**: select/suggest/add/fill/replace/validate/undo work for web; column ambiguity/missing cases are tested. Written locator cells execute through the web connector and through Android/Apple (`NODE_REF`, INS-R4). Commit re-resolves the written cell against the live snapshot and the UI surfaces the result (INS-R6). |
 | Graceful degradation + fuzz/property suites | **Yes** (2026-11-24): converters are total; malformed, duplicate, cyclic, missing-parent and over-depth nodes are skipped into `Snapshot.degraded[]` with a node path and reason; limits bound 5,000 nodes, depth 80, text/identifiers/`raw`/messages and 256 degraded entries; non-finite geometry is clamped and control characters are stripped while RTL/bidi text is preserved. A 128-case proptest fuzzes arbitrary agent snapshots through conversion, validation, JSON round-trip and compact rendering; delta/geometry property tests remain green. |
-| Flutter addressability + fallback | **Partial**: Layer A semantics with detection and `FLUTTER_SEMANTICS_OFF` diagnosis are wired; the opt-in package provides `ImpresarioTag`/identifiers and Layer B snapshots, but the host adapter (INS-6.2) and visual fallback (INS-6.4) remain. No on-device Layer B result is claimed. |
+| Flutter addressability + fallback | **Partial**: Layer A semantics with detection, `FLUTTER_SEMANTICS_OFF` diagnosis and web placeholder activation are wired; the opt-in package provides `ImpresarioTag`/identifiers and Layer B snapshots, and the host adapter (INS-6.2) consumes them with Layer A fallback. Widget enrichment (INS-6.3), visual fallback (INS-6.4) and on-device Layer B acceptance remain. No on-device Layer B result is claimed. |
 | Master changes, leases, capability negotiation, config/CLI | Capability/config/CLI done; file-lease coordination is enforced (`readonly`/`exclusive`/`block_run`) with mode/owner surfaced in status and the SPA; shared device sessions remain out of scope. |
 | Anti-breakage gates | **Yes** (INS-R12): existing suites are untouched; CI `buf lint`/`buf breaking` compares `proto/` with the previous commit in a patched detached worktree; the connector executes `LOCATOR` cells through the shared matcher while `dispatch` routes every legacy selector exactly as before; `tests/handshake_matrix.rs` proves a `1.0.0` executor without `INSPECTOR` still runs, a future `1.x` with an unknown capability is tolerated and a `0.x` major mismatch is a `PROTOCOL` device error with exit 3; `run_path_locator_resolution_stays_within_budget` gates 2,000-node p95 resolution at 100 ms; the LSP and VS Code/WASM front ends complete and hover locator cells. |
 | Docs + notes reviewed | Docs added; owner review pending. |
@@ -726,10 +738,10 @@ committed here only when observed.
   executor-internal `NODE_REF` strategy (revision + node id). Native drivers
   cache the current and previous captures, validate the revision, and answer
   `STALE_ELEMENT` when it is gone; the master re-resolves up to three times
-  inside the step deadline. Flutter still runs on Android/Apple semantics; the
-  package's Layer B path awaits the host adapter (INS-6.2). Mitigation: the
-  grammar and matcher stay isolated in one crate and both paths use the same
-  resolver.
+  inside the step deadline. Flutter still runs on Android/Apple semantics by
+  default; the package's Layer B bridge is consumed by the host adapter
+  (INS-6.2) when configured, with Layer A fallback. Mitigation: the grammar and
+  matcher stay isolated in one crate and both paths use the same resolver.
 - **Push binding is web-only and opt-in** (spec §6.2): the connector installs
   `Runtime.addBinding` only when the inspector session sends
   `inspector_push=true`, because CDP bindings are page-global and a runner
@@ -738,14 +750,16 @@ committed here only when observed.
   to polling.
 - **No bidi protobuf stream** (spec §4.2): unary RPCs + SSE; append-only
   proto leaves room.
-- **Flutter Layer A is wired; the Layer B package is ready but not consumed**:
-  Android/Apple acquisition is implemented and hardware-verified, Layer A
-  detection and `FLUTTER_SEMANTICS_OFF` diagnosis landed, and
-  `sdk/flutter/impresario_flutter` supplies `ImpresarioTag`, the service
-  extension and the loopback bridge (I-218). The Rust host adapter (INS-6.2),
-  widget enrichment (INS-6.3), visual fallback (INS-6.4) and on-device Layer B
-  acceptance are pending; roles remain limited to what the app's `Semantics`
-  declares. No result is fabricated when a platform lacks a capability.
+- **Flutter Layer A and the Layer B host adapter are wired; enrichment and
+  visual fallback are pending**: Android/Apple acquisition is implemented and
+  hardware-verified, Layer A detection, `FLUTTER_SEMANTICS_OFF` diagnosis and
+  web placeholder activation landed, and `sdk/flutter/impresario_flutter`
+  supplies `ImpresarioTag`, the service extension and the loopback bridge
+  (I-218). The Rust host adapter (INS-6.2, I-219) consumes the bridge with
+  Layer A fallback. Widget enrichment (INS-6.3), visual fallback (INS-6.4) and
+  on-device Layer B acceptance are pending; roles remain limited to what the
+  app's `Semantics` declares. No result is fabricated when a platform lacks a
+  capability.
 - **Scene grammar extension**: additive and isolated; owner may veto. The LSP
   and TypeScript grammar do not yet complete/hover locator cells.
 - **Same-platform actors**: not representable in the current table; explicit

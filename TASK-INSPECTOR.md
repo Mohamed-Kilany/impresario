@@ -412,7 +412,7 @@ Flutter paints its own pixels; native accessibility trees are empty unless seman
 - Flutter exposes its Semantics tree to the platform accessibility layer (Android `AccessibilityNodeInfo`, iOS accessibility elements, web `flt-semantics*` DOM). The normal acquisition paths therefore see it **if semantics are enabled**.
 - Provide an **opt-in Dart package** `impresario_flutter` (tiny, no heavy deps):
   - `Impresario.ensureSemantics()` → calls `SemanticsBinding.instance.ensureSemantics()` (keeps semantics on without a screen reader). Gated by build flag/flavor so apps can include it in QA builds only.
-  - Helper `ImpresarioTag(id: 'login.submit', child: …)` wrapping `Semantics(identifier: …, container: …)`. The `identifier` maps to Android `resource-id`, iOS `accessibilityIdentifier` and web `flt-semantic-identifier` on supported Flutter versions. Document the minimum Flutter version; add a fallback for older versions (label-based).
+  - Helper `ImpresarioTag(id: 'login.submit', child: …)` wrapping `Semantics(identifier: …, container: …)`. The `identifier` maps to Android `resource-id`, iOS `accessibilityIdentifier` and web `flt-semantics-identifier` on supported Flutter versions. Document the minimum Flutter version; add a fallback for older versions (label-based).
   - Lint/doc guidance: use `Semantics(identifier:)` for automation ids, `label` for user-facing names; do not rely on `Key` for native-side lookup.
 - Web (Flutter web, CanvasKit/Skwasm): detect `flt-glass-pane`; auto-activate accessibility by triggering the `flt-semantics-placeholder` and verify `flt-semantics` nodes appear. If still empty, report `Degraded{reason: FLUTTER_SEMANTICS_OFF}` with the fix instructions.
 
@@ -596,7 +596,7 @@ For each agent, produce a short design note and implementation, then tick the ch
 - [ ] **Web/CDP agent** (web, webOS, Tizen): injected script, binding push, screencast, old-engine fallback, webview/iframe handling.
 - [ ] **Android agent / helper APK** (Android, Android TV): viewport-pruned traversal, events, focus, WebView bridge, Compose test tags, screenshot path.
 - [ ] **Apple runner** (iOS, tvOS): minimal-attribute lazy-expansion snapshots, change fingerprint, focus fast path, screenshot stream, WKWebView bridge.
-- [ ] **Flutter bridge** (Dart package + host adapter): semantics extension, push, optional widget inspector enrichment.
+- [x] **Flutter bridge** (Dart package + host adapter): semantics extension, bridge, shared normalization and Layer A fallback implemented; widget-inspector enrichment (INS-6.3) and on-device acceptance remain pending.
 - [ ] **Existing automation paths** (tap/swipe/key/text/launch, TASK-3 on-device checks like Showing/Player/DRM): unchanged API and behavior; verify by running the existing end-to-end suites unchanged.
 
 Rules for every agent change:
@@ -756,8 +756,8 @@ Each task: **Goal → Steps → Acceptance**. Do phases in order; tasks inside a
 
 ### Phase 6 — Flutter
 
-- [x] **INS-6.1 Dart package** (`ensureSemantics`, `ImpresarioTag`, service extension, `SemanticsOwner` push) with example app and docs. Implemented at `sdk/flutter/impresario_flutter` with a CI `flutter` job (I-218); the Rust host adapter (INS-6.2) and on-device Layer B acceptance remain pending.
-- [ ] **INS-6.2 Host adapter + normalizer** for Layer B on Android/iOS/web; Layer A auto-detection and `FLUTTER_SEMANTICS_OFF` diagnosis; Flutter web placeholder activation.
+- [x] **INS-6.1 Dart package** (`ensureSemantics`, `ImpresarioTag`, service extension, `SemanticsOwner` push) with example app and docs. Implemented at `sdk/flutter/impresario_flutter` with a CI `flutter` job (I-218); the Rust host adapter landed with INS-6.2, and on-device Layer B acceptance remains pending.
+- [x] **INS-6.2 Host adapter + normalizer** for Layer B on Android/iOS/web; Layer A auto-detection and `FLUTTER_SEMANTICS_OFF` diagnosis; Flutter web placeholder activation. Implemented 2026-11-29 (I-219): bridge-first host adapter with Layer A fallback/backoff, shared normalization, Android port forwarding, iOS/desktop environment endpoints, web placeholder activation and `flt-semantics-identifier`; on-device acceptance remains pending.
 - [ ] **INS-6.3 Widget inspector enrichment** (debug/profile): widget type, key, source location.
 - [ ] **INS-6.4 Visual fallback** (§13.5) end-to-end.
 - [ ] *Acceptance:* in the sample Flutter app, every interactive widget tagged with `ImpresarioTag` is selectable and produces a unique `testid` locator on Android, iOS and web; untagged widgets with labels produce `role`/`label` locators; a deliberately untagged, unlabeled widget triggers the diagnostic and visual fallback.
