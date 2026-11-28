@@ -358,8 +358,9 @@ all nine jobs. Widget enrichment (INS-6.3) is implemented in the package behind
 `include_widgets`: the inspector poll opts in, nodes carry
 `widget_type`/`widget_key`/`source_location`, the converter sanitizes them and
 the Web UI/MCP expose them. It is debug/profile-only (source locations are
-debug-only) and no on-device result is claimed. Visual fallback (INS-6.4) is
-still pending. Roles
+debug-only) and no on-device result is claimed. CI run `46198518421` at
+`ecc817f` passed all nine jobs and the aggregate gate. Visual fallback
+(INS-6.4) is still pending. Roles
 are limited to what the app's `Semantics` declares
 (bottom-nav labels arrive `generic`). That Honor device
 force-stops the instrumented agent every 60-90 seconds even with notifications,

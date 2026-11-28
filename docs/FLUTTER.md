@@ -295,9 +295,11 @@ flutter test
 
 CI runs the same commands in the `flutter` job on Flutter `3.47.5`; run
 `46049803499` at `feb54ce` passed all nine jobs for INS-6.1. The INS-6.2 Rust
-changes run in the normal CI jobs; hardware acceptance is still pending: the
-Android Flutter device was unreachable on the last attempt, and there is no
-iOS/web app available for Layer B. No on-device Layer B result is claimed here.
+changes and the INS-6.3 enrichment run in the normal CI jobs; run
+`46198518421` at `ecc817f` passed all nine jobs and the aggregate gate.
+Hardware acceptance is still pending: the Android Flutter device was
+unreachable on the last attempt, and there is no iOS/web app available for
+Layer B or widget enrichment. No on-device result is claimed here.
 
 ## Remaining work
 

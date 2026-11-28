@@ -741,7 +741,8 @@ assert-gated. The host forwards the flag, sanitizes the three fields to
 128/256/512 characters, shows them in the Web UI details pane and returns them
 from MCP `inspector_describe`. Dart widget tests cover enrichment and the
 opt-out path; Rust tests cover bridge forwarding/normalization; asset tests pin
-the details rows. No hardware result is claimed: the installed Doo build is
+the details rows. CI run `46198518421` at `ecc817f` passed all nine jobs and
+the aggregate gate. No hardware result is claimed: the installed Doo build is
 release and ships neither the package nor a VM service.
 
 INS-6.2 Flutter Layer B host adapter (2026-11-29): the master resolves an
