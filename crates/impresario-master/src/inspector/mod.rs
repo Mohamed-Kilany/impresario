@@ -882,6 +882,55 @@ fn run_conflict_action(conflict: InspectorRunConflict, run_job: Option<&str>) ->
     }
 }
 
+/// A logical point that must be tapped before the real Layer B input.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LayerBTapPoint {
+    x: f32,
+    y: f32,
+}
+
+/// Translate a Layer B node ref into a native-agent coordinate input.
+///
+/// The bridge is read-only, so the Android agent never sees Layer B node ids
+/// in its own `inspectorNodes` map. A tap by ref must therefore become the
+/// node's logical center before it reaches the agent; otherwise the agent
+/// falls back to `(0, 0)`. Type-by-ref returns a focus tap for the caller to
+/// send first, then the request itself targets the focused field.
+fn prepare_layer_b_input(
+    request: &mut pb::InspectorInputRequest,
+    layer: Option<&str>,
+    snapshot: Option<&Snapshot>,
+) -> Result<Option<LayerBTapPoint>, String> {
+    if layer != Some("b") || request.node_id == 0 {
+        return Ok(None);
+    }
+    let kind = pb::InspectorInputKind::try_from(request.kind)
+        .map_err(|_| format!("unknown inspector input kind {}", request.kind))?;
+    if !matches!(
+        kind,
+        pb::InspectorInputKind::Tap | pb::InspectorInputKind::Type
+    ) {
+        return Ok(None);
+    }
+    let snapshot = snapshot.ok_or_else(|| {
+        "the Flutter Layer B snapshot is unavailable; wait for a refresh".to_string()
+    })?;
+    let node = snapshot.find(request.node_id).ok_or_else(|| {
+        format!(
+            "Layer B node {} is not in the latest snapshot",
+            request.node_id
+        )
+    })?;
+    let (x, y) = node.bounds.center();
+    request.node_id = 0;
+    if kind == pb::InspectorInputKind::Type {
+        return Ok(Some(LayerBTapPoint { x, y }));
+    }
+    request.x = x;
+    request.y = y;
+    Ok(None)
+}
+
 struct Attachment {
     device: DeviceConfig,
     transport: Box<dyn DeviceTransport>,
@@ -1191,6 +1240,33 @@ impl Actor {
             }
         }
         let (inspector, session_id, _, _) = self.connection()?;
+        let layer = self.shared.status().layer;
+        let snapshot = self.shared.latest_snapshot();
+        let focus = prepare_layer_b_input(&mut request, layer.as_deref(), snapshot.as_deref())?;
+        if let Some(point) = focus {
+            // Layer B has no native node for the agent to focus. Tap the
+            // logical center first so the following type reaches that field.
+            let tap = pb::InspectorInputRequest {
+                kind: pb::InspectorInputKind::Tap as i32,
+                x: point.x,
+                y: point.y,
+                ..Default::default()
+            };
+            match tokio::time::timeout(SNAPSHOT_TIMEOUT, inspector.input(&session_id, tap)).await {
+                Ok(Ok(response)) if !response.ok => {
+                    tracing::debug!(
+                        "Layer B focus tap was rejected; typing into the current focus"
+                    );
+                }
+                Ok(Err(error)) => {
+                    tracing::debug!(%error, "Layer B focus tap failed; typing into the current focus");
+                }
+                Err(_) => {
+                    tracing::debug!("Layer B focus tap timed out; typing into the current focus");
+                }
+                Ok(Ok(_)) => {}
+            }
+        }
         let response =
             tokio::time::timeout(SNAPSHOT_TIMEOUT, inspector.input(&session_id, request))
                 .await
@@ -2345,6 +2421,114 @@ mod tests {
             run_conflict_action(InspectorRunConflict::BlockRun, Some("run-1")),
             RunConflictAction::Readonly
         );
+    }
+
+    fn layer_b_test_snapshot() -> Snapshot {
+        let screen = ScreenInfo::logical((400.0, 800.0));
+        let nodes = vec![
+            SnapshotNode::new(
+                1,
+                0,
+                Role::Generic,
+                "root",
+                Rect::new(0.0, 0.0, 400.0, 800.0),
+            ),
+            SnapshotNode::new(
+                7,
+                1,
+                Role::Button,
+                "Increment",
+                Rect::new(100.0, 200.0, 40.0, 20.0),
+            )
+            .with_test_id("counter.increment"),
+        ];
+        Snapshot::new(
+            "flutter-device",
+            "flutter-device",
+            Platform::Android,
+            screen,
+            nodes,
+        )
+    }
+
+    #[test]
+    fn layer_b_tap_ref_uses_the_snapshot_node_center() {
+        let snapshot = layer_b_test_snapshot();
+        let mut request = pb::InspectorInputRequest {
+            kind: pb::InspectorInputKind::Tap as i32,
+            node_id: 7,
+            x: 1.0,
+            y: 2.0,
+            ..Default::default()
+        };
+        let focus =
+            prepare_layer_b_input(&mut request, Some("b"), Some(&snapshot)).expect("translate");
+        assert_eq!(focus, None);
+        assert_eq!(request.node_id, 0);
+        assert_eq!(request.x, 120.0);
+        assert_eq!(request.y, 210.0);
+    }
+
+    #[test]
+    fn layer_b_type_ref_returns_a_focus_tap_and_targets_the_focused_field() {
+        let snapshot = layer_b_test_snapshot();
+        let mut request = pb::InspectorInputRequest {
+            kind: pb::InspectorInputKind::Type as i32,
+            node_id: 7,
+            text: "hello".to_string(),
+            ..Default::default()
+        };
+        let focus =
+            prepare_layer_b_input(&mut request, Some("b"), Some(&snapshot)).expect("translate");
+        assert_eq!(focus, Some(LayerBTapPoint { x: 120.0, y: 210.0 }));
+        assert_eq!(request.node_id, 0);
+        assert_eq!(request.text, "hello");
+    }
+
+    #[test]
+    fn layer_b_translation_leaves_layer_a_and_coordinate_inputs_alone() {
+        let snapshot = layer_b_test_snapshot();
+        let mut layer_a = pb::InspectorInputRequest {
+            kind: pb::InspectorInputKind::Tap as i32,
+            node_id: 7,
+            x: 1.0,
+            y: 2.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            prepare_layer_b_input(&mut layer_a, Some("a"), Some(&snapshot)).expect("translate"),
+            None
+        );
+        assert_eq!(layer_a.node_id, 7);
+        assert_eq!((layer_a.x, layer_a.y), (1.0, 2.0));
+
+        let mut coordinate = pb::InspectorInputRequest {
+            kind: pb::InspectorInputKind::Tap as i32,
+            x: 33.0,
+            y: 44.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            prepare_layer_b_input(&mut coordinate, Some("b"), Some(&snapshot)).expect("translate"),
+            None
+        );
+        assert_eq!((coordinate.x, coordinate.y), (33.0, 44.0));
+    }
+
+    #[test]
+    fn layer_b_unknown_or_unavailable_refs_are_reported() {
+        let snapshot = layer_b_test_snapshot();
+        let mut missing = pb::InspectorInputRequest {
+            kind: pb::InspectorInputKind::Tap as i32,
+            node_id: 99,
+            ..Default::default()
+        };
+        let error = prepare_layer_b_input(&mut missing, Some("b"), Some(&snapshot))
+            .expect_err("unknown ref");
+        assert!(error.contains("99"), "{error}");
+
+        let error = prepare_layer_b_input(&mut missing, Some("b"), None).expect_err("no snapshot");
+        assert!(error.contains("unavailable"), "{error}");
     }
 
     #[test]
