@@ -1228,7 +1228,7 @@ impl Actor {
 
     async fn input(
         &mut self,
-        request: pb::InspectorInputRequest,
+        mut request: pb::InspectorInputRequest,
     ) -> Result<pb::InspectorInputResponse, String> {
         self.sync_lease().await?;
         if let Some(lease) = self.shared.status().lease {
