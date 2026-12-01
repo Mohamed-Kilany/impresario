@@ -255,6 +255,14 @@ fn optional_str<'a>(arguments: &'a Value, name: &str) -> Option<&'a str> {
         .filter(|value| !value.trim().is_empty())
 }
 
+fn required_number(arguments: &Value, name: &str) -> Result<f64, String> {
+    arguments
+        .get(name)
+        .and_then(Value::as_f64)
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| format!("'{name}' must be a finite number of logical pixels"))
+}
+
 fn optional_u64(arguments: &Value, name: &str) -> Option<u64> {
     arguments.get(name).and_then(Value::as_u64)
 }
@@ -438,6 +446,22 @@ pub(crate) fn verify_locator(server: &Server, arguments: &Value) -> ToolOutput {
         let locator = required_str(arguments, "locator")?;
         let session = Session::discover(server)?;
         session.get(&format!("/api/locator/verify?locator={}", encode(locator)))
+    })();
+    output(result)
+}
+
+/// `inspector_region_locator`
+pub(crate) fn region_locator(server: &Server, arguments: &Value) -> ToolOutput {
+    let result = (|| {
+        let x = required_number(arguments, "x")?;
+        let y = required_number(arguments, "y")?;
+        let w = required_number(arguments, "w")?;
+        let h = required_number(arguments, "h")?;
+        let session = Session::discover(server)?;
+        session.post(
+            "/api/visual/region",
+            &json!({ "x": x, "y": y, "w": w, "h": h }),
+        )
     })();
     output(result)
 }

@@ -64,6 +64,11 @@ const state = {
   pendingOp: null,
   hasFrame: false,
   frameNote: '',
+  frameTone: '',
+  visualMode: false,
+  visualAuto: false,
+  visualRect: null,
+  visualLocator: '',
   screenshotBusy: false,
   screenshotTimer: 0,
   screenshotFailures: 0,
@@ -202,6 +207,113 @@ function degradedEntry(reason) {
   return entries.find((entry) => entry && entry.reason === reason) || null;
 }
 
+// ---------------------------------------------------------------------------
+// Visual fallback (TASK-INSPECTOR 13.5)
+// ---------------------------------------------------------------------------
+
+function visualTreeUnavailable() {
+  const snapshot = state.snapshot;
+  if (!snapshot) return false;
+  if (degradedEntry('NOT_INSPECTABLE') || degradedEntry('FLUTTER_SEMANTICS_OFF')) {
+    return true;
+  }
+  const nodes = Array.isArray(snapshot.nodes) ? snapshot.nodes : [];
+  return !nodes.some((node) => node && node.visible_fraction > 0 &&
+    !(node.state && node.state.hidden_by_a11y));
+}
+
+function syncVisualFallback() {
+  if (!state.snapshot) return;
+  const unavailable = visualTreeUnavailable();
+  if (unavailable && !state.visualAuto && !state.visualMode) {
+    state.visualAuto = true;
+    setVisualMode(true, { silent: true });
+  } else if (!unavailable && state.visualAuto) {
+    state.visualAuto = false;
+    setVisualMode(false, { silent: true });
+  }
+}
+
+function setVisualMode(enabled, options) {
+  const next = Boolean(enabled);
+  const changed = state.visualMode !== next;
+  state.visualMode = next;
+  if (!next) state.visualRect = null;
+  const toggle = byId('region-toggle');
+  if (toggle) {
+    toggle.classList.toggle('active', next);
+    toggle.setAttribute('aria-pressed', next ? 'true' : 'false');
+  }
+  const stage = byId('stage');
+  if (stage) stage.classList.toggle('region-select', next);
+  updateVisualBanner();
+  drawOverlay();
+  if (changed && !(options && options.silent)) {
+    toast(next
+      ? 'Region select on: drag on the screenshot to create a fragile region= locator.'
+      : 'Region select off: dragging on the screenshot scrolls the device again.');
+  }
+}
+
+function updateVisualBanner() {
+  const banner = byId('visual-banner');
+  if (!banner) return;
+  const unavailable = visualTreeUnavailable();
+  const attached = Boolean(state.status && state.status.attached);
+  const parts = [];
+  if (attached && state.visualMode) {
+    parts.push(unavailable
+      ? 'Visual fallback: no addressable tree is available. Drag on the screenshot to create a fragile region= locator.'
+      : 'Region select: drag on the screenshot to create a fragile region= locator. Prefer a tree-based locator when one exists.');
+  } else if (attached && unavailable) {
+    parts.push('No addressable tree is available. Turn on Region and drag on the screenshot to create a fragile region= locator.');
+  }
+  if (attached && (unavailable || state.visualMode) && state.frameTone) {
+    parts.push((state.frameTone === 'black' ? 'The frame is black' : 'The frame is nearly uniform') +
+      '. Protected DRM video, a canvas/game surface, or a screen that is still loading can look like this; ' +
+      'region selection still works, and playback/DRM checks belong to TASK-3.');
+  }
+  if (attached && state.visualLocator) {
+    parts.push('Current region: ' + state.visualLocator + ' (fragile).');
+  }
+  if (!parts.length) {
+    banner.hidden = true;
+    banner.textContent = '';
+    return;
+  }
+  banner.hidden = false;
+  banner.textContent = parts.join(' ');
+}
+
+function frameToneOf(image) {
+  try {
+    if (!image.naturalWidth || !image.naturalHeight) return '';
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = Math.max(1, Math.round(32 * image.naturalHeight / image.naturalWidth));
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return '';
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let min = 255;
+    let max = 0;
+    let count = 0;
+    for (let index = 0; index + 3 < data.length; index += 4) {
+      const value = 0.2126 * data[index] + 0.7152 * data[index + 1] + 0.0722 * data[index + 2];
+      if (value < min) min = value;
+      if (value > max) max = value;
+      count += 1;
+    }
+    if (!count) return '';
+    if (max < 24) return 'black';
+    if (max - min < 6) return 'uniform';
+    return '';
+  } catch (error) {
+    // A browser without canvas readback still supports region selection.
+    return '';
+  }
+}
+
 function renderStatus() {
   const status = state.status;
   const meta = state.meta;
@@ -258,6 +370,12 @@ function renderStatus() {
     flutterBanner.hidden = true;
     flutterBanner.textContent = '';
   }
+
+  const regionToggle = byId('region-toggle');
+  regionToggle.disabled = !attached || !state.snapshot || !state.hasFrame;
+  regionToggle.classList.toggle('active', state.visualMode);
+  regionToggle.setAttribute('aria-pressed', state.visualMode ? 'true' : 'false');
+  updateVisualBanner();
 
   const summary = [];
   if (attached) {
@@ -389,8 +507,16 @@ function clearSnapshot() {
   state.pendingRevealId = 0;
   state.hasFrame = false;
   state.frameNote = '';
+  state.frameTone = '';
+  state.visualMode = false;
+  state.visualAuto = false;
+  state.visualRect = null;
+  state.visualLocator = '';
   state.screenshotFailures = 0;
   clearTimeout(state.screenshotTimer);
+  byId('region-toggle').classList.remove('active');
+  byId('region-toggle').setAttribute('aria-pressed', 'false');
+  byId('stage').classList.remove('region-select');
   byId('screenshot').removeAttribute('src');
   byId('details').textContent = 'Nothing selected.';
   clear(byId('suggestions'));
@@ -486,6 +612,7 @@ function onSnapshot() {
     renderStatus();
     return;
   }
+  syncVisualFallback();
   resolveSelection();
   buildRows();
   renderTree();
@@ -1100,6 +1227,21 @@ function drawOverlay() {
       context.fillText(label, x + 4, y - 1);
     }
   }
+  const visual = state.visualRect;
+  if (visual) {
+    const left = Math.min(visual.start.x, visual.last.x) * scaleX;
+    const top = Math.min(visual.start.y, visual.last.y) * scaleY;
+    const width = Math.abs(visual.last.x - visual.start.x) * scaleX;
+    const height = Math.abs(visual.last.y - visual.start.y) * scaleY;
+    context.save();
+    context.fillStyle = 'rgba(242, 193, 78, 0.14)';
+    context.fillRect(left, top, Math.max(1, width), Math.max(1, height));
+    context.strokeStyle = '#f2c14e';
+    context.lineWidth = 1.5;
+    context.setLineDash([6, 4]);
+    context.strokeRect(left, top, Math.max(1, width), Math.max(1, height));
+    context.restore();
+  }
 }
 
 function drawScrollBadge(context, node, scaleX, scaleY) {
@@ -1153,7 +1295,12 @@ function stagePointerDown(event) {
     startY: event.clientY,
     pointerId: event.pointerId,
     moved: false,
+    visual: state.visualMode,
   };
+  if (state.visualMode) {
+    state.visualRect = { start: point, last: point };
+    drawOverlay();
+  }
   const stage = byId('stage');
   if (stage.setPointerCapture) {
     try {
@@ -1171,6 +1318,11 @@ function stagePointerMove(event) {
     const point = stagePoint(event);
     if (point) {
       drag.last = point;
+      if (drag.visual) {
+        state.visualRect = { start: drag.start, last: point };
+        drawOverlay();
+        return;
+      }
       if (Math.abs(event.clientX - drag.startX) + Math.abs(event.clientY - drag.startY) > 10) {
         drag.moved = true;
       }
@@ -1192,19 +1344,70 @@ async function stagePointerUp(event) {
   if (!drag || drag.pointerId !== event.pointerId) return;
   state.drag = null;
   byId('stage').classList.remove('dragging');
+  const point = stagePoint(event) || drag.last || drag.start;
+  if (drag.visual) {
+    state.visualRect = { start: drag.start, last: point };
+    await createVisualRegion(drag.start, point);
+    return;
+  }
   if (drag.moved) {
     await sendSwipe(drag.start.x, drag.start.y, drag.last.x, drag.last.y, 0);
     return;
   }
-  const point = stagePoint(event) || drag.start;
   const candidates = nodesAt(point);
-  if (!candidates.length) return;
+  if (!candidates.length) {
+    if (state.snapshot && Array.isArray(state.snapshot.nodes) &&
+        state.snapshot.nodes.length > 0 && state.hasFrame) {
+      setVisualMode(true, { silent: true });
+      toast('No accessibility node at that point. Region select is on; drag to select the visual element.');
+    }
+    return;
+  }
   let node = candidates[0];
   if (event.altKey || event.metaKey) {
     const index = candidates.findIndex((candidate) => candidate.id === state.selectedId);
     node = candidates[(index + 1) % candidates.length];
   }
   selectNode(node.id);
+}
+
+async function createVisualRegion(start, end) {
+  const x = Math.min(start.x, end.x);
+  const y = Math.min(start.y, end.y);
+  const w = Math.abs(end.x - start.x);
+  const h = Math.abs(end.y - start.y);
+  if (w < 3 || h < 3) {
+    state.visualRect = null;
+    drawOverlay();
+    toast('Drag a larger region on the screenshot.', true);
+    return;
+  }
+  try {
+    const data = await api('/api/visual/region', { body: { x, y, w, h } });
+    state.visualLocator = data.locator;
+    byId('locator-input').value = data.locator;
+    const result = byId('locator-result');
+    const parts = ['Visual region', data.locator, 'fragile'];
+    if (data.clamped) parts.push('clamped to screen');
+    if (data.tree_available) {
+      parts.push('a tree-based locator exists; prefer it');
+    } else {
+      parts.push('no addressable tree');
+    }
+    if (typeof data.matches === 'number') {
+      parts.push(data.matches === 1 ? 'overlaps 1 node' :
+        (data.matches === 0 ? 'no current node overlaps' : 'overlaps ' + data.matches + ' nodes'));
+    }
+    result.className = 'result warn';
+    result.textContent = parts.join(' · ');
+    updateVisualBanner();
+    drawOverlay();
+    toast('Region locator ' + data.locator + ' selected (fragile).');
+  } catch (error) {
+    state.visualRect = null;
+    drawOverlay();
+    toast(error.message, true);
+  }
 }
 
 function stageWheel(event) {
@@ -2035,12 +2238,14 @@ async function loadScreenshot() {
     state.hasFrame = true;
     state.screenshotFailures = 0;
     state.frameNote = '';
+    state.frameTone = frameToneOf(image);
     byId('stage-empty').hidden = true;
     drawOverlay();
     renderStatus();
   } catch (error) {
     state.screenshotFailures = Math.min(6, state.screenshotFailures + 1);
     state.frameNote = state.screenshotFailures > 1 ? 'screenshot unavailable' : '';
+    state.frameTone = '';
     renderStatus();
   } finally {
     state.screenshotBusy = false;
@@ -2186,8 +2391,13 @@ function bindUi() {
   byId('stage').addEventListener('pointerdown', stagePointerDown);
   byId('stage').addEventListener('pointermove', stagePointerMove);
   byId('stage').addEventListener('pointerup', stagePointerUp);
+  byId('region-toggle').addEventListener('click', () => setVisualMode(!state.visualMode));
   byId('stage').addEventListener('pointercancel', () => {
     state.drag = null;
+    if (state.visualRect) {
+      state.visualRect = null;
+      drawOverlay();
+    }
     byId('stage').classList.remove('dragging');
   });
   byId('stage').addEventListener('pointerleave', () => setHover(0));

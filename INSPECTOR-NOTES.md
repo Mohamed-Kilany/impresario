@@ -140,9 +140,10 @@ Why this deviates from §3.1:
    now detects `flt-glass-pane`, clicks `flt-semantics-placeholder` once per
    page and reads `flt-semantics-identifier` as the test id. Widget-inspector
    enrichment (INS-6.3, I-220) is opt-in (`include_widgets`), in-package and
-   debug/profile-only; visual fallback (INS-6.4) and on-device Layer B
-   acceptance are still missing. The inspector reports the last acquisition
-   path as `status.layer` (`"a"`/`"b"`).
+   debug/profile-only; visual fallback (INS-6.4, I-221) normalizes a screenshot
+   rectangle to a fragile `region=` locator when no usable tree exists.
+   On-device Layer B acceptance is still missing. The inspector reports the last
+   acquisition path as `status.layer` (`"a"`/`"b"`).
 7. **Runner execution is shared for the web family only.** The inspector,
    `impresario-inspector-core` and the connector run path all use
    `impresario-locator` for matching and synthesis. `Session::execute`
@@ -380,7 +381,18 @@ the implementation keeps the grammar in one module so a rename is local.
       `source_location` is debug-only. The wire adds request field 9 and node
       fields 39-41, the Web UI details pane and MCP `inspector_describe` expose
       them, and no hardware result is claimed (I-220).
-- [ ] **INS-6.4 Visual fallback** (§13.5) end-to-end.
+- [x] **INS-6.4 Visual fallback - implemented template-only, on-device
+      acceptance pending.** `POST /api/visual/region` and MCP
+      `inspector_region_locator` clamp a logical-pixel rectangle, normalize it
+      to `region=x,y,w,h` and return `fragile: true` plus tree availability,
+      clamping and overlap notes. The Web UI adds Region select with a drag
+      overlay, auto-enables it only when the snapshot has no visible nodes or
+      reports `NOT_INSPECTABLE`/`FLUTTER_SEMANTICS_OFF`, and points a
+      black/uniform frame at TASK-3 instead of claiming DRM. There is no OCR or
+      template hash because the grammar has no image matcher (I-221). The
+      Flutter example exposes an `ExcludeSemantics` target (`visual.target`) and
+      a widget test proves it stays out of the semantics snapshot. No hardware
+      result is claimed.
 - [ ] *Acceptance:* in the sample Flutter app, every interactive widget tagged
       with `ImpresarioTag` is selectable and produces a unique `testid` locator
       on Android, iOS and web; untagged widgets with labels produce
@@ -424,7 +436,7 @@ the implementation keeps the grammar in one module so a rename is local.
 | Auto-update on scroll/navigation/modal/focus | **Web family: yes** (INS-R3): `MutationObserver` plus scroll/resize/focus/transition/history/visibility listeners call a `Runtime.addBinding`, and the inspector re-acquires on the connector's change counter (still capped at `inspector.fps`, default 4), with post-input refresh. Android/Apple refresh at `inspector.fps`; old engines without the binding fall back to polling. |
 | Select → ranked locators → scene add with column auto-fill → verify | **Partial**: select/suggest/add/fill/replace/validate/undo work for web; column ambiguity/missing cases are tested. Written locator cells execute through the web connector and through Android/Apple (`NODE_REF`, INS-R4). Commit re-resolves the written cell against the live snapshot and the UI surfaces the result (INS-R6). |
 | Graceful degradation + fuzz/property suites | **Yes** (2026-11-24): converters are total; malformed, duplicate, cyclic, missing-parent and over-depth nodes are skipped into `Snapshot.degraded[]` with a node path and reason; limits bound 5,000 nodes, depth 80, text/identifiers/`raw`/messages and 256 degraded entries; non-finite geometry is clamped and control characters are stripped while RTL/bidi text is preserved. A 128-case proptest fuzzes arbitrary agent snapshots through conversion, validation, JSON round-trip and compact rendering; delta/geometry property tests remain green. |
-| Flutter addressability + fallback | **Partial**: Layer A semantics with detection, `FLUTTER_SEMANTICS_OFF` diagnosis and web placeholder activation are wired; the opt-in package provides `ImpresarioTag`/identifiers and Layer B snapshots, and the host adapter (INS-6.2) consumes them with Layer A fallback. Widget enrichment (INS-6.3) is implemented in-package behind `include_widgets` (debug/profile; source locations debug-only) and surfaced in the Web UI/MCP. Visual fallback (INS-6.4) and on-device Layer B acceptance remain. No on-device Layer B result is claimed. |
+| Flutter addressability + fallback | **Partial**: Layer A semantics with detection, `FLUTTER_SEMANTICS_OFF` diagnosis and web placeholder activation are wired; the opt-in package provides `ImpresarioTag`/identifiers and Layer B snapshots, and the host adapter (INS-6.2) consumes them with Layer A fallback. Widget enrichment (INS-6.3) is implemented in-package behind `include_widgets` (debug/profile; source locations debug-only) and surfaced in the Web UI/MCP. Visual fallback (INS-6.4) is implemented template-only: normalized `region=` locators through `/api/visual/region` and MCP `inspector_region_locator`, always fragile, with no OCR/template hash; the Flutter example has an `ExcludeSemantics` target. On-device Layer B and visual acceptance remain, and no on-device result is claimed. |
 | Master changes, leases, capability negotiation, config/CLI | Capability/config/CLI done; file-lease coordination is enforced (`readonly`/`exclusive`/`block_run`) with mode/owner surfaced in status and the SPA; shared device sessions remain out of scope. |
 | Anti-breakage gates | **Yes** (INS-R12): existing suites are untouched; CI `buf lint`/`buf breaking` compares `proto/` with the previous commit in a patched detached worktree; the connector executes `LOCATOR` cells through the shared matcher while `dispatch` routes every legacy selector exactly as before; `tests/handshake_matrix.rs` proves a `1.0.0` executor without `INSPECTOR` still runs, a future `1.x` with an unknown capability is tolerated and a `0.x` major mismatch is a `PROTOCOL` device error with exit 3; `run_path_locator_resolution_stays_within_budget` gates 2,000-node p95 resolution at 100 ms; the LSP and VS Code/WASM front ends complete and hover locator cells. |
 | Docs + notes reviewed | Docs added; owner review pending. |
@@ -730,6 +742,19 @@ pipeline metric. It accepts `--device` only as a report label; it does not
 contact a device. Real-device and Appium numbers are manual and will be
 committed here only when observed.
 
+INS-6.4 visual fallback (2026-12-01): the locator grammar has a `region=` kind
+but no image/template matcher and the repository has no OCR, so the
+implementation is template-only: a screenshot rectangle is clamped and
+normalized to `region=x,y,w,h`, always reported fragile, and no hash or
+nearby-text anchor is invented. One server path, `POST /api/visual/region`,
+backs both the Web UI and MCP `inspector_region_locator`; unit tests cover
+clamping, rounding, invalid rectangles, tree availability and overlap notes.
+The SPA adds Region select, a drag overlay, auto-enable only for empty or
+degraded trees, and a black/uniform-frame explanation that points at TASK-3.
+The Flutter example adds an `ExcludeSemantics` target and a test that its text
+never enters the semantics snapshot. Local JS/Dart/format checks passed; CI is
+the Rust gate and no hardware result is claimed.
+
 INS-6.3 Flutter widget enrichment (2026-11-29): implemented in the package
 rather than as a host VM-service client, because the element tree and
 semantics-id mapping are already in-process and the existing extension/bridge
@@ -784,17 +809,18 @@ and no iOS/web app is available.
   to polling.
 - **No bidi protobuf stream** (spec §4.2): unary RPCs + SSE; append-only
   proto leaves room.
-- **Flutter Layer A, the Layer B host adapter and widget enrichment are
-  wired; visual fallback is pending**: Android/Apple acquisition is implemented
-  and hardware-verified, Layer A detection, `FLUTTER_SEMANTICS_OFF` diagnosis
-  and web placeholder activation landed, and `sdk/flutter/impresario_flutter`
+- **Flutter Layer A, the Layer B host adapter, widget enrichment and visual
+  fallback are wired**: Android/Apple acquisition is implemented and
+  hardware-verified, Layer A detection, `FLUTTER_SEMANTICS_OFF` diagnosis and
+  web placeholder activation landed, and `sdk/flutter/impresario_flutter`
   supplies `ImpresarioTag`, the service extension, the loopback bridge and
   opt-in widget metadata (I-218, I-220). The Rust host adapter (INS-6.2, I-219)
   consumes the bridge with Layer A fallback. Widget enrichment is
   debug/profile-only and source locations are debug-only; visual fallback
-  (INS-6.4) and on-device Layer B acceptance are pending. Roles remain limited
-  to what the app's `Semantics` declares. No result is fabricated when a
-  platform lacks a capability.
+  (INS-6.4, I-221) is template-only and always fragile. On-device Layer B and
+  visual acceptance remain pending. Roles remain limited to what the app's
+  `Semantics` declares. No result is fabricated when a platform lacks a
+  capability.
 - **Scene grammar extension**: additive and isolated; owner may veto. The LSP
   and TypeScript grammar do not yet complete/hover locator cells.
 - **Same-platform actors**: not representable in the current table; explicit

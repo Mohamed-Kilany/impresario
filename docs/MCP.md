@@ -90,6 +90,11 @@ the live snapshot; the tools discover its loopback URL and token from
 revision. Without a running inspector they fail with a message that names the
 missing state file.
 
+The catalog has 42 tools: 21 workspace/run/resident tools and 21 `inspector_*`
+tools. `inspector_region_locator` is the visual fallback: it returns a
+normalized, always-fragile `region=` locator and reports whether a tree-based
+option exists; it does no OCR and stores no template hash.
+
 | Tool | Arguments | What it does |
 | --- | --- | --- |
 | `inspector_list_devices` | — | Configured devices with platform, support and whether the inspector holds one attached. |
@@ -102,6 +107,7 @@ missing state file.
 | `inspector_describe` | `ref` or `id` | Full node details, including raw attributes and geometry. |
 | `inspector_suggest_locators` | `ref` or `id` | Ranked, uniqueness-checked locator candidates for one node. |
 | `inspector_verify_locator` | `locator` | Match count and uniqueness for the attached device. |
+| `inspector_region_locator` | `x`, `y`, `w`, `h` | Normalize a logical-pixel screenshot rectangle into a fragile `region=` locator; reports tree availability, clamping and node overlap. |
 | `inspector_tap` | `ref`/`id` or `x`+`y` | Tap one node or coordinate, then return the post-action view delta. |
 | `inspector_scroll` | `ref`/`id?`, `direction?`, `count?` | Scroll a container (or the primary scroller) and return the delta. |
 | `inspector_key` | `key`, `count?` | Press a remote key and return the delta. |

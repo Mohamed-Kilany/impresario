@@ -160,6 +160,16 @@ fn route_post(shared: &Shared, request: &Request) -> Result<Response, ApiError> 
                 .ok_or_else(|| ApiError::bad_request("'locator' is required"))?;
             Ok(ok(verify_json(shared, locator)?))
         }
+        "/api/visual/region" => {
+            let snapshot = latest(shared)?;
+            Ok(ok(super::visual::region_json(
+                &snapshot,
+                required_number(&body, "x")?,
+                required_number(&body, "y")?,
+                required_number(&body, "w")?,
+                required_number(&body, "h")?,
+            )?))
+        }
         "/api/scenes/create" => Ok(ok(scene::create(shared, &body)?)),
         "/api/scenes/preview" | "/api/scenes/validate" => Ok(ok(scene::preview(shared, &body)?)),
         "/api/scenes/commit" => Ok(ok(scene::commit(shared, &body)?)),
@@ -628,6 +638,14 @@ fn number(body: &Value, name: &str) -> f32 {
     body.get(name)
         .and_then(Value::as_f64)
         .map_or(0.0, |value| value as f32)
+}
+
+fn required_number(body: &Value, name: &str) -> Result<f32, ApiError> {
+    body.get(name)
+        .and_then(Value::as_f64)
+        .map(|value| value as f32)
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| ApiError::bad_request(format!("'{name}' must be a finite number")))
 }
 
 fn parse_key(name: &str) -> Result<RemoteKey, ApiError> {

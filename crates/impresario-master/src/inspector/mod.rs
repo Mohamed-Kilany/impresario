@@ -18,6 +18,7 @@ mod assets;
 pub(crate) mod convert;
 mod flutter;
 mod scene;
+mod visual;
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write as _;

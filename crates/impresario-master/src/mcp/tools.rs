@@ -658,6 +658,25 @@ pub(crate) fn definitions() -> Vec<Value> {
             },
         }),
         json!({
+            "name": "inspector_region_locator",
+            "title": "Create visual region locator",
+            "description": "Turn a screenshot rectangle in logical pixels into a normalized, \
+        fragile `region=` locator. Use only when the device has no addressable tree; the \
+        response says whether a tree-based option exists and flags overlap with current \
+        nodes. There is no OCR or template hash in the locator grammar.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "x": { "type": "number", "description": "Left edge in logical pixels." },
+                    "y": { "type": "number", "description": "Top edge in logical pixels." },
+                    "w": { "type": "number", "description": "Width in logical pixels." },
+                    "h": { "type": "number", "description": "Height in logical pixels." },
+                },
+                "required": ["x", "y", "w", "h"],
+                "additionalProperties": false,
+            },
+        }),
+        json!({
             "name": "inspector_tap",
             "title": "Tap inspector target",
             "description": "Tap a node ref/id or logical screen coordinates through the \
@@ -898,6 +917,7 @@ pub(crate) fn call(server: &Server, params: &Value) -> RpcResult {
         "inspector_describe" => inspector_tools::describe(server, &arguments),
         "inspector_suggest_locators" => inspector_tools::suggest_locators(server, &arguments),
         "inspector_verify_locator" => inspector_tools::verify_locator(server, &arguments),
+        "inspector_region_locator" => inspector_tools::region_locator(server, &arguments),
         "inspector_tap" => inspector_tools::tap(server, &arguments),
         "inspector_scroll" => inspector_tools::scroll(server, &arguments),
         "inspector_key" => inspector_tools::key(server, &arguments),
@@ -1002,7 +1022,7 @@ mod tests {
     #[test]
     fn definitions_are_unique_and_schemaful() {
         let tools = definitions();
-        assert_eq!(tools.len(), 41);
+        assert_eq!(tools.len(), 42);
         let mut names = std::collections::BTreeSet::new();
         for tool in &tools {
             let name = tool["name"].as_str().expect("name").to_string();

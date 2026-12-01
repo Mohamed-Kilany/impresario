@@ -134,6 +134,26 @@ MCP `inspector_describe` returns the same fields through `/api/node`. The
 enrichment is an authoring aid: locators still use only semantics, never widget
 types or keys.
 
+### Visual fallback (INS-6.4)
+
+When a snapshot has no visible nodes, or reports `NOT_INSPECTABLE` or
+`FLUTTER_SEMANTICS_OFF`, the inspector offers a screenshot region instead of a
+tree locator. Drag a rectangle in the Web UI, or send the same logical-pixel
+rectangle to `POST /api/visual/region` (MCP: `inspector_region_locator`); the
+server clamps it to the screen and returns the canonical normalized
+`region=x,y,w,h` locator with `fragile: true`, `tree_available`, `clamped`, the
+current overlap count and notes.
+
+A region is always a last resort: the UI never auto-selects it when a usable
+tree exists. Region is auto-enabled only for the two degraded cases above, and
+clicking a screenshot point with no node enables it explicitly. The locator
+grammar has no template hash or nearby-text anchor and the repository has no
+OCR or image matcher, so neither is claimed. A black or nearly uniform frame is
+reported as a possible protected-DRM, canvas or loading surface and points to
+the TASK-3 player/DRM checks. The example app includes a deliberately
+unaddressable green target under `ExcludeSemantics` (`visual.target`) for manual
+acceptance.
+
 ### Host adapter status
 
 The host adapter (INS-6.2) is implemented in
@@ -296,10 +316,13 @@ flutter test
 CI runs the same commands in the `flutter` job on Flutter `3.47.5`; run
 `46049803499` at `feb54ce` passed all nine jobs for INS-6.1. The INS-6.2 Rust
 changes and the INS-6.3 enrichment run in the normal CI jobs; run
-`46198518421` at `ecc817f` passed all nine jobs and the aggregate gate.
-Hardware acceptance is still pending: the Android Flutter device was
-unreachable on the last attempt, and there is no iOS/web app available for
-Layer B or widget enrichment. No on-device result is claimed here.
+`46198518421` at `ecc817f` passed all nine jobs and the aggregate gate. INS-6.4
+passed local JS syntax, `cargo fmt --all`, Dart format, both `flutter analyze`
+runs and `flutter test` (package 12/12, example 2/2); no local Rust build/test
+ran, so CI remains the Rust gate. Hardware acceptance is still pending: the
+Android Flutter device was unreachable on the last attempt, and there is no
+iOS/web app available for Layer B, widget enrichment or the visual fallback. No
+on-device result is claimed here.
 
 ## Remaining work
 
@@ -307,6 +330,6 @@ Layer B or widget enrichment. No on-device result is claimed here.
 |---|---|
 | INS-6.2 host adapter + normalizer | Implemented; on-device acceptance pending |
 | INS-6.3 widget-inspector enrichment | Implemented in-package (opt-in, debug/profile); no hardware result claimed |
-| INS-6.4 visual fallback | Pending |
+| INS-6.4 visual fallback | Implemented template-only (normalized `region=` via `/api/visual/region` and MCP); on-device acceptance pending, no hardware result claimed |
 | On-device Layer B acceptance (Android/iOS/web) | Blocked on hardware |
 | Host UI hint for the active layer and bridge endpoint | Pending |

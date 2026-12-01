@@ -51,4 +51,18 @@ mod tests {
         assert!(APP_JS.contains("node.widget_key"));
         assert!(APP_JS.contains("node.source_location"));
     }
+
+    #[test]
+    fn visual_fallback_starts_off_and_explains_protected_frames() {
+        assert!(INDEX_HTML.contains("id=\"region-toggle\""));
+        assert!(INDEX_HTML.contains("id=\"visual-banner\""));
+        assert!(INDEX_HTML.contains("aria-pressed=\"false\""));
+        assert!(APP_JS.contains("/api/visual/region"));
+        assert!(APP_JS.contains("visualTreeUnavailable"));
+        assert!(APP_JS.contains("syncVisualFallback"));
+        assert!(APP_JS.contains("region= locator"));
+        assert!(APP_JS.contains("TASK-3"));
+        assert!(APP_JS.contains("frameToneOf"));
+        assert!(APP_CSS.contains(".result.warn"));
+    }
 }

@@ -440,7 +440,7 @@ Derive role from semantics flags/actions: `isButton`→button, `isTextField`→t
 
 If a Flutter app has neither semantics nor the package:
 1. Show a clear in-UI explanation with the exact fix (add the package or enable semantics) — "Flutter semantics off" banner.
-2. Offer the **visual fallback**: screenshot region selection producing a `region` locator (template/OCR-assisted, normalized coordinates relative to screen *and* an optional nearby-text anchor), flagged fragile (§13.5).
+2. Offer the **visual fallback**: screenshot region selection producing a normalized `region` locator, flagged fragile (§13.5). INS-6.4 implements the rectangle half through `/api/visual/region` and MCP `inspector_region_locator`; the grammar has no template hash or nearby-text anchor and the repository has no OCR, so those are not implemented.
 3. MCP returns the same structured diagnosis so the agent can propose code changes.
 
 ### 8.6 Flutter TV/desktop-like focus
@@ -663,6 +663,8 @@ Single-writer per device acquisition loop; immutable snapshots shared via `Arc`;
 
 When no tree exists (non-inspectable production TV apps, DRM surfaces, canvas/game UIs, Flutter without semantics): enable screenshot-region selection, producing `region` locators (normalized rect + optional template hash and nearby-text anchor via OCR if the repo already ships/permits one). Mark **fragile**, explain why, and never default to it when any tree-based option exists. DRM/secure surfaces produce black frames: show a "protected content" note and point to TASK-3 player/DRM checks.
 
+INS-6.4 implements the template-only half. `POST /api/visual/region` (MCP `inspector_region_locator`) takes a logical-pixel rectangle, clamps it to the snapshot screen, normalizes it to `region=x,y,w,h` with four decimals and returns `fragile: true`, `tree_available`, `clamped`, the overlap count, notes and a reason. Region never auto-selects while a usable tree exists: the Web UI auto-enables it only when the snapshot has no visible nodes or reports `NOT_INSPECTABLE`/`FLUTTER_SEMANTICS_OFF`; clicking a screenshot point with no node enables it explicitly. The locator grammar and matcher support only the normalized rectangle, and no OCR/image matcher exists in the repository, so template hashes and nearby-text anchors are deliberately not invented. A black or nearly uniform frame is described as a possible protected-DRM/canvas/loading surface with a pointer to TASK-3, not as proof of DRM. The Flutter example includes an `ExcludeSemantics` target (`visual.target`) for manual acceptance; on-device acceptance remains pending.
+
 ---
 
 ## 14. Security
@@ -761,8 +763,8 @@ Each task: **Goal → Steps → Acceptance**. Do phases in order; tasks inside a
 - [x] **INS-6.1 Dart package** (`ensureSemantics`, `ImpresarioTag`, service extension, `SemanticsOwner` push) with example app and docs. Implemented at `sdk/flutter/impresario_flutter` with a CI `flutter` job (I-218); the Rust host adapter landed with INS-6.2, and on-device Layer B acceptance remains pending.
 - [x] **INS-6.2 Host adapter + normalizer** for Layer B on Android/iOS/web; Layer A auto-detection and `FLUTTER_SEMANTICS_OFF` diagnosis; Flutter web placeholder activation. Implemented 2026-11-29 (I-219): bridge-first host adapter with Layer A fallback/backoff, shared normalization, Android port forwarding, iOS/desktop environment endpoints, web placeholder activation and `flt-semantics-identifier`; CI run `46194818512` at `7763eab` passed all nine jobs, and on-device acceptance remains pending.
 - [x] **INS-6.3 Widget inspector enrichment** (debug/profile): widget type, key, source location. Implemented in-package behind `include_widgets` (I-220); exposed as `InspectorNode` fields 39-41, the Web UI details pane and MCP `inspector_describe`. Source locations are debug-only; release builds return empty fields. CI run `46198518421` at `ecc817f` passed all nine jobs and the aggregate gate. On-device enrichment remains blocked by the release-only Doo build.
-- [ ] **INS-6.4 Visual fallback** (§13.5) end-to-end.
-- [ ] *Acceptance:* in the sample Flutter app, every interactive widget tagged with `ImpresarioTag` is selectable and produces a unique `testid` locator on Android, iOS and web; untagged widgets with labels produce `role`/`label` locators; a deliberately untagged, unlabeled widget triggers the diagnostic and visual fallback.
+- [x] **INS-6.4 Visual fallback** (§13.5) implemented template-only (I-221): `/api/visual/region` and MCP `inspector_region_locator` normalize a logical-pixel rectangle to a fragile `region=` locator, the Web UI adds Region select/drag with auto-enable only for empty or degraded trees, and black/uniform frames point at TASK-3 without claiming DRM. There is no OCR or template hash. The Flutter example has an `ExcludeSemantics` target and a test that it stays out of semantics. Local JS/format/Dart checks passed; CI is pending. On-device acceptance remains pending.
+- [ ] *Acceptance:* in the sample Flutter app, every interactive widget tagged with `ImpresarioTag` is selectable and produces a unique `testid` locator on Android, iOS and web; untagged widgets with labels produce `role`/`label` locators; a deliberately untagged, unlabeled widget triggers the diagnostic and visual fallback. *(The visual target is in the example; hardware runs are still blocked.)*
 
 ### Phase 7 — Hardening and release
 

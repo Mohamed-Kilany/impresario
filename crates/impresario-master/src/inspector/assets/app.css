@@ -131,6 +131,7 @@ input:focus, select:focus, button:focus { outline: 1px solid var(--accent); outl
   margin-bottom: 8px;
 }
 .result.ok { color: var(--good); }
+.result.warn { color: var(--warn); }
 .result.error { color: var(--bad); }
 
 .center { display: flex; flex-direction: column; overflow: hidden; }
@@ -235,6 +236,8 @@ input:focus, select:focus, button:focus { outline: 1px solid var(--accent); outl
 .inputbar input { width: 150px; }
 .inputbar select { max-width: 130px; }
 .inputbar .muted { font-size: 11px; }
+.inputbar button.active { border-color: var(--accent); color: var(--accent); }
+.stage.region-select { cursor: cell; }
 
 .dpad {
   display: grid;

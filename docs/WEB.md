@@ -311,7 +311,13 @@ a scene editor with diff/commit/undo.
 The UI and the `inspector_*` MCP tools share one HTTP API and one snapshot
 revision; both discover the process through `~/.impresario/inspector.json`.
 Live updates use Server-Sent Events (full snapshot or delta) instead of the
-console's on-demand refresh. `--listen` beyond loopback requires `--token`;
+console's on-demand refresh. When no usable tree exists (no visible nodes,
+`NOT_INSPECTABLE` or `FLUTTER_SEMANTICS_OFF`), Region select auto-enables and a
+screenshot drag becomes a fragile normalized `region=` locator through
+`POST /api/visual/region`; clicking a point with no node enables the same mode
+explicitly. There is no OCR or template hash, and a black or nearly uniform
+frame is flagged as a possible protected-DRM/canvas/loading surface with a
+pointer to TASK-3. `--listen` beyond loopback requires `--token`;
 mutations require a matching `Origin`/`Host` and JSON content type. The v1
 acquisition path covers web/webOS/Tizen; other platforms return a structured
 `NOT_SUPPORTED` diagnosis. See `docs/CLI.md` for the commands and
