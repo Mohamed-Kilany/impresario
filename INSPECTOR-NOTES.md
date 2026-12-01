@@ -391,8 +391,11 @@ the implementation keeps the grammar in one module so a rename is local.
       black/uniform frame at TASK-3 instead of claiming DRM. There is no OCR or
       template hash because the grammar has no image matcher (I-221). The
       Flutter example exposes an `ExcludeSemantics` target (`visual.target`) and
-      a widget test proves it stays out of the semantics snapshot. No hardware
-      result is claimed.
+      a widget test proves it stays out of the semantics snapshot. CI run
+      `46589883191` at `1441737` passed all nine jobs and the aggregate gate
+      after a rerun of the proto job, whose first attempt stopped in
+      `bufbuild/buf-setup-action@v1` setup on GitHub API rate limiting. No
+      hardware result is claimed.
 - [ ] *Acceptance:* in the sample Flutter app, every interactive widget tagged
       with `ImpresarioTag` is selectable and produces a unique `testid` locator
       on Android, iOS and web; untagged widgets with labels produce
@@ -752,8 +755,11 @@ clamping, rounding, invalid rectangles, tree availability and overlap notes.
 The SPA adds Region select, a drag overlay, auto-enable only for empty or
 degraded trees, and a black/uniform-frame explanation that points at TASK-3.
 The Flutter example adds an `ExcludeSemantics` target and a test that its text
-never enters the semantics snapshot. Local JS/Dart/format checks passed; CI is
-the Rust gate and no hardware result is claimed.
+never enters the semantics snapshot. Local JS/Dart/format checks passed; CI was
+the Rust gate: run `46589883191` at `1441737` passed all nine jobs and the
+aggregate gate after a rerun of the proto job past a
+`bufbuild/buf-setup-action@v1` GitHub API rate limit. No hardware result is
+claimed.
 
 INS-6.3 Flutter widget enrichment (2026-11-29): implemented in the package
 rather than as a host VM-service client, because the element tree and

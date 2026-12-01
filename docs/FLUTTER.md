@@ -319,7 +319,10 @@ changes and the INS-6.3 enrichment run in the normal CI jobs; run
 `46198518421` at `ecc817f` passed all nine jobs and the aggregate gate. INS-6.4
 passed local JS syntax, `cargo fmt --all`, Dart format, both `flutter analyze`
 runs and `flutter test` (package 12/12, example 2/2); no local Rust build/test
-ran, so CI remains the Rust gate. Hardware acceptance is still pending: the
+ran, so CI was the Rust gate: run `46589883191` at `1441737` passed all nine
+jobs and the aggregate gate after a rerun of the proto job that had first
+stopped in `bufbuild/buf-setup-action@v1` setup on GitHub API rate limiting.
+Hardware acceptance is still pending: the
 Android Flutter device was unreachable on the last attempt, and there is no
 iOS/web app available for Layer B, widget enrichment or the visual fallback. No
 on-device result is claimed here.
