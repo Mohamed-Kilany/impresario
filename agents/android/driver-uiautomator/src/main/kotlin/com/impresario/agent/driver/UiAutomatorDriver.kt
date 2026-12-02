@@ -102,6 +102,19 @@ internal fun hasFlutterEmbedding(markers: Set<String>): Boolean =
     markers.contains(FLUTTER_EMBEDDING_KEY)
 
 /**
+ * Convert a wire point in logical units to device pixels.
+ *
+ * Input requests carry logical coordinates on every capture layer. A Layer B
+ * attachment never calls the agent's snapshot path, so the ratio remembered
+ * from the last Layer A capture can still be unset; callers pass the device
+ * density in that case instead of injecting logical values as pixels.
+ */
+internal fun scaleLogicalPoint(x: Float, y: Float, pixelRatio: Float): Pair<Int, Int> {
+    val ratio = if (pixelRatio > 0f) pixelRatio else 1f
+    return (x * ratio).roundToInt() to (y * ratio).roundToInt()
+}
+
+/**
  * True when a detected Flutter app exposes at least one addressable semantics
  * node. Flutter paints its own pixels; with semantics off, the platform tree
  * is an unlabeled `FlutterView` with no name, role, test id or scroll/action
@@ -180,7 +193,13 @@ class UiAutomatorDriver(
     /** Last snapshot's native nodes and pixel rects, used by inspector input. */
     private var inspectorNodes: Map<Long, AccessibilityNodeInfo> = emptyMap()
     private var inspectorRects: Map<Long, Rect> = emptyMap()
-    private var inspectorPixelRatio: Float = 1f
+
+    /**
+     * Ratio from the last Layer A capture. Zero means "unknown"; inspector
+     * input then uses the device density rather than treating logical values
+     * as pixels. A pure Flutter Layer B attachment never captures Layer A.
+     */
+    private var inspectorPixelRatio: Float = 0f
 
     /** One capture's node registry, addressed by `NODE_REF`. */
     private class InspectorRevision(
@@ -1404,8 +1423,12 @@ class UiAutomatorDriver(
     }
 
     private fun logicalPoint(x: Float, y: Float): Pair<Int, Int> {
-        val ratio = if (inspectorPixelRatio > 0f) inspectorPixelRatio else 1f
-        return (x * ratio).roundToInt() to (y * ratio).roundToInt()
+        val ratio = if (inspectorPixelRatio > 0f) {
+            inspectorPixelRatio
+        } else {
+            instrumentation.targetContext.resources.displayMetrics.density
+        }
+        return scaleLogicalPoint(x, y, ratio)
     }
 
     override fun screenshot(scalePercent: Int): ByteArray? = inspectorScreenshot(scalePercent)

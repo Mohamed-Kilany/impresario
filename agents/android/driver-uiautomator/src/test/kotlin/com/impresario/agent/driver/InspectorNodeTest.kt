@@ -77,4 +77,15 @@ class InspectorNodeTest {
         val node = InspectorNode.newBuilder().setRole("generic").setText("Welcome").build()
         assertTrue(hasUsableFlutterSemantics(listOf(node)))
     }
+
+    @Test
+    fun logicalInputPointsScaleByTheDisplayDensity() {
+        assertEquals(540 to 1220, scaleLogicalPoint(205.714f, 464.905f, 2.625f))
+    }
+
+    @Test
+    fun anUnknownDensityFallsBackToIdentity() {
+        assertEquals(206 to 465, scaleLogicalPoint(205.714f, 464.905f, 0f))
+        assertEquals(206 to 465, scaleLogicalPoint(205.714f, 464.905f, -1f))
+    }
 }
