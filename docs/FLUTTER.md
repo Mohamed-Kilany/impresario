@@ -229,6 +229,32 @@ reachable from another machine. Layer A remains available when the app is a
 release build with no bridge, when the device refuses the extra ADB connection,
 or when `IMPRESARIO_FLUTTER_BRIDGE=off` is set.
 
+#### Hardware acceptance (Android, 2026-12-02)
+
+Layer B and the visual fallback passed end-to-end on a Galaxy A51 (SM-A515F,
+Android 13, 1080x2400, density 2.625) using the disposable
+`target/device-setup/flutter-layerb` harness (`com.example.impresario_layerb`)
+and the CI-built Windows inspector from run `46879084323` at `d930736` with the
+matching Android agent APKs. The inspector attached on Layer B with 11 nodes
+(77 ms); `testid=counter.increment` was suggested at score 100 and verified
+unique+visible; a tap by ref `e6` changed `Count: 0` to `Count: 1`; node
+enrichment reported `widget_type: "ElevatedButton"` and
+`source_location: .../lib/main.dart:44:22`; the `visual.open` ref reached the
+`ExcludeSemantics` page, whose text stayed out of the snapshot; its region
+normalized to `region=0.0243,0.0923,0.7292,0.6927` with `fragile: true` and
+`tree_available: true`; the screenshot was a 1080x2400 PNG (73,936 bytes); and
+detach/reattach returned on Layer B. A cold `--app impresario-layerb` launch
+also attached with 11 nodes and `Count: 0`.
+
+That run exposed an Android-agent bug: a Layer B-only attachment never captures
+the platform tree, so the ratio used to turn wire logical coordinates into
+device pixels was still the `1f` default and taps landed at the logical values.
+`d930736` makes inspector input fall back to `displayMetrics.density` until a
+Layer A capture supplies a ratio, with JVM tests; CI run `46879084323` passed
+all nine jobs and the aggregate gate. The Honor `.55` device still freezes the
+agent (PowerGenie) and its `--app` launch crashes UiAutomation, so acceptance
+used the A51. iOS and web Layer B remain untested.
+
 ### iOS and tvOS
 
 The bridge uses `dart:io`; the app must be able to open a local listening
@@ -322,17 +348,17 @@ runs and `flutter test` (package 12/12, example 2/2); no local Rust build/test
 ran, so CI was the Rust gate: run `46589883191` at `1441737` passed all nine
 jobs and the aggregate gate after a rerun of the proto job that had first
 stopped in `bufbuild/buf-setup-action@v1` setup on GitHub API rate limiting.
-Hardware acceptance is still pending: the
-Android Flutter device was unreachable on the last attempt, and there is no
-iOS/web app available for Layer B, widget enrichment or the visual fallback. No
-on-device result is claimed here.
+Android hardware acceptance passed on 2026-12-02 (see "Hardware acceptance"
+above); iOS and web Layer B, widget enrichment and visual fallback remain
+untested because no such app is available. No result is claimed for those
+platforms.
 
 ## Remaining work
 
 | Item | Status |
 |---|---|
-| INS-6.2 host adapter + normalizer | Implemented; on-device acceptance pending |
-| INS-6.3 widget-inspector enrichment | Implemented in-package (opt-in, debug/profile); no hardware result claimed |
-| INS-6.4 visual fallback | Implemented template-only (normalized `region=` via `/api/visual/region` and MCP); on-device acceptance pending, no hardware result claimed |
-| On-device Layer B acceptance (Android/iOS/web) | Blocked on hardware |
+| INS-6.2 host adapter + normalizer | Implemented; Android acceptance passed on the A51; iOS/web pending |
+| INS-6.3 widget-inspector enrichment | Implemented in-package (opt-in, debug/profile); `ElevatedButton` and the source location were observed on the A51 |
+| INS-6.4 visual fallback | Implemented template-only (normalized `region=` via `/api/visual/region` and MCP); Android acceptance passed on the A51 |
+| On-device Layer B acceptance (Android/iOS/web) | Android passed 2026-12-02; iOS/web pending |
 | Host UI hint for the active layer and bridge endpoint | Pending |
