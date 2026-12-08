@@ -57,18 +57,6 @@
       <button type="button" data-key="home" title="Home">Home</button>
     </div>
 
-    <h2>Scene</h2>
-    <label class="field">Scene
-      <select id="scene-select" aria-label="Scene"></select>
-    </label>
-    <div class="row">
-      <button id="scene-open" class="secondary" type="button">Open</button>
-      <button id="scene-new" class="secondary" type="button">New</button>
-    </div>
-    <div id="scene-meta" class="meta">No scene open.</div>
-    <div id="scene-table" class="scene-table"></div>
-    <div id="scene-actions" class="stack"></div>
-    <div id="scene-edit" class="scene-edit"></div>
   </aside>
 
   <section class="center panel">
@@ -100,15 +88,117 @@
   </section>
 
   <aside class="right panel">
-    <div class="tree-head">
-      <h2>Tree</h2>
-      <span id="tree-count" class="tree-count" aria-live="polite"></span>
+    <div class="right-scroll">
+      <div class="tree-head">
+        <h2>Tree</h2>
+        <span id="tree-count" class="tree-count" aria-live="polite"></span>
+      </div>
+      <div id="tree" class="tree" role="tree" aria-label="Accessibility tree"></div>
+      <h2>Selection</h2>
+      <div id="details" class="details">Nothing selected.</div>
+      <h2>Locator candidates</h2>
+      <div id="suggestions" class="suggestions"></div>
     </div>
-    <div id="tree" class="tree" role="tree" aria-label="Accessibility tree"></div>
-    <h2>Selection</h2>
-    <div id="details" class="details">Nothing selected.</div>
-    <h2>Locator candidates</h2>
-    <div id="suggestions" class="suggestions"></div>
+
+    <section id="scene-dock" class="scene-dock" aria-label="Scene authoring">
+      <div class="scene-dock-head">
+        <h2>Scene</h2>
+        <span id="scene-status" class="pill" hidden></span>
+      </div>
+
+      <label class="field" for="scene-search">Target scene
+        <input id="scene-search" list="scene-list" placeholder="Search scenes or type a path" autocomplete="off" spellcheck="false">
+        <datalist id="scene-list"></datalist>
+      </label>
+      <div class="row">
+        <button id="scene-open" type="button">Open</button>
+        <button id="scene-new-toggle" class="secondary" type="button">New scene…</button>
+        <button id="scene-reload" class="secondary" type="button">Reload</button>
+      </div>
+
+      <div id="scene-create" class="scene-create" hidden>
+        <div class="scene-create-title">New scene</div>
+        <label class="field">Path
+          <input id="scene-new-path" placeholder="scenes/new.scene" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field">Name
+          <input id="scene-new-name" placeholder="Scene name" autocomplete="off">
+        </label>
+        <label class="field">Platform columns
+          <input id="scene-new-platforms" placeholder="android, tizen" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="row">
+          <button id="scene-create-confirm" class="primary" type="button">Create scene</button>
+          <button id="scene-create-cancel" class="secondary" type="button">Cancel</button>
+        </div>
+      </div>
+
+      <div id="scene-meta" class="meta">No scene open.</div>
+
+      <div id="composer" class="composer" hidden>
+        <div class="composer-step">
+          <div class="composer-step-head">
+            <span class="step-no">1</span>
+            <div>
+              <div class="step-title">Element</div>
+              <div id="composer-selection" class="composer-selection">Select an element in the tree or on the screenshot.</div>
+            </div>
+          </div>
+          <label class="field" for="composer-locator">Locator
+            <input id="composer-locator" placeholder="role=button[name=&quot;Play&quot;]" autocomplete="off" spellcheck="false">
+          </label>
+          <div id="composer-suggestions" class="composer-suggestions"></div>
+          <div id="composer-locator-state" class="result" role="status"></div>
+        </div>
+
+        <div class="composer-step">
+          <div class="composer-step-head">
+            <span class="step-no">2</span>
+            <div>
+              <div class="step-title">Row</div>
+              <div id="composer-row-state" class="muted"></div>
+            </div>
+          </div>
+          <div class="segmented" role="group" aria-label="Row target">
+            <button id="composer-row-new" class="segment is-active" type="button">New row</button>
+            <button id="composer-row-existing" class="segment" type="button">Existing row</button>
+          </div>
+          <label class="field" id="composer-row-field" for="composer-row">Piece name
+            <input id="composer-row" placeholder="Piece name" autocomplete="off">
+          </label>
+          <div id="composer-existing" class="composer-existing" hidden>
+            <input id="composer-row-filter" type="search" placeholder="Search existing pieces" autocomplete="off">
+            <div id="composer-rows" class="composer-rows" role="listbox" aria-label="Existing rows"></div>
+          </div>
+        </div>
+
+        <div class="composer-step">
+          <div class="composer-step-head">
+            <span class="step-no">3</span>
+            <div>
+              <div class="step-title">Column</div>
+              <div id="composer-column-state" class="muted"></div>
+            </div>
+          </div>
+          <div id="composer-columns" class="composer-columns"></div>
+        </div>
+
+        <div id="composer-diff" class="composer-diff" hidden></div>
+        <div class="row composer-actions">
+          <button id="composer-preview" class="primary" type="button">Preview diff</button>
+          <button id="composer-commit" class="primary" type="button" hidden>Commit</button>
+          <button id="composer-discard" class="secondary" type="button" hidden>Discard</button>
+        </div>
+        <div id="composer-message" class="result" role="status"></div>
+      </div>
+
+      <details id="scene-table-wrap" class="scene-table-wrap">
+        <summary>Scene table <span id="scene-table-count" class="muted"></span></summary>
+        <div id="scene-table" class="scene-table"></div>
+      </details>
+
+      <div id="scene-actions" class="row scene-actions"></div>
+    </section>
   </aside>
 </main>
 <div id="toast" class="toast" role="status" hidden></div>

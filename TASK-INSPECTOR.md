@@ -490,6 +490,16 @@ The target column is derived from the **attached device's identity**, not typed 
 
 MCP mirrors steps 1–5 as tools (§11) with the same validations and error semantics.
 
+**Status 2026-12-08:** implemented as a dialog-free flow. The scene dock is at
+the right bottom; the scene picker is searchable and can create a scene inline;
+the composer maps the selected element to a ranked locator, a new or existing
+row, and an auto-filled column. Missing columns offer an add action and several
+matching columns require an explicit chip. Replacing an occupied cell asks for
+inline confirmation before preview, and row rename/remove use the same
+preview → commit → verify path. No `prompt()`/`confirm()` is used. Covered by a
+headless-Chrome smoke test; the committed Playwright suite is still pending
+(INS-R14).
+
 ---
 
 ## 10. Web UI (dedicated port)
@@ -503,6 +513,11 @@ MCP mirrors steps 1–5 as tools (§11) with the same validations and error sema
 ### 10.2 SPA
 
 TypeScript + a lightweight reactive framework (Preact or Solid) + Vite; no heavy UI kits. Must stay responsive with 2,000 in-view nodes.
+
+**Status 2026-12-08:** the shipped SPA is still the hand-written vanilla-JS
+embedded page (v1 deviation 4). It boots with no build step and was reworked for
+the direct scene flow this pass; the TypeScript/Preact-or-Solid/Vite migration
+and a committed Playwright suite are deferred together as INS-R14.
 
 Layout:
 - **Left**: device picker (status, platform badge, lease mode), view options (include system UI, min visible fraction, screenshot scale/fps, freeze).
@@ -528,6 +543,11 @@ D-pad navigation graph preview: from the focused node, probe/predict next focus 
 ### 10.6 Quality
 
 Keyboard accessible, dark/light, RTL-safe (the products under test use AR RTL; the tool UI itself needs LTR/RTL-correct rendering of Arabic labels in tree and details). Frontend tests with Playwright against a mock server (fixtures replaying snapshot/delta streams).
+
+**Status 2026-12-08:** keyboard access and dark/light are present, and
+`aria-pressed` marks the active row/column controls. Playwright tests are not
+committed; the current regression is a headless-Chrome smoke driver in the
+ignored `target/` tree (INS-R14).
 
 ---
 
@@ -706,6 +726,11 @@ Reproducible CLI (`impresario inspector bench --device X --scenario scroll|navig
 
 Playwright tests against the mock server: selection, overlay alignment under scale/rotation, tree virtualization, stale/offscreen states, freeze, scene commit flow, auth token flow, RTL rendering.
 
+**Status 2026-12-08:** not started as a committed suite. The scene commit flow
+(plus add/fill/replace/rename/remove/undo/new scene/column resolution) is
+exercised by the ignored headless-Chrome smoke driver; promote it to Playwright
+under INS-R14.
+
 ---
 
 ## 16. Phased tasks
@@ -731,14 +756,14 @@ Each task: **Goal → Steps → Acceptance**. Do phases in order; tasks inside a
 - [ ] **INS-2.1 Injected viewport script** (pruning, roles, names, ids, shadow DOM/iframes, ES5-safe build). *Acceptance:* fixture tests in headless Chromium; pruning correctness suite (fixed/sticky/transform/overflow cases).
 - [ ] **INS-2.2 Event push** (`Runtime.addBinding`), screencast frames, polling fallback, delta wiring. *Acceptance:* §5.6 web budgets met on desktop web; scroll/navigation/modal scenarios update the UI without manual refresh.
 - [x] **INS-2.3 webOS and Tizen attach** via native SSH/SDB (TASK-2 code), inspectable-build detection, `NOT_INSPECTABLE` degradation, engine feature detection. *Acceptance:* real device smoke on each (or recorded fixtures + documented device gap). Passed on the LG webOS TV 2026-12-01/02 (28 Layer A nodes, 159 ms) and on the Samsung Tizen TV 2026-12-08 against the real STC TV app (`aMu5lvXNXE.JawwyTV`, Tizen 9.0, DUID `P7CIFS3MU3C26`): cold attach after `0 was_kill` returned in 421 ms with 53 settled nodes at 1920x1080, the viewport snapshot grew to 96-132 nodes once Home loaded, and `/api/view`, `/api/node` and `/api/input` (type, tap, D-pad keys under the 20 s Tizen budget) worked. Tizen `/api/screenshot` still reports `NO_SCREENSHOT` while run-engine failure screenshots work, and the `0 debug` hang while the app is already running was fixed in `04aa928` by stopping the app before the debug launch (CI `48019351280` green; hardware re-run `20261208-083542-f176` passed 11/11 with the app pre-running). Evidence: `target/device-setup/hardware-evidence-20261208/stc-tv/tizen/`.
-- [ ] **INS-2.4 Web UI MVP** (device list, screenshot+overlay, tree, selection, locator candidates, details) — can start in parallel with 2.1 using mock agents. *Acceptance:* Playwright UI tests.
+- [ ] **INS-2.4 Web UI MVP** (device list, screenshot+overlay, tree, selection, locator candidates, details) — can start in parallel with 2.1 using mock agents. *Acceptance:* Playwright UI tests. *Status:* UI implemented; headless-Chrome smoke passes; the Playwright suite is deferred (INS-R14), so the acceptance box stays open.
 
 ### Phase 3 — Locator synthesis + scene authoring
 
-- [ ] **INS-3.1 Synthesis + stability scoring + verification** (§7.5) with golden fixtures. *Acceptance:* parity tests (§7.6) green.
-- [ ] **INS-3.2 DSL lossless edit API** (if missing; ask first, §9.1). *Acceptance:* byte-preserving round-trip on all repo scenes.
-- [ ] **INS-3.3 Scene operations + column resolution + conflict handling + file watching** (§9). *Acceptance:* all §9.3 cases (auto, ambiguous, missing column, overwrite confirm, concurrent edit conflict) covered by tests.
-- [ ] **INS-3.4 Web UI scene flow** (§9.4) incl. diff preview, verify-after-commit, undo.
+- [x] **INS-3.1 Synthesis + stability scoring + verification** (§7.5) with golden fixtures. *Acceptance:* parity tests (§7.6) green.
+- [x] **INS-3.2 DSL lossless edit API** (if missing; ask first, §9.1). *Acceptance:* byte-preserving round-trip on all repo scenes.
+- [x] **INS-3.3 Scene operations + column resolution + conflict handling + file watching** (§9). *Acceptance:* all §9.3 cases (auto, ambiguous, missing column, overwrite confirm, concurrent edit conflict) covered by tests.
+- [x] **INS-3.4 Web UI scene flow** (§9.4) incl. diff preview, verify-after-commit, undo. *Status 2026-12-08:* direct dialog-free right-bottom flow, exercised by the headless-Chrome smoke test; the committed Playwright promotion is INS-R14.
 - [ ] **INS-3.5 MCP frontend v1** (§11) with compact snapshot, wait-for-change, scene tools, structured errors, resource subscription. *Acceptance:* MCP conformance tests + an end-to-end script where an AI client attaches, finds an element, and fills a scene cell.
 
 ### Phase 4 — Android / Android TV

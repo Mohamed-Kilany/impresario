@@ -57,11 +57,36 @@ const state = {
   rows: [],
   pendingRevealId: 0,
   scene: null,
-  sceneCell: null,
+  sceneList: [],
   sceneStale: null,
+  renamingRow: null,
   verification: null,
   edit: null,
   pendingOp: null,
+  composer: {
+    rowMode: 'new',
+    row: '',
+    rowTouched: false,
+    column: '',
+    columnTouched: false,
+    locator: '',
+    locatorTouched: false,
+    locatorInfo: null,
+    locatorSeq: 0,
+    locatorTimer: 0,
+    selectionId: 0,
+    selectionKey: '',
+    selectionLabel: '',
+    existingFilter: '',
+    platform: 'android',
+    platformTouched: false,
+    message: '',
+    messageTone: '',
+    prompt: null,
+    busy: false,
+    lastOp: null,
+    requestSeq: 0,
+  },
   hasFrame: false,
   frameNote: '',
   frameTone: '',
@@ -521,7 +546,15 @@ function clearSnapshot() {
   byId('details').textContent = 'Nothing selected.';
   clear(byId('suggestions'));
   clear(byId('locator-result'));
+  cancelComposerWork();
+  state.composer.selectionId = 0;
+  state.composer.selectionKey = '';
+  state.composer.selectionLabel = '';
+  state.composer.locator = '';
+  state.composer.locatorTouched = false;
+  state.composer.locatorInfo = null;
   renderTree();
+  renderComposer();
   drawOverlay();
   renderStatus();
 }
@@ -631,6 +664,7 @@ function onSnapshot() {
       state.filter.trim() && looksLikeLocator(state.filter.trim())) {
     runFilter();
   }
+  syncComposerSelection();
 }
 
 function resolveSelection() {
@@ -953,6 +987,7 @@ function selectNode(id, options) {
   drawOverlay();
   renderStatus();
   maybeLoadDetails();
+  syncComposerSelection();
 }
 
 function revealRow(id) {
@@ -998,6 +1033,7 @@ async function loadDetails(id, key) {
     if (suggestions) {
       state.suggestions = suggestions.suggestions || [];
       renderSuggestions(suggestions);
+      applyComposerSuggestions(state.suggestions);
     }
   } catch (error) {
     if (seq !== state.detailsSeq || state.selectedId !== id) return;
@@ -1077,6 +1113,7 @@ function renderDetails(node, options) {
 
   const actions = document.createElement('div');
   actions.className = 'row copy-row';
+  actions.appendChild(makeButton('Add to scene', focusComposer, 'primary'));
   actions.appendChild(makeButton('Copy ref', () => copyText(node.ref || ('e' + node.id), 'Ref'), 'secondary copy'));
   actions.appendChild(makeButton('Copy JSON', () => copyText(JSON.stringify(node, null, 2), 'Node JSON'), 'secondary copy'));
   if (state.suggestions.length) {
@@ -1148,6 +1185,7 @@ function renderSuggestions(data) {
     button.appendChild(score);
     button.addEventListener('click', () => {
       byId('locator-input').value = suggestion.locator;
+      setComposerLocator(suggestion.locator, true);
       resolveLocator(suggestion.locator, { reveal: true });
     });
     row.appendChild(button);
@@ -1689,6 +1727,8 @@ function clearMatches() {
 // Scene authoring
 // ---------------------------------------------------------------------------
 
+const SCENE_PLATFORMS = ['android', 'androidtv', 'ios', 'tvos', 'tizen', 'webos', 'web'];
+
 function platformKey(value) {
   const key = String(value || '').toLowerCase();
   if (key === 'tizenos') return 'tizen';
@@ -1699,8 +1739,49 @@ function platformOfSelection() {
   return (state.status && state.status.platform) || undefined;
 }
 
+// The committed scene is the source of truth for the composer. A pending
+// preview is shown in the table, but it must not silently become the target of
+// the next edit.
 function sceneDocument() {
   return state.edit || state.scene;
+}
+
+function sceneColumns() {
+  const columns = (state.scene && state.scene.columns) || [];
+  return columns.filter((column) => Boolean(column.platform));
+}
+
+function scenePieces() {
+  const pieces = state.scene && state.scene.scene && state.scene.scene.pieces;
+  return Array.isArray(pieces) ? pieces : [];
+}
+
+function findSceneColumn(name) {
+  return sceneColumns().find((column) => column.name === name) || null;
+}
+
+function findScenePiece(name) {
+  return scenePieces().find((piece) => piece.name === name) || null;
+}
+
+function selectorFor(piece, platform) {
+  if (!piece || !platform) return '';
+  const key = platformKey(platform);
+  const selector = (piece.selectors || []).find((candidate) => platformKey(candidate.key) === key);
+  return selector ? selector.raw : '';
+}
+
+function nodeSeedName(node) {
+  const seed = (node && (node.name || node.text || node.test_id || node.role)) || 'Element';
+  return String(seed).replace(/[^A-Za-z0-9 _.-]/g, '').trim() || 'Element';
+}
+
+function nodeSelectionLabel(node) {
+  if (!node) return '';
+  const role = node.role || 'node';
+  const name = node.name || node.text || node.value || '';
+  const ref = node.ref || ('e' + node.id);
+  return role + (name ? ' "' + name + '"' : '') + ' · ' + ref;
 }
 
 function verificationSummary(verification) {
@@ -1741,55 +1822,678 @@ function applySceneEvent(data) {
   });
 }
 
-function selectorFor(piece, platform) {
-  if (!piece || !platform) return '';
-  const key = platformKey(platform);
-  const selector = (piece.selectors || []).find((candidate) => platformKey(candidate.key) === key);
-  return selector ? selector.raw : '';
+function composerState() {
+  return state.composer;
+}
+
+function cancelComposerWork() {
+  const composer = composerState();
+  composer.requestSeq += 1;
+  composer.busy = false;
+  clearTimeout(composer.locatorTimer);
+}
+
+function setInputValue(input, value) {
+  if (!input || document.activeElement === input) return;
+  if (input.value !== value) input.value = value;
+}
+
+function setComposerMessage(text, tone) {
+  const composer = composerState();
+  composer.message = text || '';
+  composer.messageTone = tone || '';
+  renderComposerMessage();
+}
+
+function invalidateComposerPreview() {
+  cancelComposerWork();
+  if (!state.edit) return;
+  state.edit = null;
+  state.pendingOp = null;
+  state.verification = null;
+  state.composer.lastOp = null;
+}
+
+function bestSuggestionLocator() {
+  return state.suggestions.length ? state.suggestions[0].locator : '';
+}
+
+function composerPlatform() {
+  return platformOfSelection() || state.composer.platform || '';
+}
+
+function autoColumnName() {
+  const platform = composerPlatform();
+  if (!platform) return '';
+  const matches = sceneColumns()
+    .filter((column) => platformKey(column.platform) === platformKey(platform));
+  return matches.length === 1 ? matches[0].name : '';
+}
+
+function composerCellValue() {
+  const composer = composerState();
+  const piece = findScenePiece(composer.row);
+  const column = findSceneColumn(composer.column);
+  return piece && column ? selectorFor(piece, column.platform) : '';
+}
+
+// Called after every snapshot. It reseeds the composer only when the selected
+// node actually changes, so a live snapshot cannot overwrite what the user is
+// typing.
+function syncComposerSelection() {
+  const composer = composerState();
+  if (!composer) return;
+  const node = state.selectedNode;
+  const id = node ? node.id : 0;
+  const key = node ? [node.id, node.role, node.name, node.text].join('|') : '';
+  if (id === composer.selectionId && key === composer.selectionKey) return;
+  const changed = id !== composer.selectionId;
+  composer.selectionId = id;
+  composer.selectionKey = key;
+  composer.selectionLabel = nodeSelectionLabel(node);
+  if (changed) {
+    cancelComposerWork();
+    state.edit = null;
+    state.pendingOp = null;
+    state.verification = null;
+    composer.lastOp = null;
+    composer.prompt = null;
+    composer.message = '';
+    composer.messageTone = '';
+    if (composer.rowMode === 'new') {
+      composer.row = node ? nodeSeedName(node) : '';
+      composer.rowTouched = false;
+    }
+    composer.locatorTouched = false;
+    composer.locator = bestSuggestionLocator();
+    composer.locatorInfo = null;
+  }
+  if (!composer.platformTouched && platformOfSelection()) {
+    composer.platform = platformOfSelection();
+  }
+  if (!composer.columnTouched || !findSceneColumn(composer.column)) {
+    composer.column = autoColumnName();
+    composer.columnTouched = false;
+  }
+  if (composer.rowMode === 'existing' && composer.row && !findScenePiece(composer.row)) {
+    composer.row = '';
+    composer.rowTouched = false;
+  }
+  renderComposer();
+  if (composer.locator) scheduleComposerResolve();
+}
+
+function applyComposerSuggestions(suggestions) {
+  const composer = composerState();
+  if (!composer || composer.selectionId !== state.selectedId) return;
+  if (!composer.locatorTouched) {
+    composer.locator = suggestions.length ? suggestions[0].locator : '';
+    composer.locatorInfo = null;
+    setInputValue(byId('composer-locator'), composer.locator);
+  }
+  renderComposerSuggestions();
+  renderComposerLocatorState();
+  renderComposerActions();
+  if (composer.locator) scheduleComposerResolve();
+}
+
+function setComposerLocator(value, touched) {
+  const composer = composerState();
+  composer.locator = value;
+  composer.locatorTouched = Boolean(touched);
+  composer.locatorInfo = null;
+  composer.prompt = null;
+  invalidateComposerPreview();
+  renderComposer();
+  if (composer.locator) scheduleComposerResolve();
+}
+
+function onComposerLocatorInput(event) {
+  const composer = composerState();
+  composer.locator = event.target.value;
+  composer.locatorTouched = true;
+  composer.locatorInfo = null;
+  composer.prompt = null;
+  invalidateComposerPreview();
+  renderComposerLocatorState();
+  renderComposerActions();
+  scheduleComposerResolve();
+}
+
+function scheduleComposerResolve() {
+  const composer = composerState();
+  clearTimeout(composer.locatorTimer);
+  const locator = composer.locator.trim();
+  if (!locator) {
+    composer.locatorInfo = null;
+    renderComposerLocatorState();
+    return;
+  }
+  const seq = composer.locatorSeq + 1;
+  composer.locatorSeq = seq;
+  composer.locatorTimer = setTimeout(async () => {
+    try {
+      const data = await api('/api/locator/resolve?locator=' + encodeURIComponent(locator));
+      if (seq !== composer.locatorSeq) return;
+      composer.locatorInfo = { count: data.count, unique: data.unique };
+    } catch (error) {
+      if (seq !== composer.locatorSeq) return;
+      composer.locatorInfo = { error: error.message };
+    }
+    renderComposerLocatorState();
+    renderComposerActions();
+  }, 260);
+}
+
+function renderComposerLocatorState() {
+  const element = byId('composer-locator-state');
+  if (!element) return;
+  const composer = composerState();
+  clear(element);
+  element.className = 'result';
+  if (!composer.locator.trim()) {
+    element.textContent = 'Pick a candidate or type a locator.';
+    return;
+  }
+  const info = composer.locatorInfo;
+  if (!info) {
+    element.textContent = 'Checking the live snapshot…';
+    return;
+  }
+  if (info.error) {
+    element.textContent = 'Live match check unavailable: ' + info.error;
+    element.classList.add('warn');
+    return;
+  }
+  if (!info.count) {
+    element.textContent = '0 matches in the current snapshot.';
+    element.classList.add('warn');
+    return;
+  }
+  if (info.count === 1) {
+    element.textContent = '1 match · unique';
+    element.classList.add('ok');
+    return;
+  }
+  element.textContent = info.count + ' matches · not unique';
+  element.classList.add('warn');
+}
+
+function renderComposerSuggestions() {
+  const container = byId('composer-suggestions');
+  if (!container) return;
+  clear(container);
+  const suggestions = state.suggestions || [];
+  if (!suggestions.length) {
+    if (state.selectedId) container.textContent = 'No ranked candidates for this element.';
+    return;
+  }
+  for (const suggestion of suggestions.slice(0, 5)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'composer-suggestion';
+    button.title = (suggestion.notes || []).join('; ');
+    const code = document.createElement('code');
+    code.textContent = suggestion.locator;
+    button.appendChild(code);
+    const badge = document.createElement('span');
+    badge.className = 'score' + (suggestion.stable ? ' stable' : ' fragile');
+    badge.textContent = suggestion.score + ' · ' + (suggestion.stable ? 'stable' : 'fragile');
+    button.appendChild(badge);
+    button.addEventListener('click', () => setComposerLocator(suggestion.locator, true));
+    container.appendChild(button);
+  }
+}
+
+function renderComposerRows() {
+  const container = byId('composer-rows');
+  if (!container) return;
+  const composer = composerState();
+  if (composer.rowMode !== 'existing') return;
+  clear(container);
+  const filter = composer.existingFilter.trim().toLowerCase();
+  const all = scenePieces();
+  const pieces = all
+    .filter((piece) => !filter || piece.name.toLowerCase().includes(filter))
+    .slice(0, 80);
+  if (!pieces.length) {
+    container.textContent = all.length ? 'No matching pieces.' : 'No pieces in this scene yet.';
+    return;
+  }
+  const column = findSceneColumn(composer.column);
+  for (const piece of pieces) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'composer-row' + (piece.name === composer.row ? ' is-active' : '');
+    button.setAttribute('role', 'option');
+    button.setAttribute('aria-selected', piece.name === composer.row ? 'true' : 'false');
+    const name = document.createElement('span');
+    name.className = 'composer-row-name';
+    name.textContent = piece.name;
+    button.appendChild(name);
+    const meta = document.createElement('span');
+    meta.className = 'composer-row-meta';
+    const raw = column ? selectorFor(piece, column.platform) : '';
+    meta.textContent = '#' + (piece.index || 0) + (column ? (raw ? ' · filled' : ' · empty') : '');
+    button.appendChild(meta);
+    button.addEventListener('click', () => selectComposerRow(piece.name));
+    container.appendChild(button);
+  }
+}
+
+function selectComposerRow(name) {
+  const composer = composerState();
+  composer.row = name;
+  composer.rowTouched = true;
+  composer.prompt = null;
+  const piece = findScenePiece(name);
+  const column = findSceneColumn(composer.column);
+  const raw = piece && column ? selectorFor(piece, column.platform) : '';
+  if (raw) {
+    composer.locator = raw;
+    composer.locatorTouched = true;
+  } else if (!composer.locatorTouched) {
+    composer.locator = bestSuggestionLocator();
+  }
+  invalidateComposerPreview();
+  renderComposer();
+  if (composer.locator) scheduleComposerResolve();
+}
+
+function setComposerRowMode(mode) {
+  const composer = composerState();
+  if (composer.rowMode === mode) return;
+  composer.rowMode = mode;
+  composer.prompt = null;
+  invalidateComposerPreview();
+  if (mode === 'existing') {
+    if (!findScenePiece(composer.row)) {
+      composer.row = '';
+      composer.rowTouched = false;
+    }
+  } else {
+    composer.row = state.selectedNode ? nodeSeedName(state.selectedNode) : '';
+    composer.rowTouched = false;
+  }
+  renderComposer();
+}
+
+function selectComposerCell(row, column, raw) {
+  const composer = composerState();
+  composer.rowMode = 'existing';
+  composer.row = row;
+  composer.rowTouched = true;
+  composer.column = column;
+  composer.columnTouched = true;
+  composer.prompt = null;
+  if (raw) {
+    composer.locator = raw;
+    composer.locatorTouched = true;
+  }
+  invalidateComposerPreview();
+  renderComposer();
+  if (composer.locator) scheduleComposerResolve();
+}
+
+function renderComposerColumns() {
+  const container = byId('composer-columns');
+  if (!container) return;
+  clear(container);
+  const composer = composerState();
+  const columns = sceneColumns();
+  const active = findSceneColumn(composer.column);
+  if (columns.length) {
+    const chips = document.createElement('div');
+    chips.className = 'column-chips';
+    for (const column of columns) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'column-chip' + (column.name === composer.column ? ' is-active' : '');
+      chip.textContent = column.name;
+      chip.title = column.platform || '';
+      chip.setAttribute('aria-pressed', column.name === composer.column ? 'true' : 'false');
+      chip.addEventListener('click', () => {
+        composer.column = column.name;
+        composer.columnTouched = true;
+        composer.prompt = null;
+        invalidateComposerPreview();
+        renderComposer();
+        if (composer.locator) scheduleComposerResolve();
+      });
+      chips.appendChild(chip);
+    }
+    container.appendChild(chips);
+  }
+
+  if (!platformOfSelection()) {
+    const select = document.createElement('select');
+    select.id = 'composer-platform';
+    select.setAttribute('aria-label', 'Platform for column resolution');
+    const blank = document.createElement('option');
+    blank.value = '';
+    blank.textContent = 'Choose a platform';
+    select.appendChild(blank);
+    for (const value of SCENE_PLATFORMS) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = value;
+      select.appendChild(option);
+    }
+    select.value = composer.platform || '';
+    select.addEventListener('change', () => {
+      composer.platform = select.value;
+      composer.platformTouched = true;
+      composer.prompt = null;
+      invalidateComposerPreview();
+      if (!composer.columnTouched) composer.column = autoColumnName();
+      renderComposer();
+    });
+    container.appendChild(select);
+  }
+
+  const platform = composerPlatform();
+  const matches = platform
+    ? columns.filter((column) => platformKey(column.platform) === platformKey(platform))
+    : [];
+  const hint = document.createElement('div');
+  hint.className = 'composer-column-hint muted';
+  if (!columns.length) {
+    hint.textContent = 'This scene has no platform columns yet.';
+  } else if (platform && !matches.length) {
+    hint.textContent = 'No ' + platform + ' column in this scene.';
+  } else if (matches.length > 1 && !active) {
+    hint.textContent = 'Several ' + platform + ' columns; choose one.';
+  } else if (active) {
+    hint.textContent = 'Writing to ' + active.name + ' (' + active.platform + ').';
+  } else if (composer.column) {
+    hint.textContent = 'Writing to ' + composer.column + '.';
+  } else {
+    hint.textContent = 'Choose the target column.';
+  }
+  container.appendChild(hint);
+
+  if (platform && !matches.length) {
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'secondary';
+    add.textContent = 'Add ' + platform + ' column';
+    add.addEventListener('click', () => previewScene({ kind: 'add_column', platform }));
+    container.appendChild(add);
+  }
+}
+
+function renderComposerRowState() {
+  const element = byId('composer-row-state');
+  if (!element) return;
+  const composer = composerState();
+  if (composer.rowMode === 'new') {
+    element.textContent = composer.row ? 'Creates a new piece row.' : 'Name the new piece.';
+  } else if (composer.row) {
+    element.textContent = composerCellValue()
+      ? 'Replaces the locator in an existing row.'
+      : 'Fills an empty cell in an existing row.';
+  } else {
+    element.textContent = 'Choose an existing piece.';
+  }
+  const columnState = byId('composer-column-state');
+  if (!columnState) return;
+  const active = findSceneColumn(composer.column);
+  if (active) {
+    columnState.textContent = 'Auto-filled for ' + (active.platform || 'the scene') + '.';
+  } else if (composerPlatform()) {
+    columnState.textContent = 'No matching column yet.';
+  } else {
+    columnState.textContent = 'Choose a platform or column.';
+  }
+}
+
+function renderComposerActions() {
+  const preview = byId('composer-preview');
+  if (!preview) return;
+  const commit = byId('composer-commit');
+  const discard = byId('composer-discard');
+  const composer = composerState();
+  const editing = Boolean(state.edit);
+  preview.hidden = editing;
+  commit.hidden = !editing;
+  discard.hidden = !editing;
+  const hasLocator = Boolean(composer.locator.trim());
+  const hasRow = composer.rowMode === 'new'
+    ? Boolean(composer.row.trim())
+    : Boolean(findScenePiece(composer.row));
+  const hasColumn = Boolean(findSceneColumn(composer.column));
+  preview.disabled = !hasLocator || !hasRow || !hasColumn || composer.busy ||
+    Boolean(composer.prompt);
+  preview.textContent = composer.rowMode === 'new'
+    ? 'Preview new row'
+    : (composerCellValue() ? 'Preview replacement' : 'Preview fill');
+  commit.disabled = !editing || state.edit.has_errors || composer.busy;
+  commit.textContent = 'Commit';
+}
+
+function opSummary(op) {
+  if (!op) return 'Scene edit';
+  if (op.kind === 'add_element') return 'Add new row "' + op.row + '"';
+  if (op.kind === 'fill_cell') return 'Fill "' + op.row + '" / "' + op.column + '"';
+  if (op.kind === 'replace_cell') return 'Replace "' + op.row + '" / "' + op.column + '"';
+  if (op.kind === 'rename_row') return 'Rename "' + op.row + '" to "' + op.new_name + '"';
+  if (op.kind === 'remove_row') return 'Remove row "' + op.row + '"';
+  if (op.kind === 'add_column') return 'Add column for ' + op.platform;
+  return op.kind;
+}
+
+function renderComposerDiff() {
+  const box = byId('composer-diff');
+  if (!box) return;
+  if (!state.edit) {
+    box.hidden = true;
+    clear(box);
+    return;
+  }
+  box.hidden = false;
+  clear(box);
+  const head = document.createElement('div');
+  head.className = 'composer-diff-head';
+  const summary = opSummary(state.composer.lastOp);
+  head.textContent = summary + ' · preview ' + String(state.edit.revision || '').slice(0, 12) +
+    (state.edit.has_errors ? ' · diagnostics: ' + (state.edit.diagnostics || []).join('; ') : '');
+  box.appendChild(head);
+  const pre = document.createElement('pre');
+  for (const line of String(state.edit.diff || '(no textual diff)').split('\n')) {
+    const span = document.createElement('div');
+    span.textContent = line;
+    if (line.startsWith('+') && !line.startsWith('+++')) span.className = 'diff-add';
+    else if (line.startsWith('-') && !line.startsWith('---')) span.className = 'diff-del';
+    pre.appendChild(span);
+  }
+  box.appendChild(pre);
+}
+
+function renderComposerMessage() {
+  const element = byId('composer-message');
+  if (!element) return;
+  const composer = composerState();
+  clear(element);
+  element.className = 'result' + (composer.messageTone ? ' ' + composer.messageTone : '');
+  if (composer.message) {
+    const text = document.createElement('div');
+    text.textContent = composer.message;
+    element.appendChild(text);
+  }
+  const prompt = composer.prompt;
+  if (!prompt) return;
+  const row = document.createElement('div');
+  row.className = 'row';
+  if (prompt.kind === 'replace') {
+    row.appendChild(makeButton('Preview replacement', () => {
+      composer.prompt = null;
+      previewScene(Object.assign({}, prompt.op, { confirm: true }));
+    }, 'primary'));
+    row.appendChild(makeButton('Cancel', () => {
+      composer.prompt = null;
+      composer.message = '';
+      composer.messageTone = '';
+      renderComposer();
+    }, 'secondary'));
+  } else if (prompt.kind === 'reload') {
+    row.appendChild(makeButton('Reload scene', () => openScene(state.scene.path), 'primary'));
+  } else if (prompt.kind === 'add_column') {
+    row.appendChild(makeButton('Add ' + prompt.suggested + ' column', () => {
+      state.pendingOp = { op: prompt.op };
+      composer.prompt = null;
+      previewScene({ kind: 'add_column', platform: prompt.platform });
+    }, 'primary'));
+    row.appendChild(makeButton('Cancel', () => {
+      composer.prompt = null;
+      composer.message = '';
+      composer.messageTone = '';
+      renderComposer();
+    }, 'secondary'));
+  } else if (prompt.kind === 'ambiguous') {
+    for (const candidate of prompt.candidates || []) {
+      row.appendChild(makeButton(candidate, () => {
+        composer.column = candidate;
+        composer.columnTouched = true;
+        composer.prompt = null;
+        previewScene(Object.assign({}, prompt.op, { column: candidate }));
+      }, 'secondary'));
+    }
+  }
+  element.appendChild(row);
+  if (prompt.kind === 'replace' && prompt.diff) {
+    const pre = document.createElement('pre');
+    pre.textContent = prompt.diff;
+    element.appendChild(pre);
+  }
+}
+
+function renderComposer() {
+  const root = byId('composer');
+  if (!root) return;
+  const composer = composerState();
+  if (!state.scene) {
+    root.hidden = true;
+    return;
+  }
+  root.hidden = false;
+  const selection = byId('composer-selection');
+  if (selection) {
+    selection.textContent = composer.selectionLabel ||
+      'Select an element in the tree or on the screenshot.';
+  }
+  setInputValue(byId('composer-locator'), composer.locator);
+  setInputValue(byId('composer-row'), composer.row);
+  byId('composer-row-new').classList.toggle('is-active', composer.rowMode === 'new');
+  byId('composer-row-existing').classList.toggle('is-active', composer.rowMode === 'existing');
+  byId('composer-row-new').setAttribute('aria-pressed', composer.rowMode === 'new' ? 'true' : 'false');
+  byId('composer-row-existing').setAttribute('aria-pressed', composer.rowMode === 'existing' ? 'true' : 'false');
+  byId('composer-row-field').hidden = composer.rowMode !== 'new';
+  byId('composer-existing').hidden = composer.rowMode !== 'existing';
+  setInputValue(byId('composer-row-filter'), composer.existingFilter);
+  renderComposerSuggestions();
+  renderComposerLocatorState();
+  renderComposerRows();
+  renderComposerColumns();
+  renderComposerRowState();
+  renderComposerDiff();
+  renderComposerActions();
+  renderComposerMessage();
+}
+
+function focusComposer() {
+  if (!state.scene) {
+    toast('Open or create a scene first.', true);
+    byId('scene-search').focus();
+    return;
+  }
+  const composer = composerState();
+  composer.rowMode = 'new';
+  composer.row = state.selectedNode ? nodeSeedName(state.selectedNode) : '';
+  composer.rowTouched = false;
+  if (!composer.locatorTouched) composer.locator = bestSuggestionLocator();
+  composer.prompt = null;
+  invalidateComposerPreview();
+  renderComposer();
+  byId('composer').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  byId('composer-locator').focus();
 }
 
 async function refreshScenes() {
   const data = await api('/api/scenes');
-  const select = byId('scene-select');
-  const previous = state.scene ? state.scene.path : select.value;
-  clear(select);
-  const scenes = data.scenes || [];
-  if (!scenes.length) {
-    const option = document.createElement('option');
-    option.value = '';
-    option.textContent = 'No scenes found';
-    option.disabled = true;
-    select.appendChild(option);
-    return;
-  }
-  for (const scene of scenes) {
+  state.sceneList = data.scenes || [];
+  const list = byId('scene-list');
+  if (!list) return;
+  clear(list);
+  for (const scene of state.sceneList) {
     const option = document.createElement('option');
     option.value = scene.path;
-    option.textContent = scene.path + '  (' + scene.bytes + ' B)';
-    select.appendChild(option);
+    option.label = scene.name + ' · ' + scene.bytes + ' B';
+    list.appendChild(option);
   }
-  if (previous) select.value = previous;
-  if (!select.value && select.options.length > 0) select.selectedIndex = 0;
+  if (state.scene) {
+    setInputValue(byId('scene-search'), state.scene.path);
+  } else if (!state.sceneList.length) {
+    byId('scene-meta').textContent = 'No scenes found. Create one with New scene…';
+  }
+}
+
+function openSceneFromInput() {
+  const input = byId('scene-search');
+  const value = input.value.trim();
+  if (!value) {
+    toast('Choose a scene first.', true);
+    return;
+  }
+  const match = state.sceneList.find((scene) => scene.path === value) ||
+    state.sceneList.find((scene) => scene.name === value);
+  openScene(match ? match.path : value);
 }
 
 async function openScene(path) {
-  const wanted = path || byId('scene-select').value;
+  const wanted = path || byId('scene-search').value.trim();
   if (!wanted) {
     toast('Choose a scene first.', true);
     return false;
   }
-  if (state.edit && !window.confirm('Discard the previewed edit?')) return false;
+  const previousPath = state.scene ? state.scene.path : '';
+  cancelComposerWork();
   try {
     const scene = await api('/api/scenes/open?path=' + encodeURIComponent(wanted));
     state.scene = scene;
     state.edit = null;
-    state.sceneCell = null;
+    state.pendingOp = null;
     state.sceneStale = null;
     state.verification = null;
-    state.pendingOp = null;
-    clear(byId('scene-edit'));
+    state.renamingRow = null;
+    const composer = composerState();
+    composer.prompt = null;
+    composer.message = '';
+    composer.messageTone = '';
+    composer.locatorInfo = null;
+    if (previousPath !== scene.path) {
+      composer.rowMode = 'new';
+      composer.row = state.selectedNode ? nodeSeedName(state.selectedNode) : '';
+      composer.rowTouched = false;
+      composer.column = '';
+      composer.columnTouched = false;
+      composer.locator = bestSuggestionLocator();
+      composer.locatorTouched = false;
+      composer.existingFilter = '';
+    }
+    if (!composer.platformTouched && platformOfSelection()) {
+      composer.platform = platformOfSelection();
+    }
+    if (!composer.columnTouched || !findSceneColumn(composer.column)) {
+      composer.column = autoColumnName();
+      composer.columnTouched = false;
+    }
+    if (composer.rowMode === 'existing' && composer.row && !findScenePiece(composer.row)) {
+      composer.row = '';
+      composer.rowTouched = false;
+    }
+    setInputValue(byId('scene-search'), scene.path);
     renderScene();
-    byId('scene-select').value = scene.path;
+    if (composer.locator) scheduleComposerResolve();
     return true;
   } catch (error) {
     toast(error.message, true);
@@ -1797,27 +2501,67 @@ async function openScene(path) {
   }
 }
 
-function renderScene() {
-  const scene = state.scene;
-  const meta = byId('scene-meta');
-  if (!scene) {
-    meta.textContent = 'No scene open.';
-    clear(byId('scene-table'));
-    renderSceneActions();
+function toggleSceneCreate(show) {
+  const form = byId('scene-create');
+  const want = typeof show === 'boolean' ? show : form.hidden;
+  form.hidden = !want;
+  if (!want) return;
+  const platforms = byId('scene-new-platforms');
+  if (!platforms.value) platforms.value = composerPlatform() || 'android';
+  byId('scene-new-path').focus();
+}
+
+async function createSceneFromForm() {
+  const pathInput = byId('scene-new-path');
+  const nameInput = byId('scene-new-name');
+  const platformsInput = byId('scene-new-platforms');
+  let path = pathInput.value.trim();
+  let name = nameInput.value.trim();
+  if (!path) {
+    toast('Enter a scene path.', true);
+    pathInput.focus();
     return;
   }
-  const columns = (scene.columns || [])
+  if (!path.toLowerCase().endsWith('.scene')) path += '.scene';
+  if (!name) name = path.split('/').pop().replace(/\.scene$/i, '');
+  const platforms = platformsInput.value.split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+  try {
+    const result = await api('/api/scenes/create', { body: { path, name, platforms } });
+    toast('Created ' + (result.path || path) + '.');
+    await refreshScenes();
+    await openScene(result.path || path);
+    toggleSceneCreate(false);
+    pathInput.value = '';
+    nameInput.value = '';
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+function renderSceneMeta() {
+  const meta = byId('scene-meta');
+  const status = byId('scene-status');
+  if (!meta || !status) return;
+  const scene = state.scene;
+  if (!scene) {
+    meta.textContent = state.sceneList.length
+      ? 'No scene open.'
+      : 'No scenes found. Create one with New scene…';
+    status.hidden = true;
+    return;
+  }
+  const doc = sceneDocument();
+  const columns = (doc.columns || [])
     .map((column) => column.name + (column.platform ? ' (' + column.platform + ')' : ''))
     .join(', ');
-  const diagnostics = scene.diagnostics || [];
   const lines = [
     scene.path,
-    'revision: ' + String(scene.revision || '').slice(0, 12),
+    'revision ' + String(scene.revision || '').slice(0, 12),
     'columns: ' + (columns || '(none)'),
-    scene.has_errors ? 'diagnostics: ' + diagnostics.join('; ') : 'valid',
   ];
-  if (state.edit) lines.push('preview pending (not committed)');
-  if (state.sceneCell) lines.push('cell: ' + state.sceneCell.row + ' / ' + state.sceneCell.column);
+  if (state.edit) lines.push('preview pending — not committed');
   if (state.sceneStale) {
     const previous = String(state.sceneStale.expected || '').slice(0, 12);
     const current = state.sceneStale.actual
@@ -1825,29 +2569,47 @@ function renderScene() {
       : 'missing';
     lines.push('changed on disk: ' + previous + ' → ' + current + '; reload before committing');
   }
+  if (doc.has_errors) lines.push('diagnostics: ' + (doc.diagnostics || []).join('; '));
+  else lines.push('valid');
   const verification = verificationSummary(state.verification);
   if (verification) lines.push(verification);
   meta.textContent = lines.join('\n');
-  renderSceneTable();
-  renderSceneActions();
+  status.hidden = false;
+  status.className = 'pill';
+  if (state.sceneStale) {
+    status.textContent = 'stale';
+    status.classList.add('error');
+  } else if (doc.has_errors) {
+    status.textContent = 'errors';
+    status.classList.add('error');
+  } else if (state.edit) {
+    status.textContent = 'preview';
+    status.classList.add('warn');
+  } else {
+    status.textContent = 'valid';
+    status.classList.add('on');
+  }
 }
 
 function renderSceneTable() {
   const container = byId('scene-table');
+  if (!container) return;
   const scrollTop = container.scrollTop;
   const scrollLeft = container.scrollLeft;
   clear(container);
-  const sceneDoc = sceneDocument();
-  if (!sceneDoc) {
-    container.textContent = 'No scene open.';
+  const doc = sceneDocument();
+  if (!doc) {
+    container.textContent = 'Open a scene to see its rows.';
     return;
   }
-  container.classList.toggle('pending', Boolean(state.edit));
-  // The index column is shown separately; only platform columns are editable.
-  const columns = (sceneDoc.columns || []).filter((column) => Boolean(column.platform));
-  const pieces = (sceneDoc.scene && sceneDoc.scene.pieces) || [];
+  const columns = (doc.columns || []).filter((column) => Boolean(column.platform));
+  const pieces = (doc.scene && doc.scene.pieces) || [];
+  const count = byId('scene-table-count');
+  if (count) {
+    count.textContent = pieces.length + (pieces.length === 1 ? ' piece' : ' pieces');
+  }
   if (!columns.length) {
-    container.textContent = 'This scene has no table columns. Add one for the attached platform.';
+    container.textContent = 'This scene has no platform columns. Add one in the composer.';
     return;
   }
   const table = document.createElement('table');
@@ -1861,9 +2623,10 @@ function renderSceneTable() {
   for (const column of columns) {
     const th = document.createElement('th');
     th.textContent = column.name;
-    th.title = column.platform || 'index';
+    th.title = column.platform || '';
     headRow.appendChild(th);
   }
+  headRow.appendChild(document.createElement('th'));
   thead.appendChild(headRow);
   table.appendChild(thead);
 
@@ -1871,18 +2634,41 @@ function renderSceneTable() {
   if (!pieces.length) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.colSpan = columns.length + 2;
+    td.colSpan = columns.length + 3;
     td.className = 'empty-cell';
-    td.textContent = 'No pieces yet. Select an element and use “Add selected element”.';
+    td.textContent = 'No pieces yet. Select an element and preview a new row.';
     tr.appendChild(td);
     tbody.appendChild(tr);
   }
+  const composer = composerState();
   for (const piece of pieces) {
     const tr = document.createElement('tr');
     const nameCell = document.createElement('td');
-    const code = document.createElement('code');
-    code.textContent = piece.name;
-    nameCell.appendChild(code);
+    if (state.renamingRow === piece.name) {
+      const input = document.createElement('input');
+      input.className = 'row-rename';
+      input.value = piece.name;
+      input.setAttribute('aria-label', 'New piece name');
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          commitRename(piece.name, input.value);
+        } else if (event.key === 'Escape') {
+          state.renamingRow = null;
+          renderSceneTable();
+        }
+      });
+      nameCell.appendChild(input);
+      nameCell.appendChild(makeButton('Save', () => commitRename(piece.name, input.value), 'primary row-action'));
+      nameCell.appendChild(makeButton('Cancel', () => {
+        state.renamingRow = null;
+        renderSceneTable();
+      }, 'secondary row-action'));
+    } else {
+      const code = document.createElement('code');
+      code.textContent = piece.name;
+      nameCell.appendChild(code);
+    }
     tr.appendChild(nameCell);
     const indexCell = document.createElement('td');
     indexCell.textContent = String(piece.index || 0);
@@ -1891,19 +2677,23 @@ function renderSceneTable() {
       const td = document.createElement('td');
       const raw = selectorFor(piece, column.platform);
       td.className = 'cell' + (raw ? '' : ' empty-cell');
-      if (state.sceneCell && state.sceneCell.row === piece.name &&
-          state.sceneCell.column === column.name) {
+      if (composer.row === piece.name && composer.column === column.name) {
         td.classList.add('picked');
       }
       if (state.edit && state.edit.column === column.name) td.classList.add('pending');
       td.textContent = raw || '—';
-      td.title = raw || 'Empty cell — select an element, then click here';
-      td.addEventListener('click', () => {
-        state.sceneCell = { row: piece.name, column: column.name, platform: column.platform };
-        renderScene();
-      });
+      td.title = raw || 'Empty cell — select an element, then click to fill';
+      td.addEventListener('click', () => selectComposerCell(piece.name, column.name, raw));
       tr.appendChild(td);
     }
+    const actions = document.createElement('td');
+    actions.className = 'row-actions';
+    actions.appendChild(makeButton('Rename', () => {
+      state.renamingRow = piece.name;
+      renderSceneTable();
+    }, 'secondary row-action'));
+    actions.appendChild(makeButton('Remove', () => removeSceneRow(piece.name), 'secondary row-action danger-text'));
+    tr.appendChild(actions);
     tbody.appendChild(tr);
   }
   table.appendChild(tbody);
@@ -1912,263 +2702,231 @@ function renderSceneTable() {
   container.scrollLeft = scrollLeft;
 }
 
+function commitRename(oldName, newName) {
+  const name = String(newName || '').trim();
+  if (!name) {
+    toast('Enter a piece name.', true);
+    return;
+  }
+  state.renamingRow = null;
+  if (name === oldName) {
+    renderSceneTable();
+    return;
+  }
+  const composer = composerState();
+  composer.rowMode = 'existing';
+  composer.row = oldName;
+  composer.rowTouched = true;
+  previewScene({ kind: 'rename_row', row: oldName, new_name: name });
+}
+
+function removeSceneRow(name) {
+  const composer = composerState();
+  composer.rowMode = 'existing';
+  composer.row = name;
+  composer.rowTouched = true;
+  previewScene({ kind: 'remove_row', row: name });
+}
+
 function renderSceneActions() {
   const actions = byId('scene-actions');
+  if (!actions) return;
   clear(actions);
   if (!state.scene) return;
-  // Selection-dependent actions stay enabled and validate on click: the
-  // action row must not be rebuilt on every poll, or a click can land on a
-  // button that is replaced between mousedown and mouseup.
-  actions.appendChild(makeButton('Add selected element', addSelectedElement, 'primary'));
-
-  if (state.sceneCell) {
-    actions.appendChild(makeButton('Fill ' + state.sceneCell.row + ' / ' + state.sceneCell.column, fillCell, 'primary'));
-    actions.appendChild(makeButton('Replace ' + state.sceneCell.row + ' / ' + state.sceneCell.column, replaceCell, 'secondary'));
-  } else {
-    actions.appendChild(makeButton('Fill cell…', fillCell, 'secondary'));
-    actions.appendChild(makeButton('Replace cell…', replaceCell, 'secondary'));
-  }
-
-  const platform = platformOfSelection();
-  if (platform) {
-    actions.appendChild(makeButton('Add ' + platform + ' column', () => {
-      previewScene({ kind: 'add_column', platform });
-    }, 'secondary'));
-  }
-  actions.appendChild(makeButton('Validate', validateScene, 'secondary'));
-  actions.appendChild(makeButton('Reload from disk', () => openScene(state.scene.path), 'secondary'));
+  actions.appendChild(makeButton('Validate scene', validateScene, 'secondary'));
   actions.appendChild(makeButton('Undo last inspector edit', undoScene, 'secondary'));
 }
 
-async function createScene() {
-  const path = prompt('New scene path (workspace-relative)', 'scenes/new.scene');
-  if (!path) return;
-  const fallbackName = path.split('/').pop().replace(/\.scene$/i, '');
-  const name = prompt('Scene name', fallbackName);
-  if (!name) return;
-  const platform = platformOfSelection() || 'android';
-  const raw = prompt('Platform columns (comma separated)', platform);
-  if (raw === null) return;
-  const platforms = raw.split(',').map((value) => value.trim()).filter(Boolean);
-  try {
-    await api('/api/scenes/create', { body: { path, name, platforms } });
-    toast('Created ' + path + '.');
-    await refreshScenes();
-    await openScene(path);
-  } catch (error) {
-    toast(error.message, true);
-  }
+function renderScene() {
+  renderSceneMeta();
+  renderSceneTable();
+  renderSceneActions();
+  renderComposer();
 }
 
-async function bestLocatorForSelection() {
-  if (!state.selectedId || state.selectionStale) return '';
-  try {
-    const data = await api('/api/node/suggest?id=' + state.selectedId);
-    const best = (data.suggestions || [])[0];
-    return best ? best.locator : '';
-  } catch (error) {
-    return '';
-  }
-}
-
-async function addSelectedElement() {
-  if (!state.selectedId || state.selectionStale) {
-    toast('Select an element in the tree or on the screenshot first.', true);
-    return;
-  }
-  try {
-    const suggestions = await api('/api/node/suggest?id=' + state.selectedId);
-    const best = (suggestions.suggestions || [])[0];
-    if (!best) {
-      toast('No locator candidate for this element.', true);
-      return;
-    }
-    const node = findNode(state.selectedId);
-    const seed = (node && (node.name || node.text || node.role)) || 'Element';
-    const rowName = prompt('Piece name', seed.replace(/[^A-Za-z0-9 _.-]/g, '').trim() || 'Element');
-    if (!rowName) return;
-    const locator = prompt('Locator', best.locator);
-    if (!locator) return;
-    const op = { kind: 'add_element', row: rowName, locator, seed };
-    const platform = platformOfSelection();
-    if (platform) op.platform = platform;
-    await previewScene(op);
-  } catch (error) {
-    toast(error.message, true);
-  }
-}
-
-async function fillCell() {
+function previewComposer() {
+  const composer = composerState();
   if (!state.scene) {
     toast('Open a scene first.', true);
     return;
   }
-  let row = state.sceneCell && state.sceneCell.row;
-  let column = state.sceneCell && state.sceneCell.column;
-  if (!row) {
-    row = prompt('Piece name to fill');
-    if (!row) return;
+  composer.prompt = null;
+  const locator = composer.locator.trim();
+  if (!locator) {
+    setComposerMessage('Enter or pick a locator.', 'warn');
+    return;
   }
+  const column = findSceneColumn(composer.column);
   if (!column) {
-    const locator = byId('locator-input').value.trim() || await bestLocatorForSelection();
-    if (!locator) {
-      toast('Select an element or enter a locator.', true);
+    setComposerMessage('Choose a column for this element.', 'warn');
+    return;
+  }
+  const row = composer.row.trim();
+  if (!row) {
+    setComposerMessage(
+      composer.rowMode === 'new' ? 'Name the new piece.' : 'Choose an existing piece.',
+      'warn'
+    );
+    return;
+  }
+  let op;
+  if (composer.rowMode === 'new') {
+    op = { kind: 'add_element', row, column: column.name, locator };
+  } else {
+    const piece = findScenePiece(row);
+    if (!piece) {
+      setComposerMessage('The selected piece no longer exists; choose it again.', 'warn');
       return;
     }
-    const op = { kind: 'fill_cell', row, locator };
-    const platform = platformOfSelection();
-    if (platform) op.platform = platform;
-    await previewScene(op);
-    return;
+    const existing = selectorFor(piece, column.platform);
+    op = existing
+      ? { kind: 'replace_cell', row, column: column.name, locator, confirm: false }
+      : { kind: 'fill_cell', row, column: column.name, locator };
   }
-  const locator = byId('locator-input').value.trim() || await bestLocatorForSelection();
-  if (!locator) {
-    toast('Select an element or enter a locator.', true);
-    return;
-  }
-  await previewScene({ kind: 'fill_cell', row, column, locator });
+  composer.message = '';
+  composer.messageTone = '';
+  previewScene(op);
 }
 
-async function replaceCell() {
+async function previewScene(op) {
   if (!state.scene) {
     toast('Open a scene first.', true);
     return;
   }
-  let row = state.sceneCell && state.sceneCell.row;
-  let column = state.sceneCell && state.sceneCell.column;
-  if (!row) {
-    row = prompt('Piece name to replace');
-    if (!row) return;
-  }
-  const locator = byId('locator-input').value.trim() || await bestLocatorForSelection();
-  if (!locator) {
-    toast('Select an element or enter a locator.', true);
-    return;
-  }
-  const op = { kind: 'replace_cell', row, locator, confirm: false };
-  if (column) op.column = column;
-  else {
-    const platform = platformOfSelection();
-    if (platform) op.platform = platform;
-  }
-  await previewScene(op);
-}
-
-async function previewScene(op, options) {
-  if (!state.scene) {
-    toast('Open a scene first.', true);
-    return;
-  }
-  const body = {
-    path: state.scene.path,
-    base_revision: state.scene.revision,
-    op,
-  };
-  if (options && options.base_revision) body.base_revision = options.base_revision;
+  const composer = composerState();
+  const seq = composer.requestSeq + 1;
+  composer.requestSeq = seq;
+  composer.busy = true;
+  composer.prompt = null;
+  composer.message = '';
+  composer.messageTone = '';
+  renderComposerActions();
   try {
-    const edit = await api('/api/scenes/preview', { body });
+    const edit = await api('/api/scenes/preview', {
+      body: { path: state.scene.path, base_revision: state.scene.revision, op },
+    });
+    if (seq !== composer.requestSeq) return;
     state.edit = edit;
     state.sceneStale = null;
-    renderEdit(edit);
+    state.verification = null;
+    composer.lastOp = op;
+    composer.busy = false;
     renderScene();
   } catch (error) {
-    if (error.code === 'SCENE_CONFIRM_REQUIRED' && !op.confirm) {
-      const diff = (error.details && error.details.diff) || '';
-      if (window.confirm('This cell is occupied. Replace it?\n\n' + diff)) {
-        op.confirm = true;
-        return previewScene(op, options);
-      }
-      return;
-    }
-    if (error.code === 'AMBIGUOUS_COLUMN') {
-      const candidates = (error.details && error.details.candidates) || [];
-      const chosen = prompt('Choose the column for this element:\n' + candidates.join('\n'), candidates[0] || '');
-      if (chosen) {
-        op.column = chosen;
-        delete op.platform;
-        return previewScene(op, options);
-      }
-      return;
-    }
-    if (error.code === 'MISSING_COLUMN' && op.kind !== 'add_column') {
+    if (seq !== composer.requestSeq) return;
+    composer.busy = false;
+    if (error.code === 'SCENE_CONFIRM_REQUIRED') {
+      composer.prompt = { kind: 'replace', op, diff: (error.details && error.details.diff) || '' };
+      composer.message = 'This cell already contains a locator. Confirm the replacement preview.';
+      composer.messageTone = 'warn';
+    } else if (error.code === 'AMBIGUOUS_COLUMN') {
+      composer.prompt = {
+        kind: 'ambiguous',
+        op,
+        candidates: (error.details && error.details.candidates) || [],
+      };
+      composer.message = error.message;
+      composer.messageTone = 'warn';
+    } else if (error.code === 'MISSING_COLUMN' && op.kind !== 'add_column') {
       const details = error.details || {};
-      const suggested = details.suggested || details.platform;
-      if (suggested && window.confirm(error.message + '\n\nAdd column "' + suggested + '"?')) {
-        state.pendingOp = { op, options };
-        return previewScene({ kind: 'add_column', platform: details.platform }, options);
-      }
-      return;
+      composer.prompt = {
+        kind: 'add_column',
+        op,
+        platform: details.platform,
+        suggested: details.suggested || details.platform,
+      };
+      composer.message = error.message;
+      composer.messageTone = 'warn';
+    } else if (error.code === 'SCENE_CONFLICT') {
+      state.sceneStale = state.sceneStale ||
+        { expected: state.scene.revision, actual: null };
+      composer.prompt = { kind: 'reload' };
+      composer.message = 'The scene changed on disk. Reload it before previewing again.';
+      composer.messageTone = 'error';
+    } else {
+      composer.message = error.message;
+      composer.messageTone = 'error';
     }
-    if (error.code === 'SCENE_CONFLICT') {
-      if (window.confirm('The scene changed on disk. Reload it and discard this preview?')) {
-        state.edit = null;
-        await openScene(state.scene.path);
-      }
-      return;
-    }
-    toast(error.message, true);
+    renderScene();
   }
 }
 
-function renderEdit(edit) {
-  const container = byId('scene-edit');
-  clear(container);
-  const meta = document.createElement('div');
-  meta.className = 'meta';
-  meta.textContent = 'Preview ' + String(edit.revision || '').slice(0, 12) +
-    (edit.column ? ' · column ' + edit.column : '') +
-    (edit.has_errors ? ' · diagnostics: ' + (edit.diagnostics || []).join('; ') : '');
-  container.appendChild(meta);
-  const pre = document.createElement('pre');
-  for (const line of String(edit.diff || '(no textual diff)').split('\n')) {
-    const span = document.createElement('div');
-    span.textContent = line;
-    if (line.startsWith('+') && !line.startsWith('+++')) span.className = 'diff-add';
-    else if (line.startsWith('-') && !line.startsWith('---')) span.className = 'diff-del';
-    pre.appendChild(span);
-  }
-  container.appendChild(pre);
-  const row = document.createElement('div');
-  row.className = 'row';
-  const commit = makeButton('Commit', () => commitEdit(edit), 'primary');
-  commit.disabled = Boolean(edit.has_errors);
-  row.appendChild(commit);
-  row.appendChild(makeButton('Discard', () => {
-    state.edit = null;
-    state.pendingOp = null;
-    clear(container);
-    renderScene();
-  }, 'secondary'));
-  container.appendChild(row);
+function discardComposerPreview() {
+  cancelComposerWork();
+  state.edit = null;
+  state.pendingOp = null;
+  state.verification = null;
+  const composer = composerState();
+  composer.lastOp = null;
+  composer.prompt = null;
+  composer.message = '';
+  composer.messageTone = '';
+  renderScene();
 }
 
 async function commitEdit(edit) {
+  const composer = composerState();
+  const op = composer.lastOp;
+  const seq = composer.requestSeq + 1;
+  composer.requestSeq = seq;
+  composer.busy = true;
+  renderComposerActions();
   try {
     const result = await api('/api/scenes/commit', { body: { edit_id: edit.edit_id } });
     const pending = state.pendingOp;
     state.pendingOp = null;
     state.edit = null;
-    clear(byId('scene-edit'));
+    composer.lastOp = null;
+    composer.prompt = null;
     await refreshScenes();
     await openScene(result.path);
     state.verification = result.verification || null;
-    renderScene();
-    if (pending) await previewScene(pending.op, pending.options);
-    const message = 'Committed ' + result.path + ' (' + String(result.revision || '').slice(0, 12) + ').';
-    const verification = result.verification || {};
-    if (verification.status === 'verified') {
-      toast(message + ' Locator verified.');
-    } else if (verification.status === 'warning') {
-      toast(message + ' ' + verificationSummary(verification) + '.', true);
-    } else if (verification.status === 'invalid') {
-      toast(message + ' ' + verificationSummary(verification) + '.', true);
-    } else if (verification.status === 'unavailable') {
-      toast(message + ' Attach a device to verify the written locator.', true);
-    } else {
-      toast(message);
+    if (pending && pending.op) {
+      await previewScene(pending.op);
     }
+    if (op) {
+      if (op.kind === 'add_element' || op.kind === 'fill_cell' || op.kind === 'replace_cell') {
+        composer.rowMode = 'existing';
+        composer.row = op.row;
+        composer.rowTouched = true;
+        composer.column = op.column || composer.column;
+        composer.columnTouched = Boolean(op.column);
+        composer.locator = op.locator;
+        composer.locatorTouched = true;
+      } else if (op.kind === 'rename_row') {
+        composer.rowMode = 'existing';
+        composer.row = op.new_name;
+        composer.rowTouched = true;
+      } else if (op.kind === 'remove_row') {
+        if (composer.row === op.row) {
+          composer.row = '';
+          composer.rowTouched = false;
+        }
+      }
+    }
+    const verification = result.verification || {};
+    let message = 'Committed ' + result.path + ' (' + String(result.revision || '').slice(0, 12) + ').';
+    let tone = '';
+    if (verification.status === 'verified') {
+      message += ' Locator verified.';
+      tone = 'ok';
+    } else if (verification.status === 'warning' || verification.status === 'invalid') {
+      message += ' ' + verificationSummary(verification) + '.';
+      tone = 'warn';
+    } else if (verification.status === 'unavailable') {
+      message += ' Attach a device to verify the written locator.';
+    }
+    composer.message = message;
+    composer.messageTone = tone;
+    composer.busy = false;
+    renderScene();
+    if (composer.locator) scheduleComposerResolve();
+    toast(message, tone === 'warn');
   } catch (error) {
-    toast(error.message, true);
+    composer.busy = false;
+    composer.message = error.message;
+    composer.messageTone = 'error';
+    renderScene();
   }
 }
 
@@ -2182,6 +2940,12 @@ async function validateScene() {
       body: { path: state.scene.path, op: { kind: 'validate' } },
     });
     const doc = data.document || {};
+    const composer = composerState();
+    composer.message = doc.has_errors
+      ? 'Validation errors: ' + (doc.diagnostics || []).join('; ')
+      : 'Scene is valid.';
+    composer.messageTone = doc.has_errors ? 'error' : 'ok';
+    renderComposerMessage();
     toast(doc.has_errors
       ? 'Validation found errors:\n' + (doc.diagnostics || []).join('\n')
       : 'Scene is valid.', doc.has_errors);
@@ -2197,9 +2961,14 @@ async function undoScene() {
   }
   try {
     const result = await api('/api/scenes/undo', { body: { path: state.scene.path } });
-    toast('Restored ' + result.path + ' (' + String(result.revision || '').slice(0, 12) + ').');
     await refreshScenes();
     await openScene(result.path);
+    const composer = composerState();
+    composer.message = 'Undid the last inspector edit; restored revision ' +
+      String(result.revision || '').slice(0, 12) + '.';
+    composer.messageTone = 'ok';
+    renderComposerMessage();
+    toast('Undid the last inspector edit for ' + result.path + '.');
   } catch (error) {
     toast(error.message, true);
   }
@@ -2385,8 +3154,83 @@ function bindUi() {
     locatorTimer = setTimeout(() => resolveLocator(value, { quiet: true }), 300);
   });
 
-  byId('scene-open').addEventListener('click', () => openScene());
-  byId('scene-new').addEventListener('click', createScene);
+  byId('scene-open').addEventListener('click', openSceneFromInput);
+  byId('scene-search').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      openSceneFromInput();
+    }
+  });
+  byId('scene-reload').addEventListener('click', () => {
+    if (state.scene) openScene(state.scene.path);
+  });
+  byId('scene-new-toggle').addEventListener('click', () => toggleSceneCreate());
+  byId('scene-create-confirm').addEventListener('click', createSceneFromForm);
+  byId('scene-create-cancel').addEventListener('click', () => toggleSceneCreate(false));
+  for (const id of ['scene-new-path', 'scene-new-name', 'scene-new-platforms']) {
+    byId(id).addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        createSceneFromForm();
+      }
+    });
+  }
+  byId('scene-new-path').addEventListener('input', () => {
+    const path = byId('scene-new-path').value.trim();
+    const name = byId('scene-new-name');
+    if (!name.value && path) {
+      name.value = path.split('/').pop().replace(/\.scene$/i, '');
+    }
+  });
+
+  byId('composer-locator').addEventListener('input', onComposerLocatorInput);
+  byId('composer-locator').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      previewComposer();
+    }
+  });
+  byId('composer-row').addEventListener('input', (event) => {
+    const composer = composerState();
+    composer.row = event.target.value;
+    composer.rowTouched = true;
+    composer.prompt = null;
+    invalidateComposerPreview();
+    renderComposerRowState();
+    renderComposerActions();
+  });
+  byId('composer-row').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      previewComposer();
+    }
+  });
+  byId('composer-row-new').addEventListener('click', () => setComposerRowMode('new'));
+  byId('composer-row-existing').addEventListener('click', () => setComposerRowMode('existing'));
+  byId('composer-row-filter').addEventListener('input', (event) => {
+    composerState().existingFilter = event.target.value;
+    renderComposerRows();
+  });
+  byId('composer-preview').addEventListener('click', previewComposer);
+  byId('composer-commit').addEventListener('click', () => {
+    if (state.edit) commitEdit(state.edit);
+  });
+  byId('composer-discard').addEventListener('click', discardComposerPreview);
+  byId('composer').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      if (state.edit) commitEdit(state.edit);
+      else previewComposer();
+    } else if (event.key === 'Escape') {
+      const composer = composerState();
+      if (composer.prompt) {
+        composer.prompt = null;
+        composer.message = '';
+        composer.messageTone = '';
+        renderComposer();
+      }
+    }
+  });
 
   byId('stage').addEventListener('pointerdown', stagePointerDown);
   byId('stage').addEventListener('pointermove', stagePointerMove);

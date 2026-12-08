@@ -306,7 +306,13 @@ actions: it owns an interactive device lease, acquires viewport-only snapshots
 through the connector's `Inspector` RPCs, and serves an embedded SPA plus a
 JSON/SSE API. The page shows the live screenshot, the pruned element tree, node
 details, ranked locator candidates, a locator playground, a screenshot view and
-a scene editor with diff/commit/undo.
+a scene dock at the right bottom. The dock searches scenes by name/path and can
+create one inline; selecting an element fills a three-step composer (locator,
+new or existing row, auto-resolved column), then previews the exact `.scene`
+diff, commits it, verifies the written cell and supports undo. Missing columns
+offer an add action, ambiguous columns require an explicit choice, and
+replacing an occupied cell requires inline confirmation; the flow uses no
+browser dialogs.
 
 The UI and the `inspector_*` MCP tools share one HTTP API and one snapshot
 revision; both discover the process through `~/.impresario/inspector.json`.

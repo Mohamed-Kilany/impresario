@@ -114,7 +114,10 @@ Why this deviates from §3.1:
    stream); the proto is append-only so the bidi stream can be added later
    without breaking clients.
 4. Hand-written embedded SPA (same pattern as `impresario web`), not
-   Preact/Vite. No external assets, CSP-safe, one binary.
+   Preact/Vite. No external assets, CSP-safe, one binary. The scene-authoring
+   flow was reworked in place on 2026-12-08 (right-bottom dock, searchable
+   scene picker, inline composer); the TypeScript + Preact/Vite stack and the
+   committed Playwright suite remain deferred as INS-R14.
 5. **File leases, not shared sessions or a resident scheduler.** The
    inspector writes `jobs/leases/inspector.<device>.json`; runs keep
    `<device>.json`, so both sides detect contention without a broker.
@@ -320,7 +323,10 @@ the implementation keeps the grammar in one module so a rename is local.
       run-engine failure screenshots work. The `0 debug` prepare hang is fixed
       in `04aa928` (kill before debug; hardware re-run `20261208-083542-f176`).
 - [x] INS-2.4 Web UI MVP: device list, screenshot + overlay, virtualized
-      tree, selection, candidates, details, scene panel.
+      tree, selection, candidates, details, scene panel. The UI is present and
+      exercised by the 2026-12-08 headless-Chrome smoke test, but there is no
+      committed Playwright suite yet (INS-R14); the MVP is not claimed as
+      Playwright-accepted.
 
 ### Phase 3 — Locator synthesis + scene authoring
 
@@ -336,7 +342,16 @@ the implementation keeps the grammar in one module so a rename is local.
       Commit re-resolves the written locator cell against the live snapshot
       and reports `verified`, `warning`, `invalid` or `unavailable`; the UI
       shows the result, auto-reloads an idle scene after an external edit and
-      warns without discarding a pending preview.
+      warns without discarding a pending preview. Reworked on 2026-12-08 into
+      a direct, dialog-free flow: the scene dock sits at the right-bottom, the
+      scene picker searches by name/path and can create a scene inline, and a
+      three-step composer adds the selected element to a new or existing row
+      and column. Candidate locators carry rank, stability and live match
+      count; an occupied cell needs an explicit inline confirmation; every
+      write is preview → commit → verify, with row rename/remove and undo. No
+      `prompt()` or `confirm()` remains in the flow. The regression test is a
+      headless-Chrome smoke script in the ignored `target/` tree; it is not a
+      committed Playwright suite (INS-R14).
 - [x] INS-3.5 MCP inspector tools: compact view, wait-for-change, find,
       describe, suggest, verify, input, scene tools, structured errors. The
       live view is also `impresario://inspector/{device}/view`: listed while
@@ -445,7 +460,7 @@ the implementation keeps the grammar in one module so a rename is local.
 | Web UI + MCP on all seven families + Flutter | **Partial**: web/webOS/Tizen through the connector, Android through UiAutomator, Apple through XCUITest; Flutter uses Layer A semantics plus the opt-in Layer B bridge via the host adapter (INS-6.2), with Android Layer B acceptance passed on 2026-12-02 and iOS/web pending. The live view is a subscribable MCP resource (INS-R5). |
 | Viewport-only acquisition/transport/UI | **Yes**: the web script clips before returning; Android and Apple prune to the viewport in their agents. |
 | Auto-update on scroll/navigation/modal/focus | **Web family: yes** (INS-R3): `MutationObserver` plus scroll/resize/focus/transition/history/visibility listeners call a `Runtime.addBinding`, and the inspector re-acquires on the connector's change counter (still capped at `inspector.fps`, default 4), with post-input refresh. Android/Apple refresh at `inspector.fps`; old engines without the binding fall back to polling. |
-| Select → ranked locators → scene add with column auto-fill → verify | **Partial**: select/suggest/add/fill/replace/validate/undo work for web; column ambiguity/missing cases are tested. Written locator cells execute through the web connector and through Android/Apple (`NODE_REF`, INS-R4). Commit re-resolves the written cell against the live snapshot and the UI surfaces the result (INS-R6). |
+| Select → ranked locators → scene add with column auto-fill → verify | **Yes in the UI, Playwright-pending**: select/suggest/add/fill/replace/rename/remove/validate/undo run in a dialog-free right-bottom dock; column auto-fill, missing-column add and explicit ambiguity choice are covered. Written locator cells execute through the web connector and through Android/Apple (`NODE_REF`, INS-R4). Commit re-resolves the written cell against the live snapshot and the UI surfaces the result (INS-R6). Covered by a headless-Chrome smoke test on 2026-12-08, not yet by a committed Playwright suite (INS-R14). |
 | Graceful degradation + fuzz/property suites | **Yes** (2026-11-24): converters are total; malformed, duplicate, cyclic, missing-parent and over-depth nodes are skipped into `Snapshot.degraded[]` with a node path and reason; limits bound 5,000 nodes, depth 80, text/identifiers/`raw`/messages and 256 degraded entries; non-finite geometry is clamped and control characters are stripped while RTL/bidi text is preserved. A 128-case proptest fuzzes arbitrary agent snapshots through conversion, validation, JSON round-trip and compact rendering; delta/geometry property tests remain green. |
 | Flutter addressability + fallback | **Partial**: Layer A semantics with detection, `FLUTTER_SEMANTICS_OFF` diagnosis and web placeholder activation are wired; the opt-in package provides `ImpresarioTag`/identifiers and Layer B snapshots, and the host adapter (INS-6.2) consumes them with Layer A fallback and Android acceptance passed on the A51. Widget enrichment (INS-6.3) is implemented in-package behind `include_widgets` (debug/profile; source locations debug-only) and surfaced in the Web UI/MCP. Visual fallback (INS-6.4) is implemented template-only: normalized `region=` locators through `/api/visual/region` and MCP `inspector_region_locator`, always fragile, with no OCR/template hash; the Flutter example has an `ExcludeSemantics` target. Android Layer B and visual acceptance passed on the A51 2026-12-02; iOS/web remain. |
 | Master changes, leases, capability negotiation, config/CLI | Capability/config/CLI done; file-lease coordination is enforced (`readonly`/`exclusive`/`block_run`) with mode/owner surfaced in status and the SPA; shared device sessions remain out of scope. |
@@ -855,6 +870,25 @@ used kill-before-launch; `04aa928` now sends `0 was_kill` before `0 debug`, and
 the re-run with the app pre-launched (`20261208-083542-f176`) passed 11/11
 steps in 1m23s with prepare completing in ~4 s. Evidence:
 `target/device-setup/hardware-evidence-20261208/stc-tv/tizen/`.
+
+Scene-authoring UI rework (2026-12-08): the inspector scene panel moved from
+prompt-driven buttons in the left column to a right-bottom dock. The scene
+picker is a searchable `<input list>` with an inline new-scene form; the
+composer maps the current selection to a ranked locator, a new or existing
+row, and a resolved column. Missing columns offer an add action, several
+matching columns require an explicit chip, and an occupied cell requires an
+inline confirmation before preview. Preview → Commit → Verify and undo are
+unchanged; rename and remove now use the same diff/commit path. No browser
+`prompt()`/`confirm()` remains. Validation: `node --check` on the assets, a
+check that every `byId(...)` exists in `index.html` with no duplicate ids, and
+`node target/inspector-smoke/smoke.js`, which boots the real embedded assets
+against an in-memory mock API in headless Chrome. The smoke covers the bottom
+right dock placement, add, empty-cell fill, confirmed replacement, rename,
+remove, undo, new-scene creation, missing-column add and ambiguity choice, and
+asserts zero dialogs and zero console/runtime errors; all 14 checks pass. The
+harness lives in the ignored `target/` tree, so this is smoke evidence, not a
+committed Playwright suite. TypeScript/Preact/Vite and the committed
+Playwright tests remain INS-R14.
 
 ---
 

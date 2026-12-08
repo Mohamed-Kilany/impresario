@@ -39,6 +39,7 @@ Device inventory available for this pass:
 | INS-R11 | INS-0.3 Appium Inspector baseline and INS-7.3 full benchmark; only the mock core benchmark exists | INS-0.3 / INS-7.3 | Appium baseline no; device timings yes | deferred |
 | INS-R12 | Anti-breakage gates: `buf breaking`, run-path latency gate, old/new handshake matrix, LSP/TS locator-cell completion and hover | INS-7.4 | CI/code | done 2026-11-24 - new `proto` CI job (`buf lint` + `buf breaking` against the previous commit in a patched worktree), connector 2,000-node p95 run-path latency gate, `handshake_matrix.rs` (1.0.0 without `INSPECTOR`, future 1.x with an unknown capability, 0.x major mismatch), and locator completion/hover in the shared language service plus LSP and corpus probes |
 | INS-R13 | Owner review of `CLI.md`, `WEB.md`, `MCP.md` and `INSPECTOR-NOTES.md` | Definition-of-done table | Owner | deferred |
+| INS-R14 | Commit the scene-authoring regression as a Playwright suite against a mock server, and migrate the embedded vanilla-JS SPA to the §10.2 TypeScript + Preact/Solid + Vite stack | TASK-INSPECTOR §10.2 / §10.6 / §15.4, INS-2.4 | Code | deferred — the 2026-12-08 rework is verified by a headless-Chrome smoke driver kept in the ignored `target/` tree (14 checks: add, fill, confirmed replace, rename, remove, undo, new scene, missing/ambiguous column, no dialogs, no runtime errors). Promote it to committed Playwright tests under CI and migrate the stack; do not claim Playwright acceptance before then |
 
 ## 2. TASK-2 partials
 
