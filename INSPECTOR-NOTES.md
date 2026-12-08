@@ -317,8 +317,8 @@ the implementation keeps the grammar in one module so a rename is local.
       Tizen STC TV app (2026-12-08; cold attach 421 ms, 53 nodes, viewport-only
       live view, 96-132 nodes once Home settled). `NOT_INSPECTABLE` remains a
       structured degradation. Tizen `/api/screenshot` returns `NO_SCREENSHOT`;
-      run-engine failure screenshots work. The `0 debug` prepare hang is tracked
-      as T2-R5 in REMAINING-TASKS.
+      run-engine failure screenshots work. The `0 debug` prepare hang is fixed
+      in `04aa928` (kill before debug; hardware re-run `20261208-083542-f176`).
 - [x] INS-2.4 Web UI MVP: device list, screenshot + overlay, virtualized
       tree, selection, candidates, details, scene panel.
 
@@ -850,8 +850,10 @@ formal play ends paused and does not depend on resume. The later passing play
 reply, so no action overtook the next step. `/api/screenshot` still returns
 `NO_SCREENSHOT` on Tizen, while run-engine failure screenshots work. The
 prepare path exposed a separate issue: `0 debug` hangs while the app is already
-running and replies in ~1.7 s after `0 was_kill`, so attach/run used
-kill-before-launch; the prepare-side fix is T2-R5 in REMAINING-TASKS. Evidence:
+running and replies in ~1.7 s after `0 was_kill`, so the original attach/run
+used kill-before-launch; `04aa928` now sends `0 was_kill` before `0 debug`, and
+the re-run with the app pre-launched (`20261208-083542-f176`) passed 11/11
+steps in 1m23s with prepare completing in ~4 s. Evidence:
 `target/device-setup/hardware-evidence-20261208/stc-tv/tizen/`.
 
 ---

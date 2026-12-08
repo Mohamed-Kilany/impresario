@@ -585,11 +585,13 @@ carousel when OK is sent before the cold-start feed settles, and `text:Watch Now
 resolves the inner text node rather than the button; the play now waits 20 s and
 uses `click => WatchNow` with `role=button[name="Watch Now"]`. Separately,
 `0 debug` hangs while the app is already running and replies in ~1.7 s after
-`0 was_kill`; the attach/run used kill-before-launch and the prepare-side fix is
-tracked in REMAINING-TASKS. `app check stc-tv` remains blocked by the missing
-`samsung` signing profile (`IMP-SIGN-002`), and install/uninstall remain
-unavailable without the STC TV `.wgt`. No LG command was run during this
-validation.
+`0 was_kill`; the original attach/run used kill-before-launch, and `04aa928`
+now makes prepare stop the app before `0 debug`. CI `48019351280` passed all
+10 job rows, and the re-run with the app pre-launched, `20261208-083542-f176`,
+passed 11/11 steps in 1m23s with prepare completing in ~4 s. `app check stc-tv`
+remains blocked by the missing `samsung` signing profile (`IMP-SIGN-002`), and
+install/uninstall remain unavailable without the STC TV `.wgt`. No LG command
+was run during this validation.
 
 ## 1.0.0 pre-release validation (2026-11-02)
 
