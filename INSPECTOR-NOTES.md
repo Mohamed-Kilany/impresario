@@ -312,9 +312,13 @@ the implementation keeps the grammar in one module so a rename is local.
       heartbeat), still capped at `inspector.fps` (1-30, default 4). Engines
       without the binding keep polling. Screenshots use the existing
       out-of-band capture.
-- [ ] INS-2.3 webOS/Tizen real-device attach — transport reuse implemented;
-      **real-device smoke deferred** (no devices). `NOT_INSPECTABLE` is a
-      structured degradation.
+- [x] INS-2.3 webOS/Tizen real-device attach — transport reuse implemented and
+      smoke-tested on both TVs: LG (`lg_webos`, 2026-12-01/02) and the Samsung
+      Tizen STC TV app (2026-12-08; cold attach 421 ms, 53 nodes, viewport-only
+      live view, 96-132 nodes once Home settled). `NOT_INSPECTABLE` remains a
+      structured degradation. Tizen `/api/screenshot` returns `NO_SCREENSHOT`;
+      run-engine failure screenshots work. The `0 debug` prepare hang is tracked
+      as T2-R5 in REMAINING-TASKS.
 - [x] INS-2.4 Web UI MVP: device list, screenshot + overlay, virtualized
       tree, selection, candidates, details, scene panel.
 
@@ -828,6 +832,27 @@ so the final acceptance used the A51. Evidence:
 `target/device-setup/hardware-evidence-20261201/`; the acceptance script is
 `target/device-setup/flutter-layerb-accept.ps1`. iOS/web Layer B remains
 untested.
+
+Tizen real-device attach and key dispatch (2026-12-08): the Windows artifact from
+CI `48000241441` at `b0876ca` attached to the real STC TV app
+(`aMu5lvXNXE.JawwyTV`, Tizen 9.0, DUID `P7CIFS3MU3C26`) over the native SDB
+transport. A cold attach after `0 was_kill` returned `session-1` in 421 ms with
+53 settled inspector nodes at 1920x1080; after the Home feed loaded, viewport
+snapshots held 96-132 nodes including the `Watch Now` button. `device check`
+reported Tizen 9.0, the DUID and 905 apps. `/api/view`, `/api/node` and
+`/api/input` worked end to end: typing the landline took 11.4 s, a coordinate
+tap 2.5 s, and correlated Tizen keys under the 20 s reply budget (I-222) took
+11.3-13.2 s for `ok` and `pause`; one `play` reply took 21.1 s and then wedged
+the app's JS thread (`Runtime.evaluate` timeouts, degraded snapshots), so the
+formal play ends paused and does not depend on resume. The later passing play
+`20261208-070117-f879` saw `ok` in 1.03 s, `click => WatchNow` in 6.54 s and
+`pause` in 494 ms once the app was warm; every key still waited for the device
+reply, so no action overtook the next step. `/api/screenshot` still returns
+`NO_SCREENSHOT` on Tizen, while run-engine failure screenshots work. The
+prepare path exposed a separate issue: `0 debug` hangs while the app is already
+running and replies in ~1.7 s after `0 was_kill`, so attach/run used
+kill-before-launch; the prepare-side fix is T2-R5 in REMAINING-TASKS. Evidence:
+`target/device-setup/hardware-evidence-20261208/stc-tv/tizen/`.
 
 ---
 

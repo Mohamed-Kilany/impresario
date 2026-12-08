@@ -559,6 +559,38 @@ duration/muted, poster 99.40%). A 2 s settle after `MediaStatus` was required
 because the hook's first authoritative position sample is below 1 s; a probe
 stops on an authoritative contradiction. Android USB and DRM remain deferred.
 
+On 2026-12-08 the Tizen key-dispatch slice (I-222) closed on hardware. CI run
+`48000241441` at `b0876ca` passed all nine jobs, including the Windows release
+build; the downloaded Windows CLI was used for the rest of the day. On the real
+STC TV app (`aMu5lvXNXE.JawwyTV`, Samsung Tizen 9.0 at `192.168.93.17`, DUID
+`P7CIFS3MU3C26`), `device check` reported Tizen 9.0, the DUID and 905 apps. A
+fresh `0 was_kill` + `0 debug` attach returned in 1.1 s. With the 20 s Tizen key
+budget, `ok` from the profile screen moved to Home and focused `Watch Now`
+(13.1 s), `ok` started the player (13.2 s), `pause` paused at 1:47 (11.3 s), and
+`play` resumed (21.1 s) before the app's JS thread wedged. The real player showed
+`Episode 1 R15 Drama 2026`, duration 39:15 and a real `<video>` element;
+position advanced from 0:01 to 1:47 and stayed frozen after pause. The app lost
+its login session once after a restart and was re-authenticated manually on the
+TV before the formal play. The Tizen-only play `stc-tv-tizen.play` then passed
+`run 20261208-070117-f879` (11/11 steps, 1m17s): the player mounted at 0:00 with
+authoritative `html_media` state `Loading`, `Playing` after the stream started,
+`DRM-enabled` with authoritative `eme_hook drm_enabled=true` plus system-level
+`media_keys=true`, and `Paused` after the hardware pause key. The passing report
+is `ai/workspace/reports/20261208-070117-f879/`; the report, probe summary,
+loading screenshot and console log are also in
+`target/device-setup/hardware-evidence-20261208/stc-tv/tizen/`.
+
+Two Tizen caveats remain. The app's initial Home focus can land on the hero
+carousel when OK is sent before the cold-start feed settles, and `text:Watch Now`
+resolves the inner text node rather than the button; the play now waits 20 s and
+uses `click => WatchNow` with `role=button[name="Watch Now"]`. Separately,
+`0 debug` hangs while the app is already running and replies in ~1.7 s after
+`0 was_kill`; the attach/run used kill-before-launch and the prepare-side fix is
+tracked in REMAINING-TASKS. `app check stc-tv` remains blocked by the missing
+`samsung` signing profile (`IMP-SIGN-002`), and install/uninstall remain
+unavailable without the STC TV `.wgt`. No LG command was run during this
+validation.
+
 ## 1.0.0 pre-release validation (2026-11-02)
 
 The breaking 1.0.0 reset is merged to `master` at `303c4a0` (fast-forward
