@@ -156,6 +156,18 @@ impl RawCdpBackend {
     /// One JSON-RPC call: correlate the reply by id, enforce the per-call
     /// timeout, surface `-32601` as `UNSUPPORTED_ACTION`.
     pub async fn call(&self, method: &str, params: Value) -> Result<Value, BackendError> {
+        self.call_with_timeout(method, params, self.call_timeout)
+            .await
+    }
+
+    /// [`Self::call`] with an explicit reply budget (Tizen key handlers can
+    /// block the reply for longer than [`CALL_TIMEOUT`]).
+    pub async fn call_with_timeout(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, BackendError> {
         if let Some(reason) = self.state.is_closed() {
             return Err(BackendError::device_unavailable(format!(
                 "the CDP connection is closed: {reason}"
@@ -177,7 +189,7 @@ impl RawCdpBackend {
                 "the CDP write channel is closed".to_string(),
             ));
         }
-        match tokio::time::timeout(self.call_timeout, receiver).await {
+        match tokio::time::timeout(timeout, receiver).await {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => Err(BackendError::device_unavailable(
                 self.state
@@ -188,11 +200,29 @@ impl RawCdpBackend {
                 lock(&self.state.pending).remove(&id);
                 Err(BackendError::timeout(format!(
                     "CDP method {method} did not answer within {} ms",
-                    self.call_timeout.as_millis()
+                    timeout.as_millis()
                 )))
             }
         }
     }
+}
+
+/// CDP `Input.dispatchKeyEvent` parameters for one resolved key event.
+fn key_params(event: &KeyEvent) -> Value {
+    let mut params = json!({
+        "type": event.kind.as_str(),
+        "key": event.key.clone(),
+        "code": event.code.clone(),
+        "windowsVirtualKeyCode": event.windows_vk,
+        "nativeVirtualKeyCode": event.native_vk,
+    });
+    if let (KeyEventType::KeyDown, Some(text), Some(map)) =
+        (event.kind, event.text.as_ref(), params.as_object_mut())
+    {
+        map.insert("text".to_string(), Value::String(text.clone()));
+        map.insert("unmodifiedText".to_string(), Value::String(text.clone()));
+    }
+    params
 }
 
 fn handle_text(state: &Arc<RawState>, text: &str) {
@@ -363,20 +393,18 @@ impl CdpBackend for RawCdpBackend {
     }
 
     async fn dispatch_key(&self, event: &KeyEvent) -> Result<(), BackendError> {
-        let mut params = json!({
-            "type": event.kind.as_str(),
-            "key": event.key.clone(),
-            "code": event.code.clone(),
-            "windowsVirtualKeyCode": event.windows_vk,
-            "nativeVirtualKeyCode": event.native_vk,
-        });
-        if let (KeyEventType::KeyDown, Some(text), Some(map)) =
-            (event.kind, event.text.as_ref(), params.as_object_mut())
-        {
-            map.insert("text".to_string(), Value::String(text.clone()));
-            map.insert("unmodifiedText".to_string(), Value::String(text.clone()));
-        }
-        self.call("Input.dispatchKeyEvent", params).await?;
+        self.call("Input.dispatchKeyEvent", key_params(event))
+            .await?;
+        Ok(())
+    }
+
+    async fn dispatch_key_with_timeout(
+        &self,
+        event: &KeyEvent,
+        timeout: Duration,
+    ) -> Result<(), BackendError> {
+        self.call_with_timeout("Input.dispatchKeyEvent", key_params(event), timeout)
+            .await?;
         Ok(())
     }
 
@@ -549,5 +577,114 @@ mod tests {
             r#"{"method":"Runtime.bindingCalled","params":{"name":"","payload":"8"}}"#,
         );
         assert!(events.try_recv().is_err(), "an unnamed binding is ignored");
+    }
+
+    fn test_backend(call_timeout: Duration) -> (Arc<RawCdpBackend>, mpsc::Receiver<Message>) {
+        let (write, write_rx) = mpsc::channel(4);
+        let (console, _console_rx) = broadcast::channel(1);
+        let (binding, _binding_rx) = broadcast::channel(1);
+        let state = Arc::new(RawState {
+            next_id: AtomicU64::new(0),
+            write,
+            pending: Mutex::new(HashMap::new()),
+            closed: Mutex::new(None),
+            console,
+            binding,
+        });
+        (
+            Arc::new(RawCdpBackend {
+                state,
+                call_timeout,
+                reader: tokio::spawn(async {}),
+                writer: tokio::spawn(async {}),
+            }),
+            write_rx,
+        )
+    }
+
+    fn test_key_event() -> KeyEvent {
+        KeyEvent {
+            kind: KeyEventType::KeyDown,
+            key: "ArrowDown".to_string(),
+            code: "ArrowDown".to_string(),
+            key_code: 40,
+            windows_vk: 40,
+            native_vk: 40,
+            text: None,
+        }
+    }
+
+    async fn next_frame(frames: &mut mpsc::Receiver<Message>) -> Value {
+        let message = frames.recv().await.expect("queued CDP frame");
+        let Message::Text(text) = message else {
+            panic!("expected a text CDP frame");
+        };
+        serde_json::from_str(text.as_str()).expect("JSON CDP frame")
+    }
+
+    /// A key dispatch with a custom budget must still wait for the device
+    /// reply; the longer Tizen budget is an acknowledgement wait, not
+    /// fire-and-forget.
+    #[tokio::test]
+    async fn key_dispatch_with_timeout_waits_for_the_device_reply() {
+        let (backend, mut frames) = test_backend(Duration::from_millis(100));
+        let event = test_key_event();
+        let mut call = tokio::spawn({
+            let backend = backend.clone();
+            async move {
+                backend
+                    .dispatch_key_with_timeout(&event, Duration::from_secs(1))
+                    .await
+            }
+        });
+
+        let payload = next_frame(&mut frames).await;
+        assert_eq!(payload["method"], "Input.dispatchKeyEvent");
+        assert_eq!(payload["params"]["type"], "keyDown");
+        let id = payload["id"].as_u64().expect("request id");
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), &mut call)
+                .await
+                .is_err(),
+            "the key call must not return before the device reply"
+        );
+
+        handle_text(&backend.state, &format!(r#"{{"id":{id},"result":{{}}}}"#));
+        call.await
+            .expect("key task")
+            .expect("reply completes the key call");
+        assert!(lock(&backend.state.pending).is_empty());
+    }
+
+    /// The explicit budget is enforced, and a reply that arrives after it is
+    /// ignored rather than leaking into a later call.
+    #[tokio::test]
+    async fn key_dispatch_with_timeout_expires_without_a_reply() {
+        use impresario_core::command::WireErrorCode;
+
+        let (backend, mut frames) = test_backend(Duration::from_secs(30));
+        let event = test_key_event();
+        let call = tokio::spawn({
+            let backend = backend.clone();
+            async move {
+                backend
+                    .dispatch_key_with_timeout(&event, Duration::from_millis(100))
+                    .await
+            }
+        });
+
+        let payload = next_frame(&mut frames).await;
+        let id = payload["id"].as_u64().expect("request id");
+        let error = call
+            .await
+            .expect("key task")
+            .expect_err("the reply budget must expire");
+        assert_eq!(error.code, WireErrorCode::Timeout);
+        assert!(error.message.contains("100 ms"), "{}", error.message);
+        assert!(lock(&backend.state.pending).is_empty());
+
+        // A late reply for the expired request is ignored.
+        handle_text(&backend.state, &format!(r#"{{"id":{id},"result":{{}}}}"#));
+        assert!(lock(&backend.state.pending).is_empty());
     }
 }

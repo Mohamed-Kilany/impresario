@@ -7,6 +7,7 @@ pub mod raw;
 pub mod chromiumoxide;
 
 use std::pin::Pin;
+use std::time::Duration;
 
 use futures::Stream;
 
@@ -144,6 +145,22 @@ pub trait CdpBackend: Send + Sync {
     /// `Runtime.evaluate` with `returnByValue` and `awaitPromise`.
     async fn evaluate(&self, expression: &str) -> Result<serde_json::Value, BackendError>;
     async fn dispatch_key(&self, event: &KeyEvent) -> Result<(), BackendError>;
+    /// [`CdpBackend::dispatch_key`] with an explicit reply budget.
+    ///
+    /// The default ignores `timeout` and keeps the backend's correlated
+    /// `dispatch_key` semantics. The raw backend overrides it so a platform
+    /// whose app key handler blocks the JSON-RPC reply (Tizen) can wait for
+    /// the acknowledgement instead of failing at the default per-call timeout.
+    /// The call still returns only after the device replied, so the next
+    /// action can never overtake the previous key.
+    async fn dispatch_key_with_timeout(
+        &self,
+        event: &KeyEvent,
+        timeout: Duration,
+    ) -> Result<(), BackendError> {
+        let _ = timeout;
+        self.dispatch_key(event).await
+    }
     async fn dispatch_mouse(&self, event: &MouseEvent) -> Result<(), BackendError>;
     async fn insert_text(&self, text: &str) -> Result<(), BackendError>;
     /// `Page.captureScreenshot` as PNG bytes.

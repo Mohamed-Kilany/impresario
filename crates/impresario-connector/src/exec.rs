@@ -28,6 +28,12 @@ use crate::focus::{self, FocusProbe, FocusState, Frame};
 use crate::keys;
 use crate::script;
 
+/// Tizen app key handlers can hold the `Input.dispatchKeyEvent` JSON-RPC
+/// reply for ~11 s while the key still takes effect (observed on STC TV).
+/// The key command keeps waiting for that reply; only the budget grows, so a
+/// key can never overtake the previous one.
+const TIZEN_KEY_REPLY_TIMEOUT: Duration = Duration::from_secs(20);
+
 /// `key_dispatch` device option (spec 4.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyDispatchMode {
@@ -1328,16 +1334,13 @@ return {ok:true, complete:(info.max - info.top) <= 1};
                     .await?;
                 return Ok(CommandOutput::default());
             }
-            self.backend
-                .dispatch_key(&down)
-                .await
-                .map_err(ConnectorError::from)?;
+            self.dispatch_key_acknowledged(&down).await?;
             let slept = tokio::select! {
                 biased;
                 _ = cancel.cancelled() => false,
                 _ = tokio::time::sleep(Duration::from_millis(u64::from(duration_ms))) => true,
             };
-            let _ = self.backend.dispatch_key(&up).await;
+            let _ = self.dispatch_key_acknowledged(&up).await;
             if !slept {
                 return Err(ConnectorError::cancelled());
             }
@@ -1518,6 +1521,21 @@ return {ok:true, complete:(info.max - info.top) <= 1};
         self.press_remote(key, repeat, interval, cancel).await
     }
 
+    /// Dispatch one CDP key and wait for the device's reply.
+    ///
+    /// Tizen gets a longer reply budget (see [`TIZEN_KEY_REPLY_TIMEOUT`]);
+    /// every other platform keeps the backend default. The call returns only
+    /// after the reply, so the next action cannot overtake this key.
+    async fn dispatch_key_acknowledged(&self, event: &KeyEvent) -> Result<(), ConnectorError> {
+        let timeout = key_reply_timeout(self.platform);
+        let result = if timeout.is_zero() {
+            self.backend.dispatch_key(event).await
+        } else {
+            self.backend.dispatch_key_with_timeout(event, timeout).await
+        };
+        result.map_err(ConnectorError::from)
+    }
+
     async fn press_remote(
         &self,
         key: RemoteKey,
@@ -1535,14 +1553,8 @@ return {ok:true, complete:(info.max - info.top) <= 1};
             } else {
                 let down = key_event(&dispatch, KeyEventType::KeyDown);
                 let up = key_event(&dispatch, KeyEventType::KeyUp);
-                self.backend
-                    .dispatch_key(&down)
-                    .await
-                    .map_err(ConnectorError::from)?;
-                self.backend
-                    .dispatch_key(&up)
-                    .await
-                    .map_err(ConnectorError::from)?;
+                self.dispatch_key_acknowledged(&down).await?;
+                self.dispatch_key_acknowledged(&up).await?;
             }
             pressed += 1;
             if pressed < repeat {
@@ -1964,6 +1976,15 @@ fn cancel_slot(cancel: &CancellationToken) -> Result<(), ConnectorError> {
         Err(ConnectorError::cancelled())
     } else {
         Ok(())
+    }
+}
+
+/// The reply budget for one CDP key event: extended on Tizen only.
+fn key_reply_timeout(platform: Platform) -> Duration {
+    if platform == Platform::Tizen {
+        TIZEN_KEY_REPLY_TIMEOUT
+    } else {
+        Duration::ZERO
     }
 }
 
@@ -3516,5 +3537,18 @@ mod tests {
             coverage >= 50.0,
             "patterned region should be painted, got {coverage}"
         );
+    }
+
+    #[test]
+    fn only_tizen_gets_the_extended_key_reply_budget() {
+        assert_eq!(key_reply_timeout(Platform::Tizen), TIZEN_KEY_REPLY_TIMEOUT);
+        for platform in Platform::ALL {
+            if platform != Platform::Tizen {
+                assert!(
+                    key_reply_timeout(platform).is_zero(),
+                    "{platform:?} must keep the backend's default key budget"
+                );
+            }
+        }
     }
 }
