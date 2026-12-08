@@ -1082,6 +1082,23 @@ impl TizenTransport {
             .ok_or_else(|| TizenError::NoInspectorPort(reply.trim().to_string()))
     }
 
+    /// Stop the app before a debug launch. On Tizen 9.0 `0 debug` hangs while
+    /// the same app instance is already running, but replies in under two
+    /// seconds after `0 was_kill`; prepare wants a fresh launch anyway.
+    async fn debug_launch_cold(&self, app_id: &str) -> Result<u16, TizenError> {
+        match self.shell(&format!("0 was_kill {app_id}")).await {
+            Ok(reply) => self.push_log(
+                LogLevel::Debug,
+                format!("was_kill before debug: {}", reply.trim()),
+            ),
+            Err(error) => self.push_log(
+                LogLevel::Warn,
+                format!("could not stop {app_id} before debug: {error}"),
+            ),
+        }
+        self.debug_launch(app_id).await
+    }
+
     /// Build `NativeProbe` data from SDB without installing or launching.
     pub async fn probe_device(&mut self, device: &DeviceConfig) -> Result<NativeProbe, TizenError> {
         if device.platform != Platform::Tizen {
@@ -1324,9 +1341,11 @@ impl DeviceTransport for TizenTransport {
         }
 
         // A normal launch is enough for CDP on TVs where the inspector port is
-        // always available; `0 debug` is the documented way to obtain it. Use
-        // debug first, then fall back to the explicit endpoint/known launch.
-        let inspector = match self.debug_launch(&app_id).await {
+        // always available; `0 debug` is the documented way to obtain it. Stop
+        // the app first: while an instance is running, `0 debug` can hang, and
+        // a run wants a fresh launch anyway. Use debug first, then fall back to
+        // the explicit endpoint/known launch.
+        let inspector = match self.debug_launch_cold(&app_id).await {
             Ok(port) => port,
             Err(error) => {
                 self.push_log(
@@ -1992,6 +2011,39 @@ mod tests {
         assert!(services
             .iter()
             .any(|service| service == "shell:0 vd_appuninstall com.example.test"));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn debug_launch_stops_an_already_running_app_first(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let server = FakeSdbRunning::start().await?;
+        let temporary = tempfile::tempdir()?;
+        let home = Home::at(temporary.path().join("home"));
+        home.ensure_dirs()?;
+
+        let mut transport = TizenTransport::new();
+        transport.host = Some("127.0.0.1".to_string());
+        transport.port = server.addr.port();
+        transport.home = Some(home);
+
+        assert_eq!(
+            transport.debug_launch_cold("com.example.test").await?,
+            48105
+        );
+        let services = server.state.services.lock().await.clone();
+        let kill = services
+            .iter()
+            .position(|service| service == "shell:0 was_kill com.example.test");
+        let debug = services
+            .iter()
+            .position(|service| service == "shell:0 debug com.example.test");
+        assert!(kill.is_some(), "missing was_kill in {services:?}");
+        assert!(debug.is_some(), "missing 0 debug in {services:?}");
+        assert!(
+            kill < debug,
+            "was_kill must precede 0 debug in {services:?}"
+        );
         Ok(())
     }
 }
