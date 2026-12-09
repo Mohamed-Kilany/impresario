@@ -74,7 +74,7 @@ libc = "=0.2.190"
 # networking / websockets
 tokio-tungstenite = { version = "0.30.0", features = ["connect", "handshake"] }
 base64 = "0.23.1"
-mdns-sd = "=0.21.6"
+mdns-sd = "=0.22.1"
 
 # Android Debug Bridge protocol (TASK-2 6.1): no adb binary.
 libadb = { version = "=0.6.0", default-features = false, features = ["tokio", "host-keys", "tls", "pairing", "nusb"] }
