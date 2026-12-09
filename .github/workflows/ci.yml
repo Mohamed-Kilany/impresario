@@ -201,7 +201,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           # Recent SDK releases no longer publish the legacy `tools` package;
           # the action's default `tools platform-tools` then fails. Install
