@@ -5,10 +5,14 @@
 # the Apple job builds and unit-tests the Swift package on Linux (the Xcode
 # runner targets need macOS/Xcode and are covered by the checklist in
 # docs/DEVICES.md §3.2). The final `gate` job is the single aggregate check.
+# Pushes are limited to master; pull requests cover branches and drafts, and
+# `ready_for_review` starts the gate when a draft becomes reviewable.
 name: CI
 
 on:
   push:
+    branches:
+      - master
   pull_request:
     types:
       - opened

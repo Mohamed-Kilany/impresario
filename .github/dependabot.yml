@@ -2,8 +2,11 @@ version: 2
 
 # Grouped dependency automation. Routine minor/patch updates and security
 # updates arrive as separate PRs so the full CI/CodeQL/dependency-review gate
-# runs on every change. Direct pushes to master remain allowed, so main CI also
-# runs on push; the PR-only checks run when a pull request is opened.
+# runs on every change. The open-PR limit is deliberately 2 per ecosystem
+# (SPM uses 10): this is a single-maintainer repository whose Rust workspace
+# has ~900 crates, and the first run opened the full 5-per-ecosystem quota.
+# CI pushes are now limited to master, so a PR branch runs one CI/CodeQL pass
+# per event instead of a duplicate push plus pull_request pair.
 updates:
   - package-ecosystem: github-actions
     directory: /
@@ -13,7 +16,7 @@ updates:
       day: monday
       time: "06:00"
       timezone: Etc/UTC
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     rebase-strategy: auto
     assignees:
       - Mohamed-Kilany
@@ -42,7 +45,7 @@ updates:
       day: monday
       time: "06:00"
       timezone: Etc/UTC
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     rebase-strategy: auto
     assignees:
       - Mohamed-Kilany
@@ -71,7 +74,7 @@ updates:
       day: monday
       time: "06:00"
       timezone: Etc/UTC
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     rebase-strategy: auto
     versioning-strategy: increase-if-necessary
     assignees:
@@ -101,7 +104,7 @@ updates:
       day: monday
       time: "06:00"
       timezone: Etc/UTC
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     rebase-strategy: auto
     assignees:
       - Mohamed-Kilany
@@ -130,7 +133,7 @@ updates:
       day: monday
       time: "06:00"
       timezone: Etc/UTC
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     rebase-strategy: auto
     assignees:
       - Mohamed-Kilany
@@ -159,7 +162,7 @@ updates:
       day: monday
       time: "06:00"
       timezone: Etc/UTC
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     rebase-strategy: auto
     assignees:
       - Mohamed-Kilany
