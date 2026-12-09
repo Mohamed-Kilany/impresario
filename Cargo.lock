@@ -3372,7 +3372,7 @@ dependencies = [
  "ar",
  "async-trait",
  "base64 0.23.1",
- "cbc 0.1.2",
+ "cbc 0.2.1",
  "flate2",
  "futures",
  "impresario-apple-device",

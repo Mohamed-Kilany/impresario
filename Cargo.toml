@@ -100,7 +100,7 @@ p384 = { version = "=0.13.1", features = ["ecdsa", "pkcs8"] }
 rsa-russh = { package = "rsa", version = "=0.10.0-rc.18" }
 pkcs1-russh = { package = "pkcs1", version = "=0.8.0-rc.4" }
 aes = "=0.8.4"
-cbc = { version = "=0.1.2", features = ["alloc"] }
+cbc = { version = "=0.2.1", features = ["alloc"] }
 md-5 = "=0.10.6"
 sha1 = "=0.10.6"
 flate2 = "=1.1.4"
