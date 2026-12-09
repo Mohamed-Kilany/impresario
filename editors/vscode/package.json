@@ -157,10 +157,10 @@
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
-    "@types/vscode": "1.85.0",
+    "@types/vscode": "1.146.0",
     "@vscode/test-electron": "^2.5.2",
     "@vscode/vsce": "^3.9.2",
-    "esbuild": "^0.25.12",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "mocha": "^10.8.2",
     "typescript": "^5.9.3",
