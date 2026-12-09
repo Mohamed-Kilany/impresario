@@ -265,7 +265,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: swift-actions/setup-swift@v2
+      - uses: swift-actions/setup-swift@v3
         with:
           # Pin the major/minor line; the package is tools-version 5.10 and
           # builds on any supported Swift 6.x. (The exact 6.4.1 toolchain used
