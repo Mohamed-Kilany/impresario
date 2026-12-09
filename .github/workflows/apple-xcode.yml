@@ -73,7 +73,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Download generated wire sources
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: impresario-swift-wire
           path: agents/apple/Sources/ImpresarioWire
