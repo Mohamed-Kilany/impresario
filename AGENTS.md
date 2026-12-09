@@ -1,0 +1,190 @@
+# AGENTS.md
+
+Orientation for OpenCode sessions in this repo. Read `IMPRESARIO.md` for the
+short architecture tour, `README.md` for usage, `TASK.md` / `TASK-*.md` for the
+normative specs, and `docs/STATUS.md` for verified state. The task and inspector
+notes are large; search headings instead of reading them whole.
+
+**Keep the "Current state" section at the end current. Rewrite stale bullets at
+the end of every task; do not append indefinitely.**
+
+## Ground rules
+
+- **CI is the only Rust gate.** Full local cargo builds/tests were stopped after
+  host instability; see `docs/STATUS.md` "Known gaps and risks" item 7. Do not
+  call a local build or test an acceptance. Reproduce the CI commands only when
+  useful and treat scoped local results as hints. CI also produces the Windows
+  CLI artifact and is the source of binaries used for device validation.
+- **Device validation uses the CI Windows artifact**, not a local build:
+  `gh run download <run-id> -n impresario-windows-x64 -D target/device-setup/windows-<sha>`.
+- **Evidence honesty is a product rule.** Report only what actually ran, keep
+  unverifiable results `unverifiable`, and record evidence paths. Never present
+  a dry run, fixture, mock agent or `impresario mock-agent` as device acceptance.
+- **Keep changes additive and lossless** unless the task explicitly says
+  otherwise: protobuf field numbers, scene formatting/cells, existing locator
+  syntax, and decision IDs. Supported canonical workspaces and untouched scene
+  cells must keep parsing and formatting identically; a schema break is a
+  deliberate `I-nn` decision, never incidental.
+- **One locator implementation.** `impresario-locator` is the shared
+  grammar/matcher/synthesis used by the inspector, connector run path, LSP and
+  MCP. Do not add a second parser or matcher.
+- **Inspector scene authoring is dialog-free.** No browser `prompt()` /
+  `confirm()` in the scene path; replacement uses inline confirmation, then
+  preview -> commit -> verify -> undo. The committed scene is the source of
+  truth; pending previews live only in the table. Keep this path additive: no
+  jailbreak/root or device-modification work.
+- **Preserve** the untracked `logos/impresario-big.png`. Do not commit
+  `target/`, `ai/`, `reports/` or `docs/status-logs/`.
+
+## Commands
+
+### Rust (the CI jobs, not a local gate)
+
+- Format: `cargo fmt --all -- --check`
+- Clippy: `cargo clippy --workspace --all-targets --locked -- -D warnings`
+- Tests: `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo test --workspace --locked --jobs 1`
+  - Keep `--jobs 1` and zero debug info when reproducing CI; parallel linking
+    of the large test binaries has hit the toolchain linker SIGBUS.
+- Windows CLI/connector: `cargo build --locked -p impresario-master -p impresario-connector --release`
+
+### Inspector (embedded vanilla-JS SPA, no build step)
+
+- Syntax: `node --check crates/impresario-master/src/inspector/assets/app.js`
+- ID cross-check: `node target/inspector-smoke/check-ids.js` (every `byId(...)`
+  in `app.js` must exist in `index.html`; no duplicate ids)
+- Scene-flow smoke: `node target/inspector-smoke/smoke.js` (boots the real
+  embedded assets against an in-memory mock API; currently 14 checks)
+- The smoke harness is in the ignored `target/` tree and is **not committed**.
+  If it is missing, at minimum run the syntax check and verify the id mapping;
+  committing the suite is tracked as INS-R14.
+
+### Editor
+
+```sh
+cd editors/vscode
+npm ci
+npm run check        # TypeScript + ESLint
+npm test             # unit + extension host; CI runs it under xvfb-run
+npm run build:wasm   # requires the wasm32-unknown-unknown target
+```
+
+### Native agents and SDKs
+
+- Android: `cd agents/android && gradle --no-daemon test`, then
+  `gradle --no-daemon assembleDebug`. CI uses Gradle 9.6.0, JDK 17 and Android
+  SDK 36; it avoids the Gradle wrapper download. Device suites are scripted in
+  `agents/android/tools/run-tv-suite.ps1`.
+- Apple Swift package: `cd agents/apple && swift build && swift test`
+  (CI: Swift 6.2 on Ubuntu 24.04). Xcode-only targets are compiled unsigned by
+  `.github/workflows/apple-xcode.yml` on macOS; they are not device runs.
+- Flutter: in `sdk/flutter/impresario_flutter` (and its `example/`), run
+  `flutter pub get`, `dart format --output=none --set-exit-if-changed lib test`,
+  `flutter analyze`, `flutter test`. CI pins Flutter 3.47.5.
+- Proto: `buf lint`; `buf breaking` needs a base revision and CI builds a
+  patched worktree for it (see `.github/workflows/ci.yml`).
+
+### CLI checks
+
+In `examples/` (a real sample workspace, no device needed): `impresario
+validate`, `impresario fmt --check`, and a dry-run such as
+`impresario run --play plays/login.play --device living_room_tv --dry-run`
+(set `TEST_PASSWORD`; PowerShell: `$env:TEST_PASSWORD = "..."`).
+
+### CI
+
+- Inspect: `gh run list --branch master --limit 3`
+- Watch: `gh run watch <run-id> --exit-status --interval 30`
+- Direct pushes to `master` are normal; CI runs on push and PR. `Apple Xcode`
+  is path-filtered to `agents/apple/**` and its workflow file.
+
+## Architecture map
+
+The master plans a run and installs/starts one executor per device; after that,
+every command/result travels over gRPC to the executor, which owns platform
+semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
+
+- `crates/impresario-core` — DSL scanner/parser/AST, config, validation, planner
+  and the single source of truth for the platform support matrix. Update
+  `docs/PARITY.md` when that matrix changes.
+- `crates/impresario-master` — the `impresario` binary: CLI/TUI, planner,
+  executor, reporters, LSP, MCP, web console, and the inspector server/API
+  (`src/inspector/`, embedded SPA in `src/inspector/assets/`).
+- `crates/impresario-locator`, `crates/impresario-inspector-core` — shared
+  locator grammar/matcher/synthesis, snapshot conversion, pruning and scene
+  resolution. `crates/impresario-core/src/scene_edit.rs` is the byte-preserving
+  scene edit API.
+- `crates/impresario-clients` — master-side transports and `MockAgent`;
+  `crates/impresario-connector` — web/webOS/Tizen CDP executor.
+- `crates/impresario-apple-device`, `crates/impresario-apple-auth` — pure-Rust
+  Apple pairing/RSD/signing/install/XCUITest and account/signing flows.
+- `agents/android`, `agents/apple` — executors; `sdk/flutter/impresario_flutter`
+  and `sdk/web` — opt-in app-side SDKs; `editors/vscode` plus
+  `crates/impresario-language` / `-wasm` — LSP/WASM client and shared service.
+- `proto/impresario/v1/impresario.proto` — one wire contract for all platforms;
+  `crates/impresario-proto` holds the generated Rust bindings (vendored protoc).
+- `docs/` — specs/decisions/status; `examples/` — runnable sample workspace;
+  `fixtures/` — CDP pages and test fixtures.
+
+## Change-safety notes
+
+- Protobuf is append-only: do not remove or renumber fields. CI runs `buf lint`
+  and `buf breaking`. Regenerate committed Swift wire sources with
+  `scripts/gen-swift.sh` (pinned plugins; see `docs/DECISIONS.md` I-83); never
+  hand-edit `agents/apple/Sources/ImpresarioWire/*.swift`.
+- Scene columns are platform keys, not actor names. Existing cells use the
+  legacy `prefix:value` forms; canonical `role=...` locator cells are additive.
+  Keep both parseable and byte-preserving when untouched.
+- The scene HTTP API returns structured errors (`SCENE_CONFLICT`,
+  `SCENE_CONFIRM_REQUIRED`, `SCENE_UNKNOWN_COLUMN`, `AMBIGUOUS_COLUMN`, etc.).
+  Do not bypass `scene_edit` with direct file writes; conflict revisions and
+  verification live there.
+- `vendor/srp` and `vendor/idevice` are patched; read `docs/THIRD_PARTY.md` and
+  `vendor/idevice/PATCHES.md` before touching them. Builds use the committed
+  `Cargo.lock`.
+- Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
+  (current last id is I-223). Track open work by ID in `REMAINING-TASKS.md`;
+  record inspector evidence in `INSPECTOR-NOTES.md`; update `docs/STATUS.md`
+  with what was verified and where the evidence lives.
+- `docs/STATUS.md`'s "Current priority and parked work (2026-11-04)" header is
+  old; newer dated sections and git history are more current. `IMPRESARIO.md`'s
+  "no GitHub remote / CI" note is stale: origin is GitHub and CI is active.
+
+## Environment and device rules
+
+- Host is Windows; shell commands run in PowerShell (use `Select-String`, not
+  `grep`). Hardware evidence and some scripts are PowerShell-based. Per-platform
+  setup and exact hardware commands live in `docs/DEVICES.md`; use those instead
+  of inventing ADB/Xcode/SDB steps.
+- This pass validates **Tizen only**, against the real STC TV app; no LG device
+  commands. Tizen key events are correlated and wait for the device reply under
+  a 20 s budget — never fire-and-forget. Tizen prepare must stop the app
+  (`0 was_kill`) before `0 debug`.
+- Tizen `app check` / install / uninstall is blocked by the missing Samsung
+  signing profile (`IMP-SIGN-002`) and the STC TV `.wgt`. Do not claim those.
+- Tizen `/api/screenshot` returns `NO_SCREENSHOT` (run-engine failure
+  screenshots still work). Resume `play` can take ~21 s and wedge the app JS
+  thread; formal acceptance ends paused. Cold-start focus uses
+  `Action: wait 20s` then `click => WatchNow`.
+- Apple tvOS execution needs valid provisioning profiles; after expiry, do not
+  claim device results until renewed. Never record login credentials, tokens or
+  TV app passwords in the repo or docs.
+
+## Current state (last updated 2026-12-09)
+
+- **Verified:** last code-bearing commit `d213681` on `master`; CI run `48049584060`
+  is green across all 10 jobs, including the aggregate gate and the Windows
+  `impresario-windows-x64` artifact.
+- **Working tree:** only the intentionally untracked `logos/impresario-big.png`.
+- **Landed:** the inspector scene-authoring rework (right-bottom dock,
+  searchable scene picker + inline create, three-step composer, ranked/stable
+  candidates, inline replace confirmation, rename/remove/undo, no browser
+  dialogs) and its documentation. The 14-check headless-Chrome smoke passes.
+- **Open:** INS-R14 — promote the scene smoke to committed Playwright tests and
+  migrate the SPA to the TASK-INSPECTOR §10.2 TypeScript + Preact/Solid + Vite
+  stack. Many hardware items remain deferred; see `REMAINING-TASKS.md`.
+- **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
+  app pre-launched; key dispatch, DRM playback and prepare are accepted. The
+  signing-profile and screenshot gaps above still apply.
+- **Next:** pick work from `REMAINING-TASKS.md`; if touching the inspector,
+  re-run the three checks above and update INS-R14 rather than claiming
+  Playwright acceptance.
