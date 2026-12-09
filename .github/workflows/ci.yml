@@ -10,6 +10,11 @@ name: CI
 on:
   push:
   pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
   workflow_dispatch:
 
 permissions:
@@ -28,6 +33,7 @@ jobs:
   fmt:
     name: rustfmt
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -36,9 +42,29 @@ jobs:
       - name: Format
         run: cargo fmt --all -- --check
 
+  workflows:
+    name: workflows (actionlint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install actionlint
+        run: |
+          set -euo pipefail
+          version=1.7.12
+          sha256=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+          curl -fsSL -o /tmp/actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz"
+          echo "${sha256}  /tmp/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
+          sudo install /tmp/actionlint /usr/local/bin/actionlint
+      - name: Lint workflows
+        run: actionlint
+
   clippy:
     name: clippy (ubuntu-latest)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -51,6 +77,7 @@ jobs:
   test:
     name: cargo test (ubuntu-latest)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # The toolchain's lld dies with SIGBUS when the large
     # impresario-master and impresario-clients test binaries link in
     # parallel. Keep CI-only dev/test artifacts free of debug info and
@@ -90,6 +117,7 @@ jobs:
   editor:
     name: editor (TypeScript, WASM corpus, VS Code host)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -103,6 +131,11 @@ jobs:
       - name: Install
         working-directory: editors/vscode
         run: npm ci
+      - name: Audit production dependencies
+        working-directory: editors/vscode
+        # Dev-tooling advisories are tracked as SEC-R2; production
+        # dependencies are expected to stay clean.
+        run: npm audit --omit=dev --audit-level=high
       - name: Build WASM
         working-directory: editors/vscode
         run: npm run build:wasm
@@ -120,6 +153,7 @@ jobs:
   proto:
     name: proto (buf lint, breaking)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       # `buf breaking` compares against a git revision, so the checkout must
       # contain the base commit (a shallow clone only has the head).
@@ -156,6 +190,7 @@ jobs:
   android:
     name: android (JVM unit tests, APKs)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       # GitHub runners have no IPv6 route; Gradle's dependency downloads can
       # try IPv6 first and fail with "Network is unreachable".
@@ -223,6 +258,7 @@ jobs:
     name: "apple (Swift package: build, unit tests)"
     # setup-swift v2 does not yet recognize Ubuntu 26.04 (ubuntu-latest).
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: swift-actions/setup-swift@v2
@@ -248,6 +284,7 @@ jobs:
   flutter:
     name: flutter (package + example)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -283,12 +320,14 @@ jobs:
   gate:
     name: all checks
     if: always()
-    needs: [fmt, clippy, test, windows, editor, proto, android, apple, flutter]
+    needs: [fmt, workflows, clippy, test, windows, editor, proto, android, apple, flutter]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Require every job to pass
         run: |
           echo "fmt=${{ needs.fmt.result }}"
+          echo "workflows=${{ needs.workflows.result }}"
           echo "clippy=${{ needs.clippy.result }}"
           echo "test=${{ needs.test.result }}"
           echo "windows=${{ needs.windows.result }}"
@@ -298,6 +337,7 @@ jobs:
           echo "apple=${{ needs.apple.result }}"
           echo "flutter=${{ needs.flutter.result }}"
           test "${{ needs.fmt.result }}" = "success"
+          test "${{ needs.workflows.result }}" = "success"
           test "${{ needs.clippy.result }}" = "success"
           test "${{ needs.test.result }}" = "success"
           test "${{ needs.windows.result }}" = "success"

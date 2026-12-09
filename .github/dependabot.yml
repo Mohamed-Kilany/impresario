@@ -1,0 +1,181 @@
+version: 2
+
+# Grouped dependency automation. Routine minor/patch updates and security
+# updates arrive as separate PRs so the full CI/CodeQL/dependency-review gate
+# runs on every change. Direct pushes to master remain allowed, so main CI also
+# runs on push; the PR-only checks run when a pull request is opened.
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: master
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    rebase-strategy: auto
+    assignees:
+      - Mohamed-Kilany
+    reviewers:
+      - Mohamed-Kilany
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      actions-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+      actions-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: cargo
+    directory: /
+    target-branch: master
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    rebase-strategy: auto
+    assignees:
+      - Mohamed-Kilany
+    reviewers:
+      - Mohamed-Kilany
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      cargo-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+      cargo-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: npm
+    directory: /editors/vscode
+    target-branch: master
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    rebase-strategy: auto
+    versioning-strategy: increase-if-necessary
+    assignees:
+      - Mohamed-Kilany
+    reviewers:
+      - Mohamed-Kilany
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+      npm-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: gradle
+    directory: /agents/android
+    target-branch: master
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    rebase-strategy: auto
+    assignees:
+      - Mohamed-Kilany
+    reviewers:
+      - Mohamed-Kilany
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      gradle-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+      gradle-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: pub
+    directory: /sdk/flutter/impresario_flutter
+    target-branch: master
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    rebase-strategy: auto
+    assignees:
+      - Mohamed-Kilany
+    reviewers:
+      - Mohamed-Kilany
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      pub-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+      pub-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: pub
+    directory: /sdk/flutter/impresario_flutter/example
+    target-branch: master
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    rebase-strategy: auto
+    assignees:
+      - Mohamed-Kilany
+    reviewers:
+      - Mohamed-Kilany
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      pub-example-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+      pub-example-minor-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch

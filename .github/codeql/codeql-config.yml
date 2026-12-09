@@ -1,0 +1,13 @@
+name: "Impresario CodeQL"
+
+# Do not analyze generated output or third-party trees. The vendored crates are
+# path dependencies used by the build but are not Impresario source.
+paths-ignore:
+  - "target/**"
+  - "vendor/**"
+  - "agents/android/**/build/**"
+  - "agents/android/.gradle/**"
+  - "agents/apple/.build/**"
+  - "editors/vscode/node_modules/**"
+  - "editors/vscode/out/**"
+  - "editors/vscode/.vscode-test/**"

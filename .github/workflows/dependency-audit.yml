@@ -1,0 +1,107 @@
+name: Dependency audit
+
+# Audits that are intentionally not required PR checks while SEC-R1/SEC-R2
+# are open: the lockfiles have known advisories, and making them blocking on
+# every push would stop all work without fixing anything. The Rust job still
+# exits non-zero on findings so the scheduled run is visible; the aggregate CI
+# gate is unaffected. Production npm dependencies are already audited in the
+# main CI editor job. Once the baseline is clean, promote `cargo audit` and the
+# full `npm audit` into ci.yml and delete this workflow.
+# Vulnerability alerts are enabled in the repository. Automated security fixes
+# stay off until SEC-R1/SEC-R2 are cleared.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  rust:
+    name: Rust advisories (cargo audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Install cargo-audit (prebuilt)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit@0.23.0
+          fallback: none
+
+      - name: Audit Rust dependencies
+        run: |
+          set +e
+          cargo audit
+          status=$?
+          # Keep a machine-readable report even when the text report exits 1.
+          cargo audit --json > cargo-audit.json || true
+          {
+            echo "### Rust advisory audit"
+            echo ""
+            echo "- \`cargo audit\` exit: \`$status\`"
+            echo "- Baseline advisories are tracked as **SEC-R1** in REMAINING-TASKS.md."
+            echo "- This scheduled audit is advisory; the main CI gate is not blocked."
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
+      - name: Upload cargo-audit report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cargo-audit-report
+          path: cargo-audit.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  editor:
+    name: Editor dev advisories (advisory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - name: Install editor dependencies
+        working-directory: editors/vscode
+        run: npm ci --no-audit --no-fund
+
+      - name: Audit all editor dependencies
+        working-directory: editors/vscode
+        continue-on-error: true
+        run: |
+          set +e
+          npm audit --audit-level=high
+          status=$?
+          npm audit --json > npm-audit.json || true
+          {
+            echo "### Editor advisory audit"
+            echo ""
+            echo "- \`npm audit\` exit: \`$status\`"
+            echo "- Dev-tooling advisories are tracked as **SEC-R2** in REMAINING-TASKS.md."
+            echo "- Production dependencies are clean and are gated in the main CI editor job."
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
+      - name: Upload npm-audit report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-audit-report
+          path: editors/vscode/npm-audit.json
+          if-no-files-found: warn
+          retention-days: 30
