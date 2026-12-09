@@ -60,7 +60,7 @@ jobs:
           bash scripts/gen-swift.sh
 
       - name: Upload generated sources
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: impresario-swift-wire
           if-no-files-found: error
@@ -166,7 +166,7 @@ jobs:
             CODE_SIGN_IDENTITY= PROVISIONING_PROFILE_SPECIFIER= build-for-testing
 
       - name: Upload unsigned products
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: impresario-apple-unsigned
           if-no-files-found: error
