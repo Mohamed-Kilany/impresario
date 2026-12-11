@@ -24,6 +24,12 @@ updates:
       - Mohamed-Kilany
     commit-message:
       prefix: "chore(deps)"
+    ignore:
+      # setup-swift v3 fails in this runner image while importing the Swift
+      # release signing key (gpg exits 2). Stay on v2 until upstream fixes it.
+      - dependency-name: "swift-actions/setup-swift"
+        update-types:
+          - version-update:semver-major
     groups:
       actions-security:
         applies-to: security-updates
@@ -53,6 +59,15 @@ updates:
       - Mohamed-Kilany
     commit-message:
       prefix: "chore(deps)"
+    ignore:
+      # yaml-edit is pinned exactly. 0.3.6 deprecates the YamlValue API in
+      # favour of CST types, so the lossless YAML edit paths need a dedicated
+      # migration (SEC-R3) rather than a drive-by dependency bump.
+      - dependency-name: "yaml-edit"
+      # rustls 0.23.48 deprecates the ring provider that this workspace
+      # deliberately uses. Moving to aws-lc-rs needs a cross-target native
+      # build decision (SEC-R3) before the bump is safe.
+      - dependency-name: "rustls"
     groups:
       cargo-security:
         applies-to: security-updates
@@ -83,6 +98,13 @@ updates:
       - Mohamed-Kilany
     commit-message:
       prefix: "chore(deps)"
+    ignore:
+      # @types/vscode must not exceed engines.vscode (^1.85.0). The editor is
+      # built against the minimum supported API; these move together.
+      - dependency-name: "@types/vscode"
+        update-types:
+          - version-update:semver-minor
+          - version-update:semver-major
     groups:
       npm-security:
         applies-to: security-updates
