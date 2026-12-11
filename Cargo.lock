@@ -1111,6 +1111,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "chacha20poly1305"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb"
+dependencies = [
+ "aead 0.6.1",
+ "chacha20 0.10.2",
+ "cipher 0.5.2",
+ "poly1305 0.9.1",
+]
+
+[[package]]
 name = "chromiumoxide"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3222,7 +3234,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "cbc 0.1.2",
- "chacha20poly1305",
+ "chacha20poly1305 0.10.1",
  "chrono",
  "ed25519-dalek 2.2.0",
  "futures",
@@ -3251,7 +3263,7 @@ dependencies = [
  "uuid",
  "web-time",
  "webpki-roots 1.0.10",
- "x25519-dalek",
+ "x25519-dalek 2.0.1",
  "x509-cert 0.2.5",
 ]
 
@@ -4784,7 +4796,7 @@ dependencies = [
  "hex",
  "hmac 0.13.0",
  "pkcs12",
- "pkcs5 0.8.1",
+ "pkcs5",
  "pkcs8 0.11.0",
  "rand 0.10.3",
  "rc2 0.9.0",
@@ -5249,16 +5261,6 @@ dependencies = [
 
 [[package]]
 name = "pkcs5"
-version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e847e2c91a18bfa887dd028ec33f2fe6f25db77db3619024764914affe8b69a6"
-dependencies = [
- "der 0.7.10",
- "spki 0.7.3",
-]
-
-[[package]]
-name = "pkcs5"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63d440a804ec8d6fafbb6b84471e013286658d373248927692ab3366686220ca"
@@ -5282,7 +5284,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f950b2377845cebe5cf8b5165cb3cc1a5e0fa5cfa3e1f7f55707d8fd82e0a7b7"
 dependencies = [
  "der 0.7.10",
- "pkcs5 0.7.1",
  "spki 0.7.3",
 ]
 
@@ -5293,7 +5294,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "451913da69c775a56034ea8d9003d27ee8948e12443eae7c038ba100a4f21cb7"
 dependencies = [
  "der 0.8.2",
- "pkcs5 0.8.1",
+ "pkcs5",
  "rand_core 0.10.1",
  "spki 0.8.1",
 ]
@@ -6511,7 +6512,7 @@ dependencies = [
  "pageant",
  "pbkdf2",
  "pkcs1 0.8.0",
- "pkcs5 0.8.1",
+ "pkcs5",
  "pkcs8 0.11.0",
  "polyval 0.7.3",
  "rand 0.10.3",
@@ -6648,7 +6649,7 @@ dependencies = [
  "once_cell",
  "ring",
  "rustls-pki-types",
- "rustls-webpki 0.103.16",
+ "rustls-webpki",
  "subtle",
  "zeroize",
 ]
@@ -6711,7 +6712,7 @@ dependencies = [
  "rustls",
  "rustls-native-certs 0.8.5",
  "rustls-platform-verifier-android",
- "rustls-webpki 0.103.16",
+ "rustls-webpki",
  "security-framework 3.7.0",
  "security-framework-sys",
  "webpki-root-certs",
@@ -6726,43 +6727,31 @@ checksum = "eec689c0bc40ff2458a5977b6619cb718087084a18e02a131c599b62d05e1a5f"
 
 [[package]]
 name = "rustls-rustcrypto"
-version = "0.0.2-alpha"
+version = "0.1.0-pre.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f12052947763ab8515f753315357599e9b0b4dab3b8ba15f30f725fe6d025557"
+checksum = "c2856ab13701744c79101d343f8cebb5164eec3aafcf3ee1867b5b6033587daa"
 dependencies = [
- "aead 0.5.2",
- "aes-gcm 0.10.3",
- "chacha20poly1305",
- "crypto-common 0.1.7",
- "der 0.7.10",
- "digest 0.10.7",
- "ecdsa 0.16.9",
- "ed25519-dalek 2.2.0",
- "hmac 0.12.1",
- "p256 0.13.2",
- "p384 0.13.1",
+ "aead 0.6.1",
+ "aes-gcm 0.11.1",
+ "chacha20poly1305 0.11.0",
+ "crypto-common 0.2.2",
+ "der 0.8.2",
+ "digest 0.11.3",
+ "ecdsa 0.17.1",
+ "ed25519-dalek 3.0.0",
+ "getrandom 0.4.4",
+ "hmac 0.13.0",
+ "p256 0.14.0",
+ "p384 0.14.0",
  "paste",
- "pkcs8 0.10.2",
- "rand_core 0.6.4",
- "rsa 0.9.10",
+ "pkcs8 0.11.0",
+ "rsa 0.10.0",
  "rustls",
  "rustls-pki-types",
- "rustls-webpki 0.102.8",
- "sec1 0.7.3",
- "sha2 0.10.9",
- "signature 2.2.0",
- "x25519-dalek",
-]
-
-[[package]]
-name = "rustls-webpki"
-version = "0.102.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "64ca1bc8749bd4cf37b5ce386cc146580777b4e8572c7b97baf22c83f444bee9"
-dependencies = [
- "ring",
- "rustls-pki-types",
- "untrusted",
+ "sec1 0.8.1",
+ "sha2 0.11.1",
+ "signature 3.0.0",
+ "x25519-dalek 3.0.0",
 ]
 
 [[package]]
@@ -9326,6 +9315,17 @@ dependencies = [
  "curve25519-dalek 4.1.3",
  "rand_core 0.6.4",
  "serde",
+ "zeroize",
+]
+
+[[package]]
+name = "x25519-dalek"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e7e8131a03190127fb2263afc72b322ecadae46b6ff8c6f399ff5d02f5559af6"
+dependencies = [
+ "curve25519-dalek 5.1.0",
+ "rand_core 0.10.1",
  "zeroize",
 ]
 
