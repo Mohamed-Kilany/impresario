@@ -122,7 +122,7 @@ jobs:
           shasum -a 256 impresario-macos-universal.zip | tee impresario-macos-universal.zip.sha256
 
       - name: Upload macOS archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: impresario-macos-universal
           path: |
