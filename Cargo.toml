@@ -127,7 +127,7 @@ notify-rust = "=4.19.0"
 
 # LSP
 tower-lsp-server = "0.23.0"
-notify = "8.2.0"
+notify = "9.0.0"
 notify-debouncer-full = "0.7.0"
 
 # misc
