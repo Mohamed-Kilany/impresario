@@ -369,7 +369,7 @@ fn parse_extension_archive(bytes: &[u8]) -> Result<ExtensionData, CertError> {
     for index in 0..outer.len() {
         let name = outer
             .by_index(index)
-            .map(|file| file.name().to_string())
+            .and_then(|file| file.name().map(|name| name.to_string()))
             .map_err(|error| CertError::Extension(format!("outer extension archive: {error}")))?;
         if name.contains("cert-add-on") && name.ends_with("_ubuntu-64.zip") {
             let mut file = outer.by_index(index)?;
@@ -388,7 +388,7 @@ fn parse_extension_archive(bytes: &[u8]) -> Result<ExtensionData, CertError> {
     for index in 0..inner.len() {
         let name = inner
             .by_index(index)
-            .map(|file| file.name().to_string())
+            .and_then(|file| file.name().map(|name| name.to_string()))
             .map_err(|error| CertError::Extension(format!("certificate archive: {error}")))?;
         let basename = name.rsplit('/').next().unwrap_or(&name);
         if basename.starts_with("org.tizen.common.cert") && basename.ends_with(".jar") {
@@ -410,7 +410,7 @@ fn parse_extension_archive(bytes: &[u8]) -> Result<ExtensionData, CertError> {
     for index in 0..jar.len() {
         let name = jar
             .by_index(index)
-            .map(|file| file.name().to_string())
+            .and_then(|file| file.name().map(|name| name.to_string()))
             .map_err(|error| CertError::Extension(format!("certificate JAR: {error}")))?;
         let basename = name.rsplit('/').next().unwrap_or(&name);
         if basename == "SigninDialog.class" || basename == "CertConstant.class" {

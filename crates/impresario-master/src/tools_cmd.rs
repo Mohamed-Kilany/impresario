@@ -498,9 +498,12 @@ fn extract(
         })?;
         let Some(name) = entry.enclosed_name() else {
             let _ = std::fs::remove_dir_all(destination);
+            let entry_name = entry
+                .name()
+                .map(|name| name.into_owned())
+                .unwrap_or_default();
             return Err(Failure::Infra(format!(
-                "archive entry {:?} escapes the extraction root",
-                entry.name()
+                "archive entry {entry_name:?} escapes the extraction root"
             )));
         };
         let Ok(relative) = name.strip_prefix(artifact.archive_root) else {
@@ -521,9 +524,12 @@ fn extract(
             .is_some_and(|mode| mode & 0o170000 == 0o120000)
         {
             let _ = std::fs::remove_dir_all(destination);
+            let entry_name = entry
+                .name()
+                .map(|name| name.into_owned())
+                .unwrap_or_default();
             return Err(Failure::Infra(format!(
-                "archive entry {:?} is a symbolic link; refusing to extract it",
-                entry.name()
+                "archive entry {entry_name:?} is a symbolic link; refusing to extract it"
             )));
         }
         if let Some(parent) = out.parent() {

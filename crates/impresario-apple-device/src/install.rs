@@ -211,7 +211,7 @@ fn ipa_bundle_id(path: &Path) -> Result<(String, Option<String>)> {
         let entry = archive
             .by_index(index)
             .map_err(|error| Error::Device(format!("read {}: {error}", path.display())))?;
-        let name = entry.name().to_string();
+        let name = entry.name()?.to_string();
         let is_app_info = name.starts_with("Payload/")
             && name.ends_with(".app/Info.plist")
             && name.matches('/').count() == 2;
@@ -423,7 +423,7 @@ mod tests {
         let mut zip = zip::ZipArchive::new(file).unwrap();
         let mut names = Vec::new();
         for index in 0..zip.len() {
-            names.push(zip.by_index(index).unwrap().name().to_string());
+            names.push(zip.by_index(index).unwrap().name().unwrap().to_string());
         }
         assert!(names
             .iter()

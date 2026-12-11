@@ -343,7 +343,7 @@ fn inspect_wgt_bytes(bytes: &[u8]) -> Result<WgtInfo, SignError> {
             continue;
         }
         entry_count += 1;
-        if entry.name() == "config.xml" {
+        if entry.name()? == "config.xml" {
             let mut text = String::new();
             entry
                 .read_to_string(&mut text)
@@ -540,7 +540,7 @@ fn original_entries(wgt: &[u8]) -> Result<Vec<(String, Vec<u8>)>, SignError> {
         if entry.is_dir() {
             continue;
         }
-        let name = entry.name().to_string();
+        let name = entry.name()?.to_string();
         if name == AUTHOR_SIGNATURE || name == DISTRIBUTOR_SIGNATURE {
             continue;
         }
@@ -730,7 +730,7 @@ pub fn validate_signed_wgt(bytes: &[u8]) -> Result<(), SignError> {
     let mut distributor = None;
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index)?;
-        match entry.name() {
+        match entry.name()?.as_ref() {
             AUTHOR_SIGNATURE => {
                 let mut text = String::new();
                 entry.read_to_string(&mut text)?;
@@ -1388,7 +1388,7 @@ mod tests {
             .map(|index| {
                 archive
                     .by_index(index)
-                    .map(|entry| entry.name().to_string())
+                    .and_then(|entry| entry.name().map(|name| name.to_string()))
             })
             .collect::<Result<Vec<_>, _>>()?;
         assert_eq!(original_names, vec!["config.xml", "index page.html"]);
@@ -1409,7 +1409,7 @@ mod tests {
             .map(|index| {
                 archive
                     .by_index(index)
-                    .map(|entry| entry.name().to_string())
+                    .and_then(|entry| entry.name().map(|name| name.to_string()))
             })
             .collect::<Result<Vec<_>, _>>()?;
         assert_eq!(
@@ -1487,7 +1487,7 @@ mod tests {
         let mut entries = Vec::new();
         for index in 0..archive.len() {
             let mut entry = archive.by_index(index)?;
-            let name = entry.name().to_string();
+            let name = entry.name()?.to_string();
             let mut data = Vec::new();
             entry.read_to_end(&mut data)?;
             if name == "index.html" {
