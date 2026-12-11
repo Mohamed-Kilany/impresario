@@ -3380,7 +3380,7 @@ dependencies = [
 name = "impresario-clients"
 version = "1.0.0"
 dependencies = [
- "aes 0.8.4",
+ "aes 0.9.3",
  "ar",
  "async-trait",
  "base64 0.23.1",
