@@ -82,14 +82,40 @@ Current posture: production editor dependencies pass
 IDs and the editor dev tooling had 14 entries (10 moderate, 3 high, 1 critical);
 both are tracked as
 SEC-R1/SEC-R2 and are advisory, not aggregate-gate blockers. Automated security
-fixes stay off until those baselines are cleared. Dependabot's first run opened
-16 PRs and flooded Actions; the limit is now two per ecosystem and push
-triggers are limited to `master`. Upload-artifact v7 (`#19`), the Gradle group
+fixes were off at that point and were enabled later (see below). Dependabot's
+first run opened 16 PRs and flooded Actions; the limit is now two per ecosystem
+and push triggers are limited to `master`. Upload-artifact v7 (`#19`), the Gradle group
 (`#20`), the npm group (`#22`) and the reduced cargo group (`#23`) merged after
 fully green checks; `#22`/`#23` ran CI `48774882127`/`48775186057` and CodeQL
 `48774882168`/`48775186140` green, and `#23` carries the `rpassword` advisory
 fix. yaml-edit, rustls, setup-swift v3 and `@types/vscode` are held back with
 documented reasons in SEC-R3.
+
+## Rust advisory triage and PR-first workflow (2026-12-11)
+
+SEC-R1 was triaged instead of left permanently red. At `83e3343` the audit
+reported 15 entries / 15 unique IDs, down from 30/21 at `6116b51` and 33/24 at
+`5ec1ebd`; a follow-up bump of the vendored `rustls-rustcrypto` to
+`0.1.0-pre.0` removed the five `rustls-webpki` 0.102.8 entries and moved the
+Apple TLS backend to webpki 0.103.16. The 10 remaining entries are all
+inherited from `apple-codesign` 0.29.0 (latest upstream) and
+`curve25519-dalek` 4.1.3; they are listed per ID in `.cargo/audit.toml` with
+reachability notes and `warn_unused_ignores`. The audit now runs on PRs,
+weekly and manually, passes on the known set and fails on any advisory outside
+the allowlist. SEC-R4/SEC-R5 track the residual.
+
+`master` is now protected and PR-first: changes go through a branch and a PR,
+the `all checks` aggregate plus `Dependency review` and
+`Rust advisories (cargo audit)` are required, and direct pushes (including
+admin) are blocked. Dependency review, CodeQL and the advisory audit run on
+every PR. Dependabot security updates and GitHub private vulnerability
+reporting were enabled on 2026-12-11; grouped version updates remain weekly,
+and `.github/SECURITY.md` now provides the reporting policy.
+
+Evidence: CI `48785564631` at `83e3343` passed all 10 jobs plus the aggregate
+gate; CodeQL `48785564781` passed Rust, JavaScript/TypeScript and Actions. The
+pre-fix audit `48785582659` reported exactly 15 entries / 15 IDs. No local
+Rust build or CodeQL run is claimed.
 
 ## Current priority and parked work (2026-11-04)
 

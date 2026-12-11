@@ -1,0 +1,38 @@
+# Accepted Rust advisory baseline - see SEC-R1 in REMAINING-TASKS.md and I-225.
+#
+# Every entry below is inherited from one of two stacks with no compatible fix:
+#
+# - apple-codesign 0.29.0 is the latest upstream release (2024-11) and pins
+#   zip 2.6.1, object 0.36.7 (ruzstd 0.7) and rsa 0.9. Its p256 0.13 also
+#   keeps crypto-bigint 0.5.5 in the graph.
+# - curve25519-dalek 4.1.3 has no patched 4.x release; the fix is 5.1.0, which
+#   libadb 0.6 and apple-codesign's spake2/x25519-dalek do not use yet.
+#
+# Reachability notes:
+# - impresario calls the zip 9 read/write APIs for artifacts it builds or
+#   inspects. The vulnerable zip 2.6.1 extraction APIs (ZipArchive::extract,
+#   ZipStreamReader, legacy-zip, AES) are not called by apple-codesign either;
+#   its only zip writer use is notarization packaging.
+# - rsa 0.9 is used for key parsing/generation and PKCS#1 v1.5 signing (Tizen
+#   auth tokens, Apple certificates); no RSA decryption oracle is exposed.
+# - The Apple TLS provider is rustls-rustcrypto 0.1.0-pre.0 on
+#   rustls-webpki 0.103.16; the five webpki 0.102 advisories were fixed, not
+#   accepted, in the same change (I-225).
+#
+# This is a per-advisory allowlist, not a blanket ignore. Do not add an ID
+# without the same kind of note. Remove an ID as soon as a compatible release
+# exists; warn_unused_ignores keeps stale entries visible.
+[advisories]
+warn_unused_ignores = true
+ignore = [
+  "RUSTSEC-2026-0387", # crypto-bigint 0.5.5 (apple-codesign / p256 0.13)
+  "RUSTSEC-2026-0620", # curve25519-dalek 4.1.3 (libadb pairing, spake2)
+  "RUSTSEC-2023-0071", # rsa 0.9.10 (apple-codesign, idevice, libadb)
+  "RUSTSEC-2026-0344", # ruzstd 0.7.3 (object 0.36.7 via apple-codesign)
+  "RUSTSEC-2026-0548", # zip 2.6.1 (apple-codesign; ZipStreamReader)
+  "RUSTSEC-2026-0367", # zip 2.6.1 (apple-codesign; extract SUID bits)
+  "RUSTSEC-2026-0429", # zip 2.6.1 (apple-codesign; extract symlink abort)
+  "RUSTSEC-2026-0545", # zip 2.6.1 (apple-codesign; AES auth, feature off)
+  "RUSTSEC-2026-0369", # zip 2.6.1 (apple-codesign; extract permissions)
+  "RUSTSEC-2026-0368", # zip 2.6.1 (apple-codesign; extract symlinks)
+]

@@ -94,8 +94,10 @@ validate`, `impresario fmt --check`, and a dry-run such as
 
 - Inspect: `gh run list --branch master --limit 3`
 - Watch: `gh run watch <run-id> --exit-status --interval 30`
-- Direct pushes to `master` are normal; CI runs on push and PR. `Apple Xcode`
-  is path-filtered to `agents/apple/**` and its workflow file.
+- `master` is protected and PR-first: create a branch, open a PR, wait for the
+  required checks, then merge. Direct pushes (including admins) are blocked.
+  CI runs on push and PR. `Apple Xcode` is path-filtered to `agents/apple/**`
+  and its workflow file.
 
 ### Security and dependency automation
 
@@ -105,13 +107,18 @@ validate`, `impresario fmt --check`, and a dry-run such as
   Security-tab signal, not a merge gate.
 - Pull requests get `Dependency review`, which fails newly introduced HIGH or
   CRITICAL advisories.
-- Advisory audit: `gh workflow run dependency-audit.yml`. The Rust job is
-  expected to fail until SEC-R1 is cleared; the editor dev audit is advisory
-  (SEC-R2). Production editor dependencies are gated by
+- Advisory audit: `gh workflow run dependency-audit.yml`; it also runs on PRs
+  and weekly. The known SEC-R4/SEC-R5 advisories are a narrow allowlist in
+  `.cargo/audit.toml`; any new advisory fails the Rust job. The editor dev audit
+  is advisory (SEC-R2). Production editor dependencies are gated by
   `npm audit --omit=dev --audit-level=high` in the main editor job.
-- Dependabot groups live in `.github/dependabot.yml`. Ignored bumps and their
-  migration work are tracked as SEC-R3; do not remove an ignore without doing
-  the migration and letting CI verify it.
+- Dependabot security updates are enabled and arrive as PRs through the same
+  gate; grouped version updates remain weekly. Groups live in
+  `.github/dependabot.yml`. Ignored bumps and their migration work are tracked
+  as SEC-R3; do not remove an ignore without doing the migration and letting CI
+  verify it.
+- Security policy: `.github/SECURITY.md`; GitHub private vulnerability
+  reporting is enabled, so reports stay private until an advisory is published.
 
 ## Architecture map
 
@@ -187,25 +194,30 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-11)
 
-- **Verified:** `c670cb2` on `master` (the docs commit covering the #22/#23
-  dependency merges); CI run `48777905853` is green across all 10 jobs plus the
-  aggregate gate, and CodeQL run `48777905812` is green for Rust,
-  JavaScript/TypeScript and Actions.
-- **Security checks:** CodeQL, PR dependency review, grouped Dependabot and the
-  weekly/manual advisory audit are in `.github/workflows/`; I-224 and
+- **Verified:** `83e3343` on `master` (the zip/russh security upgrade); CI run
+  `48785564631` is green across all 10 jobs plus the aggregate gate, and CodeQL
+  run `48785564781` is green for Rust, JavaScript/TypeScript and Actions. The
+  SEC-R1 triage and PR-first protection landed in the follow-up PR.
+- **Security checks:** `master` is protected and PR-first (I-226); required
+  statuses are `all checks`, `Dependency review` and
+  `Rust advisories (cargo audit)`. CodeQL, dependency review, Dependabot and
+  the advisory audit are in `.github/workflows/`; I-224/I-225 and
   `docs/STATUS.md` hold the evidence. Production editor npm audit is blocking
-  and clean; SEC-R1 (Rust advisories at `5ec1ebd`), SEC-R2 (editor dev
-  advisories at `5ec1ebd`) and SEC-R3 (blocked migrations) are open.
-- **Dependabot:** upload-artifact v7 (#19), the Gradle group (#20), the npm
-  group (#22) and the reduced cargo group (#23) merged after green CI and
-  CodeQL; yaml-edit, rustls, setup-swift v3 and @types/vscode stay held back by
-  `.github/dependabot.yml` until SEC-R3 is done. No Dependabot PRs are open.
+  and clean. SEC-R1 is triaged (10 allowlisted entries in `.cargo/audit.toml`);
+  SEC-R2 (editor dev advisories), SEC-R3 (blocked migrations), SEC-R4 (Apple
+  signing-stack advisories) and SEC-R5 (curve25519-dalek 4.x) remain open.
+- **Dependabot:** security updates were enabled 2026-12-11 and arrive as PRs;
+  version updates stay grouped weekly. upload-artifact v7 (#19), the Gradle
+  group (#20), the npm group (#22) and the reduced cargo group (#23) merged
+  earlier; yaml-edit, rustls, setup-swift v3 and @types/vscode stay held back by
+  `.github/dependabot.yml` until SEC-R3 is done.
 - **Working tree:** only the intentionally untracked `logos/impresario-big.png`.
-- **Open:** SEC-R1/SEC-R2/SEC-R3 and INS-R14 (committed Playwright plus SPA
-  stack migration). Many hardware items remain deferred; see
+- **Open:** SEC-R2/SEC-R3/SEC-R4/SEC-R5 and INS-R14 (committed Playwright plus
+  SPA stack migration). Many hardware items remain deferred; see
   `REMAINING-TASKS.md`.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile and screenshot gaps above still apply.
-- **Next:** pick work from `REMAINING-TASKS.md`; triage the advisory baselines
-  or do the SEC-R3 migrations before removing any Dependabot ignore.
+- **Next:** pick work from `REMAINING-TASKS.md`; clear the SEC-R2/SEC-R3
+  migrations and the SEC-R4/SEC-R5 upstream blockers before removing any
+  Dependabot ignore or audit allowlist entry.
