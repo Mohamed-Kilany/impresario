@@ -97,6 +97,22 @@ validate`, `impresario fmt --check`, and a dry-run such as
 - Direct pushes to `master` are normal; CI runs on push and PR. `Apple Xcode`
   is path-filtered to `agents/apple/**` and its workflow file.
 
+### Security and dependency automation
+
+- CodeQL runs on GitHub Actions (Rust `security-extended`; JavaScript/TypeScript
+  and Actions `security-and-quality`). There is no local CodeQL run because
+  Docker is unavailable; GitHub is the only evidence. Findings are a
+  Security-tab signal, not a merge gate.
+- Pull requests get `Dependency review`, which fails newly introduced HIGH or
+  CRITICAL advisories.
+- Advisory audit: `gh workflow run dependency-audit.yml`. The Rust job is
+  expected to fail until SEC-R1 is cleared; the editor dev audit is advisory
+  (SEC-R2). Production editor dependencies are gated by
+  `npm audit --omit=dev --audit-level=high` in the main editor job.
+- Dependabot groups live in `.github/dependabot.yml`. Ignored bumps and their
+  migration work are tracked as SEC-R3; do not remove an ignore without doing
+  the migration and letting CI verify it.
+
 ## Architecture map
 
 The master plans a run and installs/starts one executor per device; after that,
@@ -142,7 +158,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `vendor/idevice/PATCHES.md` before touching them. Builds use the committed
   `Cargo.lock`.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-223). Track open work by ID in `REMAINING-TASKS.md`;
+  (current last id is I-224). Track open work by ID in `REMAINING-TASKS.md`;
   record inspector evidence in `INSPECTOR-NOTES.md`; update `docs/STATUS.md`
   with what was verified and where the evidence lives.
 - `docs/STATUS.md`'s "Current priority and parked work (2026-11-04)" header is
@@ -169,22 +185,26 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-09)
+## Current state (last updated 2026-12-11)
 
-- **Verified:** last code-bearing commit `d213681` on `master`; CI run `48049584060`
-  is green across all 10 jobs, including the aggregate gate and the Windows
-  `impresario-windows-x64` artifact.
+- **Verified:** code-bearing tip `18cd29d` on `master`; CI run `48774688282`
+  is green across all 10 jobs plus the aggregate gate, and CodeQL run
+  `48774688351` is green for Rust, JavaScript/TypeScript and Actions.
+- **Security checks:** CodeQL, PR dependency review, grouped Dependabot and the
+  weekly/manual advisory audit are in `.github/workflows/`; I-224 and
+  `docs/STATUS.md` hold the evidence. Production editor npm audit is blocking
+  and clean; SEC-R1 (Rust advisories at `5ec1ebd`), SEC-R2 (editor dev
+  advisories at `5ec1ebd`) and SEC-R3 (blocked migrations) are open.
+- **Dependabot:** upload-artifact v7 (#19), the Gradle group (#20), the npm
+  group (#22) and the reduced cargo group (#23) merged after green CI and
+  CodeQL; yaml-edit, rustls, setup-swift v3 and @types/vscode stay held back by
+  `.github/dependabot.yml` until SEC-R3 is done. No Dependabot PRs are open.
 - **Working tree:** only the intentionally untracked `logos/impresario-big.png`.
-- **Landed:** the inspector scene-authoring rework (right-bottom dock,
-  searchable scene picker + inline create, three-step composer, ranked/stable
-  candidates, inline replace confirmation, rename/remove/undo, no browser
-  dialogs) and its documentation. The 14-check headless-Chrome smoke passes.
-- **Open:** INS-R14 — promote the scene smoke to committed Playwright tests and
-  migrate the SPA to the TASK-INSPECTOR §10.2 TypeScript + Preact/Solid + Vite
-  stack. Many hardware items remain deferred; see `REMAINING-TASKS.md`.
+- **Open:** SEC-R1/SEC-R2/SEC-R3 and INS-R14 (committed Playwright plus SPA
+  stack migration). Many hardware items remain deferred; see
+  `REMAINING-TASKS.md`.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile and screenshot gaps above still apply.
-- **Next:** pick work from `REMAINING-TASKS.md`; if touching the inspector,
-  re-run the three checks above and update INS-R14 rather than claiming
-  Playwright acceptance.
+- **Next:** pick work from `REMAINING-TASKS.md`; triage the advisory baselines
+  or do the SEC-R3 migrations before removing any Dependabot ignore.

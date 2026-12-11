@@ -55,6 +55,42 @@ for the transport, inspector and the 107-step suite. Reachability alone closes
 no HD item; the 2026-10-29 runs are native install/launch/CDP and player-state
 probe acceptances.
 
+## Security and dependency automation (2026-12-11)
+
+I-224 adds the checks that fit this repository: CodeQL for Rust
+(`security-extended`), JavaScript/TypeScript and Actions
+(`security-and-quality`); PR dependency review that fails newly introduced
+HIGH/CRITICAL advisories; weekly grouped Dependabot with a limit of two open PRs
+per ecosystem; and a weekly/manual advisory audit. Direct pushes to `master`
+remain normal and CodeQL findings are a Security-tab signal, not a merge gate.
+
+Verified in GitHub Actions (no local CodeQL run; Docker is unavailable on this
+host):
+
+| Check | Evidence | Result |
+|---|---|---|
+| Main CI at `725a926` | run `48260044195` | all 10 jobs plus the aggregate gate green |
+| Main CI at `5ec1ebd` | run `48263430360` | all jobs green after one Android rerun (transient Kotlin plugin resolution) |
+| CodeQL at `725a926` / `5ec1ebd` | runs `48260044191` / `48263430350` | Rust, JavaScript/TypeScript and Actions all green |
+| Apple Xcode at `5ec1ebd` | run `48263430456` | both jobs green |
+| Dependency review | runs `48264897739`, `48263949163`, `48263660354` | green on Dependabot PRs |
+| Advisory audit | dispatch `48277674333` | editor job green; Rust job failed on the tracked baseline |
+
+Current posture: production editor dependencies pass
+`npm audit --omit=dev --audit-level=high` in the main CI editor job. At
+`5ec1ebd`, the Rust lockfile had 33 `cargo audit` entries / 24 unique RUSTSEC
+IDs and the editor dev tooling had 14 entries (10 moderate, 3 high, 1 critical);
+both are tracked as
+SEC-R1/SEC-R2 and are advisory, not aggregate-gate blockers. Automated security
+fixes stay off until those baselines are cleared. Dependabot's first run opened
+16 PRs and flooded Actions; the limit is now two per ecosystem and push
+triggers are limited to `master`. Upload-artifact v7 (`#19`), the Gradle group
+(`#20`), the npm group (`#22`) and the reduced cargo group (`#23`) merged after
+fully green checks; `#22`/`#23` ran CI `48774882127`/`48775186057` and CodeQL
+`48774882168`/`48775186140` green, and `#23` carries the `rpassword` advisory
+fix. yaml-edit, rustls, setup-swift v3 and `@types/vscode` are held back with
+documented reasons in SEC-R3.
+
 ## Current priority and parked work (2026-11-04)
 
 The breaking 1.0.0 pre-release is merged to `master` and its final code CI is
