@@ -100,9 +100,9 @@ reported 15 entries / 15 unique IDs, down from 30/21 at `6116b51` and 33/24 at
 Apple TLS backend to webpki 0.103.16. The 10 remaining entries are all
 inherited from `apple-codesign` 0.29.0 (latest upstream) and
 `curve25519-dalek` 4.1.3; they are listed per ID in `.cargo/audit.toml` with
-reachability notes and `warn_unused_ignores`. The audit now runs on PRs,
-weekly and manually, passes on the known set and fails on any advisory outside
-the allowlist. SEC-R4/SEC-R5 track the residual.
+reachability notes and re-checked whenever the dependency graph changes. The
+audit now runs on PRs, weekly and manually, passes on the known set and fails
+on any advisory outside the allowlist. SEC-R4/SEC-R5 track the residual.
 
 `master` is now protected and PR-first: changes go through a branch and a PR,
 the `all checks` aggregate plus `Dependency review` and

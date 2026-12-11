@@ -21,9 +21,9 @@
 #
 # This is a per-advisory allowlist, not a blanket ignore. Do not add an ID
 # without the same kind of note. Remove an ID as soon as a compatible release
-# exists; warn_unused_ignores keeps stale entries visible.
+# exists; cargo-audit 0.23.0 does not expose warn_unused_ignores in audit.toml,
+# so re-read this list whenever the dependency graph changes.
 [advisories]
-warn_unused_ignores = true
 ignore = [
   "RUSTSEC-2026-0387", # crypto-bigint 0.5.5 (apple-codesign / p256 0.13)
   "RUSTSEC-2026-0620", # curve25519-dalek 4.1.3 (libadb pairing, spake2)
