@@ -167,6 +167,9 @@ jobs:
       - uses: bufbuild/buf-setup-action@v1
         with:
           version: "1.47.2"
+          # Without a token the action resolves the download URL anonymously
+          # and can fail on GitHub API rate limits before lint/breaking run.
+          github_token: ${{ github.token }}
       - name: Lint
         run: buf lint
       - name: Breaking
