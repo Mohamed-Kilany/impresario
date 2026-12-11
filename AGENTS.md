@@ -194,10 +194,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-11)
 
-- **Verified:** `83e3343` on `master` (the zip/russh security upgrade); CI run
-  `48785564631` is green across all 10 jobs plus the aggregate gate, and CodeQL
-  run `48785564781` is green for Rust, JavaScript/TypeScript and Actions. The
-  SEC-R1 triage and PR-first protection landed in the follow-up PR.
+- **Verified:** the security sequence merged through the protected gate: #27
+  (`4a203a9`), #24 (`f16a9ef`), #26 (`dea6d0c`), #28 (`adedcd7`), #29
+  (`ea1e702`) and #25 (`343c276`). PR #27's final head `70fb6ac` passed CI
+  `48794303677` (10 jobs plus the aggregate), audit `48794303522`, dependency
+  review `48794303713` and CodeQL `48794303621`; the Rust audit passed on the
+  10-entry allowlist. Earlier `83e3343` passed CI `48785564631` and CodeQL
+  `48785564781`.
 - **Security checks:** `master` is protected and PR-first (I-226); required
   statuses are `all checks`, `Dependency review` and
   `Rust advisories (cargo audit)`. CodeQL, dependency review, Dependabot and
@@ -206,11 +209,19 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   and clean. SEC-R1 is triaged (10 allowlisted entries in `.cargo/audit.toml`);
   SEC-R2 (editor dev advisories), SEC-R3 (blocked migrations), SEC-R4 (Apple
   signing-stack advisories) and SEC-R5 (curve25519-dalek 4.x) remain open.
-- **Dependabot:** security updates were enabled 2026-12-11 and arrive as PRs;
-  version updates stay grouped weekly. upload-artifact v7 (#19), the Gradle
-  group (#20), the npm group (#22) and the reduced cargo group (#23) merged
-  earlier; yaml-edit, rustls, setup-swift v3 and @types/vscode stay held back by
-  `.github/dependabot.yml` until SEC-R3 is done.
+- **CI hygiene:** `buf-setup-action` gets `github.token` (anonymous API rate
+  limits broke `proto` twice), and CodeQL only cancels PR runs so
+  default-branch analyses finish; the cancelled Rust analyses that previously
+  surfaced as a code-scanning configuration error now report clean.
+- **Dependabot:** security updates were enabled 2026-12-11 and arrive as PRs.
+  Five dependency PRs (#24, #25, #26, #28, #29) merged through the gate with
+  #27; alerts fell from 31 to 9. The five remaining Rust alerts are
+  SEC-R4/SEC-R5 (`apple-codesign` zip 2.6.1 and rsa 0.9.10, plus
+  `curve25519-dalek` 4.1.3) with no upstream fix; the four npm dev alerts are
+  SEC-R2. Version updates run in **temporary burst mode** (daily 15:30 UTC,
+  10 PRs per ecosystem); restore the Monday 06:00 weekly schedule and the 2-PR
+  limit once the backlog drains. yaml-edit, rustls, setup-swift v3 and
+  @types/vscode stay held back by `.github/dependabot.yml` until SEC-R3 is done.
 - **Working tree:** only the intentionally untracked `logos/impresario-big.png`.
 - **Open:** SEC-R2/SEC-R3/SEC-R4/SEC-R5 and INS-R14 (committed Playwright plus
   SPA stack migration). Many hardware items remain deferred; see
@@ -218,6 +229,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile and screenshot gaps above still apply.
-- **Next:** pick work from `REMAINING-TASKS.md`; clear the SEC-R2/SEC-R3
-  migrations and the SEC-R4/SEC-R5 upstream blockers before removing any
-  Dependabot ignore or audit allowlist entry.
+- **Next:** drain the temporary Dependabot burst, then restore the weekly
+  2-PR limit; clear the SEC-R2/SEC-R3 migrations and the SEC-R4/SEC-R5
+  upstream blockers before removing any Dependabot ignore or audit allowlist
+  entry.

@@ -109,13 +109,29 @@ the `all checks` aggregate plus `Dependency review` and
 `Rust advisories (cargo audit)` are required, and direct pushes (including
 admin) are blocked. Dependency review, CodeQL and the advisory audit run on
 every PR. Dependabot security updates and GitHub private vulnerability
-reporting were enabled on 2026-12-11; grouped version updates remain weekly,
-and `.github/SECURITY.md` now provides the reporting policy.
+reporting were enabled on 2026-12-11; grouped version updates moved to
+temporary daily burst mode the same day (see below), and `.github/SECURITY.md`
+now provides the reporting policy.
 
 Evidence: CI `48785564631` at `83e3343` passed all 10 jobs plus the aggregate
 gate; CodeQL `48785564781` passed Rust, JavaScript/TypeScript and Actions. The
 pre-fix audit `48785582659` reported exactly 15 entries / 15 IDs. No local
 Rust build or CodeQL run is claimed.
+
+Follow-up (same day): six security/dependency PRs merged through the protected
+gate (#24 `f16a9ef`, #26 `dea6d0c`, #27 `4a203a9`, #28 `adedcd7`, #29
+`ea1e702`, #25 `343c276`). The Rust audit passed on every PR head, for example
+`48803378702` on #25. Dependabot alerts fell from 31 to 9: the five Rust
+alerts are the SEC-R4/SEC-R5 upstream blockers (`apple-codesign` zip 2.6.1 and
+rsa 0.9.10, `curve25519-dalek` 4.1.3) and the four npm dev alerts are SEC-R2.
+Version updates run in temporary burst mode (daily 15:30 UTC, 10 PRs per
+ecosystem) until that backlog drains.
+
+Two CI fixes came out of the gating: `buf-setup-action` now receives
+`github.token` because two `proto` failures were anonymous GitHub API rate
+limits, and CodeQL only cancels PR runs so default-branch analyses finish.
+The cancelled Rust analyses had surfaced as a code-scanning configuration
+error; the latest analyses on `master` report no error.
 
 ## Current priority and parked work (2026-11-04)
 
