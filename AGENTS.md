@@ -187,9 +187,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-11)
 
-- **Verified:** code-bearing tip `18cd29d` on `master`; CI run `48774688282`
-  is green across all 10 jobs plus the aggregate gate, and CodeQL run
-  `48774688351` is green for Rust, JavaScript/TypeScript and Actions.
+- **Verified:** `c670cb2` on `master` (the docs commit covering the #22/#23
+  dependency merges); CI run `48777905853` is green across all 10 jobs plus the
+  aggregate gate, and CodeQL run `48777905812` is green for Rust,
+  JavaScript/TypeScript and Actions.
 - **Security checks:** CodeQL, PR dependency review, grouped Dependabot and the
   weekly/manual advisory audit are in `.github/workflows/`; I-224 and
   `docs/STATUS.md` hold the evidence. Production editor npm audit is blocking
