@@ -2,21 +2,24 @@ version: 2
 
 # Grouped dependency automation. Routine minor/patch updates and security
 # updates arrive as separate PRs so the full CI/CodeQL/dependency-review gate
-# runs on every change. The open-PR limit is deliberately 2 per ecosystem
-# (SPM uses 10): this is a single-maintainer repository whose Rust workspace
-# has ~900 crates, and the first run opened the full 5-per-ecosystem quota.
-# CI pushes are now limited to master, so a PR branch runs one CI/CodeQL pass
-# per event instead of a duplicate push plus pull_request pair.
+# runs on every change. This repository is normally throttled to 2 PRs per
+# ecosystem: the Rust workspace has ~900 crates and the first run opened the
+# full 5-per-ecosystem quota. CI pushes are limited to master, so a PR branch
+# runs one CI/CodeQL pass per event.
+#
+# TEMPORARY: burst mode runs daily at 15:30 UTC with a 10-PR limit per
+# ecosystem (the SPM setting) to drain the Dependabot backlog. Restore the
+# Monday 06:00 UTC weekly schedule and the 2-PR limit once it is drained.
 updates:
   - package-ecosystem: github-actions
     directory: /
     target-branch: master
     schedule:
-      interval: weekly
-      day: monday
-      time: "06:00"
+      # TEMPORARY burst mode; restore weekly Monday after the backlog lands.
+      interval: daily
+      time: "15:30"
       timezone: Etc/UTC
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 10
     rebase-strategy: auto
     assignees:
       - Mohamed-Kilany
@@ -47,11 +50,11 @@ updates:
     directory: /
     target-branch: master
     schedule:
-      interval: weekly
-      day: monday
-      time: "06:00"
+      # TEMPORARY burst mode; restore weekly Monday after the backlog lands.
+      interval: daily
+      time: "15:30"
       timezone: Etc/UTC
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 10
     rebase-strategy: auto
     assignees:
       - Mohamed-Kilany
@@ -85,11 +88,11 @@ updates:
     directory: /editors/vscode
     target-branch: master
     schedule:
-      interval: weekly
-      day: monday
-      time: "06:00"
+      # TEMPORARY burst mode; restore weekly Monday after the backlog lands.
+      interval: daily
+      time: "15:30"
       timezone: Etc/UTC
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 10
     rebase-strategy: auto
     versioning-strategy: increase-if-necessary
     assignees:
@@ -122,11 +125,11 @@ updates:
     directory: /agents/android
     target-branch: master
     schedule:
-      interval: weekly
-      day: monday
-      time: "06:00"
+      # TEMPORARY burst mode; restore weekly Monday after the backlog lands.
+      interval: daily
+      time: "15:30"
       timezone: Etc/UTC
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 10
     rebase-strategy: auto
     assignees:
       - Mohamed-Kilany
@@ -151,11 +154,11 @@ updates:
     directory: /sdk/flutter/impresario_flutter
     target-branch: master
     schedule:
-      interval: weekly
-      day: monday
-      time: "06:00"
+      # TEMPORARY burst mode; restore weekly Monday after the backlog lands.
+      interval: daily
+      time: "15:30"
       timezone: Etc/UTC
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 10
     rebase-strategy: auto
     assignees:
       - Mohamed-Kilany
@@ -180,11 +183,11 @@ updates:
     directory: /sdk/flutter/impresario_flutter/example
     target-branch: master
     schedule:
-      interval: weekly
-      day: monday
-      time: "06:00"
+      # TEMPORARY burst mode; restore weekly Monday after the backlog lands.
+      interval: daily
+      time: "15:30"
       timezone: Etc/UTC
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 10
     rebase-strategy: auto
     assignees:
       - Mohamed-Kilany
