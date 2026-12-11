@@ -34,7 +34,7 @@ dependencies {
             )
         }
     }
-    implementation("androidx.test.uiautomator:uiautomator:2.4.0")
+    implementation("androidx.test.uiautomator:uiautomator:2.4.1")
     // `SelectorStrategy` is a generated proto enum: its supertype
     // `com.google.protobuf.ProtocolMessageEnum` must be on this compile
     // classpath as well (agent-core keeps it `implementation`-scoped).
