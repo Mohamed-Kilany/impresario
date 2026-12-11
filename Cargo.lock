@@ -311,7 +311,7 @@ dependencies = [
  "scroll",
  "serde",
  "serde-xml-rs",
- "sha1 0.10.6",
+ "sha1 0.10.7",
  "sha2 0.10.9",
  "signature 2.2.0",
  "thiserror 2.0.21",
@@ -3253,7 +3253,7 @@ dependencies = [
  "rustls-rustcrypto",
  "serde",
  "serde_json",
- "sha1 0.10.6",
+ "sha1 0.10.7",
  "sha2 0.10.9",
  "siphasher",
  "thiserror 2.0.21",
@@ -3409,7 +3409,7 @@ dependencies = [
  "russh-sftp",
  "serde",
  "serde_json",
- "sha1 0.10.6",
+ "sha1 0.11.0",
  "sha2 0.10.9",
  "tar",
  "tempfile",
@@ -3998,7 +3998,7 @@ dependencies = [
  "rand_chacha 0.3.1",
  "rsa 0.9.10",
  "rustls",
- "sha1 0.10.6",
+ "sha1 0.10.7",
  "subtle",
  "tokio",
  "x509-cert 0.2.5",
@@ -4779,7 +4779,7 @@ dependencies = [
  "hmac 0.12.1",
  "lazy_static",
  "rc2 0.8.1",
- "sha1 0.10.6",
+ "sha1 0.10.7",
  "yasna 0.5.2",
 ]
 
@@ -7099,9 +7099,9 @@ dependencies = [
 
 [[package]]
 name = "sha1"
-version = "0.10.6"
+version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e3bf829a2d51ab4a5ddf1352d8470c140cadc8301b2ae1789db023f01cedd6ba"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.2.17",
@@ -8293,7 +8293,7 @@ dependencies = [
  "rustls",
  "rustls-native-certs 0.7.3",
  "rustls-pki-types",
- "sha1 0.10.6",
+ "sha1 0.10.7",
  "thiserror 1.0.69",
  "utf-8",
 ]
@@ -8310,7 +8310,7 @@ dependencies = [
  "httparse",
  "log",
  "rand 0.9.5",
- "sha1 0.10.6",
+ "sha1 0.10.7",
  "thiserror 2.0.21",
  "utf-8",
 ]
@@ -8329,7 +8329,7 @@ dependencies = [
  "rand 0.9.5",
  "rustls",
  "rustls-pki-types",
- "sha1 0.10.6",
+ "sha1 0.10.7",
  "thiserror 2.0.21",
 ]
 
@@ -9347,7 +9347,7 @@ checksum = "1301e935010a701ae5f8655edc0ad17c44bad3ac5ce8c39185f75453b720ae94"
 dependencies = [
  "const-oid 0.9.6",
  "der 0.7.10",
- "sha1 0.10.6",
+ "sha1 0.10.7",
  "signature 2.2.0",
  "spki 0.7.3",
  "tls_codec",
