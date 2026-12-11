@@ -33,7 +33,7 @@ pbkdf2 = "0.13.0"
 p256.workspace = true
 plist = "1.8"
 plist-macro = "0.1.4"
-rand = "0.8.5"
+rand = "0.10.3"
 reqwest = { version = "0.13.2", default-features = false, features = ["json", "gzip", "rustls-no-provider", "http2", "charset", "system-proxy"] }
 reqwest-middleware = "0.5.1"
 rootcause = "0.12.0"

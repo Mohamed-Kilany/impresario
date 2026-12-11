@@ -31,7 +31,7 @@ keyring.workspace = true
 mdns-sd.workspace = true
 p12-keystore.workspace = true
 plist = "1.8"
-rand = "0.8.5"
+rand = "0.10.3"
 rcgen = "=0.14.12"
 rootcause = "0.12.0"
 rsa.workspace = true
