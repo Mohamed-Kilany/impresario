@@ -1,18 +1,18 @@
 name: Dependency audit
 
-# Audits that are intentionally not required PR checks while SEC-R1/SEC-R2
-# are open: the lockfiles have known advisories, and making them blocking on
-# every push would stop all work without fixing anything. The Rust job still
-# exits non-zero on findings so the scheduled run is visible; the aggregate CI
-# gate is unaffected. Production npm dependencies are already audited in the
-# main CI editor job. Once the baseline is clean, promote `cargo audit` and the
-# full `npm audit` into ci.yml and delete this workflow.
-# Vulnerability alerts are enabled in the repository. Automated security fixes
-# stay off until SEC-R1/SEC-R2 are cleared.
+# The Rust baseline is the narrow, commented allowlist in .cargo/audit.toml
+# (SEC-R1). The job runs on PRs, weekly and manually, and fails on any advisory
+# outside that list. The editor dev audit stays advisory for SEC-R2 and does
+# not block. Production npm dependencies are already audited in the main CI
+# editor job. Once both baselines are empty, promote `cargo audit` and the full
+# `npm audit` into ci.yml and delete this workflow.
+# Vulnerability alerts and Dependabot security updates are enabled in the
+# repository (I-225/I-226); security-update PRs use the same gate.
 on:
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
+  pull_request:
 
 permissions:
   contents: read

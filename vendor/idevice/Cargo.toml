@@ -415,7 +415,7 @@ optional = true
 default-features = false
 
 [dependencies.rustls-rustcrypto]
-version = "0.0.2-alpha"
+version = "0.1.0-pre.0"
 optional = true
 
 [dependencies.serde]
