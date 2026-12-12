@@ -160,11 +160,14 @@ itself* (spec 7.2.5).
     `ErrorCode.UNVERIFIABLE` only when the policy fails the step.
 14. **App and system control (additive).** `AppControl` carries
     `op = LAUNCH | TERMINATE | RESTART | BACKGROUND | ACTIVATE`, an optional
-    `clear_data`, and `app_id` (empty = the handshake's app under test; set
-    by the inspector for runtime app switching). `ACTIVATE` brings a running
-    app forward without a cold start. `SystemControl{OPEN_NOTIFICATIONS |
-    OPEN_SETTINGS}` is gated by the `SYSTEM_CONTROL` capability and answers
-    `UNSUPPORTED_ACTION` when the platform cannot honestly comply. Both are
+    `clear_data`, and `app_id` (empty = the current target: the handshake's app
+    under test, or the OS surface after a background; set by the inspector for
+    runtime app switching). `ACTIVATE` brings a running app forward without a
+    cold start; `BACKGROUND` returns to the OS surface (SpringBoard/PineBoard on
+    Apple). `SystemControl{OPEN_NOTIFICATIONS | OPEN_SETTINGS}` is gated by the
+    `SYSTEM_CONTROL` capability and answers `UNSUPPORTED_ACTION` when the
+    platform cannot honestly comply. Apple supports `OPEN_SETTINGS` only
+    (`com.apple.Preferences` / `com.apple.TVSettings`, I-228). Both are
     additive: field 3 of `AppControl`, field 17 of `Command.body`, capability
     14 and the `SystemAction`/`SystemControl` messages; older executors are
     unaffected because the master checks capabilities first.

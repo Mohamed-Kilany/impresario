@@ -975,6 +975,34 @@ final class CommandExecutorTests: XCTestCase {
         let result = await execute(.appControl(AppControlSpec(op: .background, clearData: false)))
         XCTAssertTrue(result.ok, result.error?.message ?? "")
         XCTAssertEqual(driver.homePresses, 1)
+        XCTAssertEqual(driver.backgroundCalls, 1)
+    }
+
+    func testBackgroundPrefersTheDriverTransition() async {
+        driver.backgroundResult = true
+        let result = await execute(.appControl(AppControlSpec(op: .background, clearData: false)))
+        XCTAssertTrue(result.ok, result.error?.message ?? "")
+        XCTAssertEqual(driver.backgroundCalls, 1)
+        XCTAssertTrue(driver.homePresses == 0)
+    }
+
+    func testSystemSettingsUsesTheDriverSurface() async {
+        driver.openSettingsResult = true
+        let result = await execute(.systemControl(SystemControlSpec(action: .settings)))
+        XCTAssertTrue(result.ok, result.error?.message ?? "")
+        XCTAssertEqual(driver.openSettingsCalls, 1)
+    }
+
+    func testSystemSettingsWithoutASurfaceIsUnsupported() async {
+        let result = await execute(.systemControl(SystemControlSpec(action: .settings)))
+        assertError(result, .unsupportedAction)
+        XCTAssertEqual(driver.openSettingsCalls, 1)
+    }
+
+    func testSystemNotificationsAreRefusedHonestly() async {
+        let result = await execute(.systemControl(SystemControlSpec(action: .notifications)))
+        assertError(result, .unsupportedAction)
+        XCTAssertEqual(driver.openSettingsCalls, 0)
     }
 
     func testCrashAfterLaunchIsReported() async {

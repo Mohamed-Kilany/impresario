@@ -428,6 +428,10 @@ function renderStatus() {
   byId('app-open').disabled = !attached || state.frozen || readonly;
   byId('app-activate').disabled = !attached || state.frozen || readonly;
   byId('app-terminate').disabled = !attached || state.frozen || readonly;
+  // No OS surface to return to on the browser runtimes.
+  const backgroundCapable = status && !['web', 'webos', 'tizen'].includes(status.platform);
+  byId('app-background').hidden = !backgroundCapable;
+  byId('app-background').disabled = !attached || state.frozen || readonly;
   byId('app-select').disabled = attached ? (state.frozen || readonly) : false;
   const systemActions = (status && status.system_actions) || [];
   byId('system-notifications').hidden = !systemActions.includes('notifications');
@@ -534,28 +538,39 @@ async function refreshApps() {
 
 async function switchApp(op) {
   const name = byId('app-select').value;
+  if (!name && op === 'background') {
+    // No app selected: Home is a pure system transition (e.g. leaving
+    // Settings), so send the key instead of targeting an app.
+    await sendKey('home');
+    await refreshSnapshot();
+    loadScreenshot();
+    return;
+  }
   if (!name) {
     toast('Choose an app first.', true);
     return;
   }
-  const verbs = { launch: 'Launched ', activate: 'Activated ', terminate: 'Terminated ' };
+  const verbs = {
+    launch: 'Launched ', activate: 'Activated ', terminate: 'Terminated ',
+    background: 'Sent to the background: ',
+  };
   try {
     const data = await api('/api/app', { body: { app: name, op } });
     applyStatus(data.status);
-    toast(verbs[op] + name + '.');
+    toast(verbs[op] + name + (op === 'background' ? ' (system surface now).' : '.'));
     await Promise.all([refreshStatus(), refreshApps()]);
     await refreshSnapshot();
     loadScreenshot();
   } catch (error) {
     if (error.code === 'APP_SWITCH_REQUIRES_ATTACH') {
-      // Apple binds one target app per XCUITest runner. Re-attach with the
+      // The native TV transports own the app process; re-attach with the
       // chosen app instead of pretending a live switch happened.
       const device = state.status && state.status.device;
       if (device) {
         try {
           const data = await api('/api/attach', { body: { device, app: name } });
           applyStatus(data.status);
-          toast('Re-attached to ' + device + ' with ' + name + ' (this platform binds one app per session).');
+          toast('Re-attached to ' + device + ' with ' + name + ' (this transport binds one app per session).');
           await Promise.all([refreshStatus(), refreshDevices(), refreshApps()]);
           await refreshSnapshot();
           loadScreenshot();
@@ -3214,6 +3229,7 @@ function bindUi() {
   byId('app-open').addEventListener('click', () => switchApp('launch'));
   byId('app-activate').addEventListener('click', () => switchApp('activate'));
   byId('app-terminate').addEventListener('click', () => switchApp('terminate'));
+  byId('app-background').addEventListener('click', () => switchApp('background'));
   byId('system-notifications').addEventListener('click', () => openSystem('notifications'));
   byId('system-settings').addEventListener('click', () => openSystem('settings'));
   byId('freeze').addEventListener('change', toggleFreeze);

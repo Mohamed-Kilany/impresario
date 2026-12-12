@@ -39,6 +39,11 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     private var animationsDisabled = false
     private var hasLaunched = false
     private var app: XCUIApplication?
+    /// The OS surface itself (SpringBoard on iOS, PineBoard on tvOS). An empty
+    /// `appId` means the inspector is device-first: selectors, snapshots and
+    /// inputs target this proxy, so the home screen, Settings and system dialogs
+    /// are inspectable in the same session (I-228).
+    private var systemApp: XCUIApplication?
     /// Set after a successful type: tvOS owns D-pad focus while its keyboard
     /// session is up. `XCUIApplication.keyboards` is the preferred probe, but
     /// the full-screen tvOS keyboard is not guaranteed to appear in the app's
@@ -104,15 +109,14 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         return element
     }
 
-    /// The proxy for the app under test (spec 7.1 `app_id`).
+    /// The proxy for the current target: the app under test, or the OS surface
+    /// when the inspector attached device-first.
     private func application() throws -> XCUIApplication {
+        if appId.isEmpty {
+            return systemApplication()
+        }
         if let app {
             return app
-        }
-        guard !appId.isEmpty else {
-            throw AgentError.protocolError(
-                "the play did not name an app under test (app_id); the Apple agent cannot guess it"
-            )
         }
         let app = XCUIApplication(bundleIdentifier: appId)
         if animationsDisabled {
@@ -127,6 +131,9 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         guard !wanted.isEmpty else {
             throw AgentError.protocolError("no app under test (app_id) was named")
         }
+        if wanted == Self.systemBundleId {
+            return systemApplication()
+        }
         if wanted == appId, let app {
             return app
         }
@@ -138,6 +145,51 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             self.app = app
         }
         return app
+    }
+
+    private func systemApplication() -> XCUIApplication {
+        if let systemApp {
+            return systemApp
+        }
+        let app = XCUIApplication(bundleIdentifier: Self.systemBundleId)
+        systemApp = app
+        return app
+    }
+
+    /// The system application of the platform: the home screen and the owner
+    /// of system dialogs. WDA reaches it the same way; we make it the default
+    /// target instead of an alert-handling afterthought (I-228).
+    private static var systemBundleId: String {
+        #if os(tvOS)
+        return "com.apple.PineBoard"
+        #else
+        return "com.apple.springboard"
+        #endif
+    }
+
+    /// The platform Settings app. tvOS ships `com.apple.TVSettings`, iOS
+    /// `com.apple.Preferences` (Apple's published bundle ids).
+    private static var settingsBundleId: String {
+        #if os(tvOS)
+        return "com.apple.TVSettings"
+        #else
+        return "com.apple.Preferences"
+        #endif
+    }
+
+    /// Retarget the snapshot/input plane after an in-session app switch or a
+    /// move to the OS surface (I-228). Cached window metrics and inspector
+    /// handles belong to the previous target and must not leak across it.
+    /// The caller holds the driver queue.
+    private func switchTarget(to bundleId: String) {
+        let next = bundleId == Self.systemBundleId ? "" : bundleId
+        guard next != appId else { return }
+        appId = next
+        app = nil
+        cachedWindowFrame = nil
+        typedIntoField = false
+        inspectorHandles = [:]
+        inspectorHistory.reset()
     }
 
     // ------------------------------------------------------------------
@@ -463,9 +515,47 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     }
 
     func pressHome() throws {
+        onQueue { pressHomeLocked() }
+    }
+
+    /// Press Home and retarget to the OS surface. The caller holds the queue;
+    /// Home is an OS transition, so subsequent queries (and the inspector
+    /// capture) target SpringBoard/PineBoard, not the backgrounded app (I-228).
+    private func pressHomeLocked() {
+        onMain { XCUIDevice.shared.press(.home) }
+        typedIntoField = false
+        hasLaunched = false
+        switchTarget(to: "")
+    }
+
+    /// `app background`: send the current app home and make the OS surface the
+    /// snapshot target so a device-first inspector follows the screen (I-228).
+    func background() -> Bool {
         onQueue {
-            onMain { XCUIDevice.shared.press(.home) }
+            pressHomeLocked()
+            return true
+        }
+    }
+
+    /// `system settings`: launch the platform Settings bundle and retarget the
+    /// snapshot plane to it. Returns false when the OS refuses the launch
+    /// (the executor then answers `UNSUPPORTED_ACTION`).
+    func openSettings() -> Bool {
+        onQueue {
+            guard let target = try? application(for: Self.settingsBundleId) else {
+                return false
+            }
+            let (ok, _): (Bool, NSString?) = onMain {
+                var error: NSString?
+                let launched = IMPXCUShim.launch(target, error: &error)
+                return (launched, error)
+            }
+            guard ok else { return false }
+            hasLaunched = true
             typedIntoField = false
+            cachedWindowFrame = nil
+            switchTarget(to: Self.settingsBundleId)
+            return true
         }
     }
 
@@ -516,6 +606,8 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             }
             hasLaunched = true
             typedIntoField = false
+            cachedWindowFrame = nil
+            switchTarget(to: bundleId)
         }
     }
 
@@ -532,8 +624,11 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                     "terminating the app under test (\(bundleId)) failed: \(message(error))"
                 )
             }
-            hasLaunched = false
             typedIntoField = false
+            if !appId.isEmpty && bundleId == appId {
+                hasLaunched = false
+                switchTarget(to: "")
+            }
         }
     }
 
@@ -552,6 +647,8 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             }
             hasLaunched = true
             typedIntoField = false
+            cachedWindowFrame = nil
+            switchTarget(to: bundleId)
         }
     }
 
@@ -588,6 +685,8 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                 self.app = nil
                 self.hasLaunched = false
                 self.cachedWindowFrame = nil
+                self.inspectorHandles = [:]
+                self.inspectorHistory.reset()
             }
             self.animationsDisabled = animationsDisabled
         }
@@ -595,7 +694,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
 
     func targetCrashed(appId: String) -> Bool {
         onQueue {
-            guard hasLaunched else {
+            guard hasLaunched, !self.appId.isEmpty else {
                 return false
             }
             let wanted = appId.isEmpty ? self.appId : appId
@@ -846,10 +945,11 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     func capture(_ options: InspectorCaptureOptions) throws -> InspectorCapture {
         try onQueue {
             let app = try application()
-            if app.state != .runningForeground, !appId.isEmpty {
+            if !appId.isEmpty, app.state != .runningForeground {
                 // The inspector attaches to an app, like the Android driver's
                 // app window: bring it up when the transport only started the
-                // test runner (and not the app under test).
+                // test runner (and not the app under test). The device-first
+                // OS target is never launched.
                 _ = onMain {
                     var error: NSString?
                     return IMPXCUShim.activate(app, error: &error)
@@ -864,8 +964,11 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             do {
                 root = try app.snapshot()
             } catch {
+                let target = appId.isEmpty
+                    ? "the OS surface (\(Self.systemBundleId))"
+                    : "the app under test"
                 throw AgentError.internalError(
-                    "cannot snapshot the app under test: \(error.localizedDescription)"
+                    "cannot snapshot \(target): \(error.localizedDescription)"
                 )
             }
             let appFrame = root.frame
@@ -1155,7 +1258,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         case .remote(let button):
             try pressRemote(button)
         case .home:
-            onMain { XCUIDevice.shared.press(.home) }
+            pressHomeLocked()
             typedIntoField = false
         case .unsupported(let message):
             throw AgentError.unsupportedAction(message)

@@ -485,13 +485,14 @@ already-running app to the foreground without wiping its state (iOS/tvOS use
 force-stop); on the web runtimes it is "navigate", like `launch`.
 
 The inspector can switch apps at runtime (`POST /api/app`) without a new
-attachment: the master sends `AppControl{LAUNCH|ACTIVATE|TERMINATE}` with the
-additive per-command `app_id` (Android package, Apple bundle id, web URL). The
-field is empty on the run path, so the session's app under test keeps its exact
-behavior. Web runtimes switch by navigating to the per-command URL; Apple and
-the native TV transports bind one app per session, so a different app there
-returns `APP_SWITCH_REQUIRES_ATTACH` and the inspector re-attaches. `terminate`
-stays in-session everywhere the executor supports it.
+attachment: the master sends `AppControl{LAUNCH|ACTIVATE|TERMINATE|BACKGROUND}`
+with the additive per-command `app_id` (Android package, Apple bundle id, web
+URL). The field is empty on the run path, so the session's app under test keeps
+its exact behavior. Web runtimes switch by navigating to the per-command URL;
+Apple retargets XCUITest to the named bundle and `background` returns to
+SpringBoard/PineBoard; the native TV transports own the app process, so a
+different app there returns `APP_SWITCH_REQUIRES_ATTACH` and the inspector
+re-attaches. `terminate` stays in-session everywhere the executor supports it.
 
 ### System control
 
@@ -501,8 +502,10 @@ unsupported platforms with `IMP-DSL-013` (see PARITY.md), the master checks
 the `SYSTEM_CONTROL` handshake capability, and the executor answers
 `UNSUPPORTED_ACTION` when the device refuses. Android implements both through
 the instrumented shell (`cmd statusbar expand-notifications`,
-`am start -a android.settings.SETTINGS`). Apple and the CDP connector refuse
-honestly: neither can open an OS panel from its automation sandbox.
+`am start -a android.settings.SETTINGS`). Apple supports `settings` by
+launching `com.apple.Preferences` (iOS) / `com.apple.TVSettings` (tvOS) and
+retargets the snapshot plane to it (I-228); Notification Center has no reliable
+XCUITest surface and stays unsupported. The CDP connector refuses OS panels.
 
 ```text
 Action: system notifications

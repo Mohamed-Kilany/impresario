@@ -159,9 +159,10 @@ fn route_post(shared: &Shared, request: &Request) -> Result<Response, ApiError> 
                 "launch" => AppOp::Launch,
                 "activate" => AppOp::Activate,
                 "terminate" => AppOp::Terminate,
+                "background" => AppOp::Background,
                 other => {
                     return Err(ApiError::bad_request(format!(
-                        "unknown app op '{other}' (expected launch, activate or terminate)"
+                        "unknown app op '{other}' (expected launch, activate, terminate or background)"
                     )));
                 }
             };

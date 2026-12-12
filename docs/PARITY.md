@@ -36,7 +36,7 @@ rejects ✖ before any device is touched.
 | `app background` | ✖ | ✖ | ✖ | ✅ | ✅ | ✅ | ✅ |
 | `app activate` | ◐ | ◐ | ◐ | ✅ | ✅ | ✅ | ✅ |
 | `system notifications` | ✖ | ✖ | ✖ | ✅ | ◐ | ✖ | ✖ |
-| `system settings` | ✖ | ✖ | ✖ | ✅ | ✅ | ✖ | ✖ |
+| `system settings` | ✖ | ✖ | ✖ | ✅ | ✅ | ✅ | ✅ |
 | `wait` | — | — | — | — | — | — | — |
 
 `wait` is master-side (decision D-10) and never crosses the wire; `key <k>` is
@@ -166,9 +166,14 @@ Every ✖ combination fails loudly; nothing is a silent no-op:
   `cmd statusbar expand-notifications` shell surface) and ◐ on `androidtv`
   because the shade is vendor-specific: the agent attempts the same command
   and answers `UNSUPPORTED_ACTION` when the build refuses it. Every other
-  platform is ✖: XCUITest cannot open Notification Center or the Settings app
-  from inside the runner, and CDP has no OS-panel surface at all. The
-  capability gate (`SYSTEM_CONTROL`) is defense in depth.
+  platform is ✖: XCUITest has no reliable Notification Center entry point and
+  CDP has no OS-panel surface at all. The capability gate (`SYSTEM_CONTROL`) is
+  defense in depth.
+- `system settings` launches the platform Settings app: `com.apple.Preferences`
+  on `ios`, `com.apple.TVSettings` on `tvos`, and the Android
+  `android.settings.SETTINGS` activity. The agent retargets its snapshot plane
+  to Settings, so the inspector can continue on the OS surface in the same
+  session (I-228). The browser runtimes have no OS Settings surface.
 - `focus` is ✖ on touch Android/iOS because out-of-process automation
   cannot move programmatic focus; `swipe` is ✖ on every TV platform (no
   touch). Both also fail at runtime (see above).
@@ -206,6 +211,13 @@ Apple (`ios`, `tvos`) specifics:
   another app's container; without a usable tool the option degrades to a cold
   start plus one WARN line (I-84). On `android`/`androidtv` the agent wipes
   in place.
+- An inspector session with no `app_id` targets the OS surface itself:
+  `com.apple.springboard` on `ios`, `com.apple.PineBoard` on `tvos` (I-228).
+  The same public `XCUIApplication(bundleIdentifier:)` API that WDA uses for
+  alert handling becomes the default snapshot/input target, so the home screen
+  and system dialogs are inspectable; `system settings` launches
+  `com.apple.Preferences` / `com.apple.TVSettings` and retargets to it.
+  `system notifications` has no reliable XCUITest surface and stays ✖.
 
 ## Playback probes
 

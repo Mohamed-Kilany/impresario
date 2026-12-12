@@ -15,6 +15,10 @@ public final class CommandExecutor: @unchecked Sendable {
     private let log: (LogLevel, String, String) -> Void
     private let extras: DriverExtras?
     private var warnedAboutClearData = false
+    /// The app the inspector last launched/activated in this session. Empty
+    /// means the OS surface (SpringBoard/PineBoard), so snapshots and commands
+    /// follow the device-first target without a new handshake (I-228).
+    private var currentAppId: String
 
     public init(
         driver: UIDriver,
@@ -27,6 +31,7 @@ public final class CommandExecutor: @unchecked Sendable {
     ) {
         self.driver = driver
         self.options = options
+        self.currentAppId = options.appId
         self.now = now
         self.sleep = sleep
         self.log = log
@@ -74,6 +79,8 @@ public final class CommandExecutor: @unchecked Sendable {
             return try screenshot()
         case .appControl(let control):
             return try await appControl(control)
+        case .systemControl(let control):
+            return try await systemControl(control)
         case .probe(let probe):
             let result = try await ProbeCollector(
                 driver: driver,
@@ -565,9 +572,17 @@ public final class CommandExecutor: @unchecked Sendable {
     }
 
     /// The additive per-command `app_id` wins (runtime switching from the
-    /// inspector); empty keeps the handshake's app under test.
+    /// inspector); empty keeps the current in-session target, falling back to
+    /// the handshake app under test. A backgrounded session has no target, so
+    /// the handshake app is used again for a run-path `app restart`.
     private func targetApp(_ control: AppControlSpec) -> String {
-        control.appId.isEmpty ? options.appId : control.appId
+        if !control.appId.isEmpty {
+            return control.appId
+        }
+        if !currentAppId.isEmpty {
+            return currentAppId
+        }
+        return options.appId
     }
 
     private func appControl(_ control: AppControlSpec) async throws -> Outcome {
@@ -583,21 +598,51 @@ public final class CommandExecutor: @unchecked Sendable {
                 try driver.terminate(appId)
             }
             try driver.launch(appId)
+            currentAppId = appId
             return .ok()
         case .activate:
             try driver.activate(appId)
+            currentAppId = appId
             return .ok()
         case .terminate:
             try driver.terminate(appId)
+            if currentAppId == appId {
+                currentAppId = ""
+            }
             return .ok()
         case .restart:
             try driver.terminate(appId)
             _ = clearDataIfRequested(control, appId: appId)
             try driver.launch(appId)
+            currentAppId = appId
             return .ok()
         case .background:
-            try driver.pressHome()
+            if extras?.background() != true {
+                try driver.pressHome()
+            }
+            currentAppId = ""
             return .ok()
+        }
+    }
+
+    /// `system settings`: the driver launches the platform Settings bundle and
+    /// retargets the snapshot plane to it. `system notifications` has no
+    /// reliable Apple surface, so it is refused here (I-228).
+    private func systemControl(_ control: SystemControlSpec) async throws -> Outcome {
+        switch control.action {
+        case .settings:
+            guard extras?.openSettings() == true else {
+                throw AgentError.unsupportedAction(
+                    "the Settings app is not scriptable on this Apple platform (docs/PARITY.md)"
+                )
+            }
+            currentAppId = ""
+            return .ok()
+        case .notifications:
+            throw AgentError.unsupportedAction(
+                "Notification Center has no reliable XCUITest surface on Apple platforms "
+                    + "(docs/PARITY.md)"
+            )
         }
     }
 
@@ -761,8 +806,10 @@ public final class CommandExecutor: @unchecked Sendable {
     }
 
     private func crashed() -> Bool {
-        guard !options.appId.isEmpty else { return false }
-        return extras?.targetCrashed(appId: options.appId) == true
+        // Only the current in-session target can crash; after a background or
+        // system-panel transition there is no app under test to check.
+        guard !currentAppId.isEmpty else { return false }
+        return extras?.targetCrashed(appId: currentAppId) == true
     }
 
     private func toResult(_ id: String, _ outcome: Outcome, _ durationMs: Int) -> CommandResultData {

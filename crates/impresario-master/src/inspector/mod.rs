@@ -1181,15 +1181,16 @@ impl Actor {
         });
     }
 
-    /// Device-first app switching: open/activate/terminate a configured app
-    /// through the shared `Agent.Session`. `None` clears the selection without
-    /// touching the device.
+    /// Device-first app switching: launch, activate, background or terminate a
+    /// configured app through the shared `Agent.Session`. `None` clears the
+    /// selection in the UI; a named `background` is the tracked route back to
+    /// the OS surface.
     ///
-    /// Apple binds the XCUITest runner to one target application and the
-    /// native TV transports own the app process, so launching a *different*
-    /// app there requires a re-attach with the new app. The API refuses
-    /// honestly (the SPA re-attaches) instead of showing one app while
-    /// claiming another. Terminate and same-app activate stay in-session.
+    /// Android switches in-session; `web` navigates to the app URL; Apple
+    /// retargets XCUITest to the named bundle (or to SpringBoard/PineBoard for
+    /// `background`, I-228). The native TV transports own the app process, so a
+    /// *different* app there still requires a re-attach; the API refuses
+    /// honestly and the SPA re-attaches.
     async fn set_app(&mut self, name: Option<String>, op: AppOp) -> Result<(), String> {
         self.ensure_interactive("app control").await?;
         let Some(attachment) = self.attachment.as_mut() else {
@@ -1203,18 +1204,16 @@ impl Actor {
             return Ok(());
         };
         let platform = attachment.device.platform;
+        if matches!(op, AppOp::Background)
+            && matches!(platform, Platform::Web | Platform::WebOs | Platform::Tizen)
+        {
+            return Err(format!(
+                "NOT_SUPPORTED: app background is not supported on '{platform}'"
+            ));
+        }
         let switching = attachment.current_app.as_deref() != Some(name.as_str());
-        let needs_attach = matches!(
-            platform,
-            Platform::Ios | Platform::Tvos | Platform::WebOs | Platform::Tizen
-        );
+        let needs_attach = matches!(platform, Platform::WebOs | Platform::Tizen);
         if switching && needs_attach {
-            if matches!(op, AppOp::Terminate) {
-                return Err(format!(
-                    "NOT_SUPPORTED: app '{name}' is not the attached target; \
-                     re-attach with it before terminating"
-                ));
-            }
             return Err(format!(
                 "APP_SWITCH_REQUIRES_ATTACH: this platform binds one app per session; \
                  re-attach with app '{name}'"
@@ -1267,10 +1266,16 @@ impl Actor {
             }
             Err(error) => return Err(error.to_string()),
         }
-        attachment.current_app = Some(name.clone());
+        let switched_to = match op {
+            AppOp::Launch | AppOp::Activate | AppOp::Restart => Some(name.clone()),
+            AppOp::Background => None,
+            AppOp::Terminate if !switching => None,
+            AppOp::Terminate => attachment.current_app.clone(),
+        };
+        attachment.current_app = switched_to;
         {
             let mut status = self.shared.status();
-            status.app = Some(name.clone());
+            status.app = attachment.current_app.clone();
             status.error = None;
             self.shared.set_status(status);
         }
@@ -1314,6 +1319,15 @@ impl Actor {
                 return Err(detail);
             }
             Err(error) => return Err(error.to_string()),
+        }
+        // The OS panel is now foreground: the app selection no longer names
+        // the screen, so clear it and let snapshots follow the system surface.
+        attachment.current_app = None;
+        {
+            let mut status = self.shared.status();
+            status.app = None;
+            status.error = None;
+            self.shared.set_status(status);
         }
         if let Err(error) = self.poll(false).await {
             tracing::debug!(%error, "post-system snapshot failed");
@@ -1594,21 +1608,6 @@ async fn connect(
         let _ = transport.teardown().await;
         return Err(
             "NOT_SUPPORTED: the executor did not advertise the INSPECTOR capability".to_string(),
-        );
-    }
-    // Apple's XCUITest runner is bound to one target application and cannot
-    // snapshot SpringBoard; attaching without an app would hand the SPA an
-    // empty view. Refuse fast so the user can pick an app and attach.
-    let has_app = app_entry
-        .and_then(|entry| entry.id.as_deref())
-        .is_some_and(|id| !id.is_empty());
-    if !has_app && matches!(device.platform, Platform::Ios | Platform::Tvos) {
-        let _ = agent.shutdown_session(&handshake.session_id, false).await;
-        let _ = transport.teardown().await;
-        return Err(
-            "NOT_SUPPORTED: the Apple inspector needs an app under test; \
-             choose an app and attach"
-                .to_string(),
         );
     }
 

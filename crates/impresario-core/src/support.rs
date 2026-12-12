@@ -291,8 +291,8 @@ pub fn action_support(platform: Platform, verb: Verb) -> Support {
             Ios | Tvos | Web | WebOs | Tizen => Unsupported,
         },
         Verb::SystemSettings => match platform {
-            Android | AndroidTv => Full,
-            Ios | Tvos | Web | WebOs | Tizen => Unsupported,
+            Android | AndroidTv | Ios | Tvos => Full,
+            Web | WebOs | Tizen => Unsupported,
         },
     }
 }
@@ -435,7 +435,8 @@ mod tests {
             );
         }
 
-        // system panels are honest: Android only, with the TV shade limited.
+        // system panels are honest: Android (notifications + settings) and the
+        // Apple Settings app, with the TV shade limited.
         assert_eq!(
             action_support(Platform::Android, Verb::SystemNotifications),
             Support::Full
@@ -444,10 +445,17 @@ mod tests {
             action_support(Platform::AndroidTv, Verb::SystemNotifications),
             Support::Limited(TV_PANEL)
         );
-        assert_eq!(
-            action_support(Platform::AndroidTv, Verb::SystemSettings),
-            Support::Full
-        );
+        for settings in [
+            Platform::Android,
+            Platform::AndroidTv,
+            Platform::Ios,
+            Platform::Tvos,
+        ] {
+            assert_eq!(
+                action_support(settings, Verb::SystemSettings),
+                Support::Full
+            );
+        }
         for other in [
             Platform::Ios,
             Platform::Tvos,
@@ -459,6 +467,8 @@ mod tests {
                 action_support(other, Verb::SystemNotifications),
                 Support::Unsupported
             );
+        }
+        for other in [Platform::Web, Platform::WebOs, Platform::Tizen] {
             assert_eq!(
                 action_support(other, Verb::SystemSettings),
                 Support::Unsupported
