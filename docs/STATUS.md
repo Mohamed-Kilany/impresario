@@ -86,10 +86,14 @@ automation:
   `webos`/`tizen` still returns `APP_SWITCH_REQUIRES_ATTACH` (HTTP 409) and the
   SPA re-attaches; `web` switches live by navigating to the app's URL.
 
-Verified: no device was reachable during this pass, so **no hardware result
-is claimed**. The Rust, Kotlin, Swift and SPA checks are CI-gated; the
-compile/test run IDs and any green result are added here after the PR runs.
-Until then the behavior is unit-tested only and tracked as INS-R15.
+Verified: PR #44 merged as `173d0de`; its final head `fd33712` passed CI
+run `49006848299` (all jobs plus the aggregate), Apple Xcode `49006848255`
+(Swift wire generation and unsigned tvOS/iOS test bundles), advisory audit
+`49006848237`, dependency review `49006848216` and CodeQL `49006848207`.
+No local Rust build/test ran. No device was reachable during this pass, so
+runtime app switching and system-panel behavior remain **unverifiable on
+hardware** (INS-R15); the executor, proto-conversion and support-matrix paths
+are covered by the CI unit tests.
 
 ## Security and dependency automation (2026-12-11)
 
