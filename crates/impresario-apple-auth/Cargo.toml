@@ -36,7 +36,7 @@ plist-macro = "0.1.4"
 rand = "0.8.5"
 reqwest = { version = "0.13.2", default-features = false, features = ["json", "gzip", "rustls-no-provider", "http2", "charset", "system-proxy"] }
 reqwest-middleware = "0.5.1"
-rootcause = "0.12.0"
+rootcause = "0.13.0"
 rsa = { version = "0.9.10", features = ["sha2"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "tls12", "std"] }
 serde = { version = "1.0.228", features = ["derive"] }
