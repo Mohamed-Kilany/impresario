@@ -34,6 +34,9 @@ rejects ✖ before any device is touched.
 | `app terminate` | ✖ | ✖ | ✖ | ✅ | ✅ | ✅ | ✅ |
 | `app restart` | ◐ | ◐ | ◐ | ✅ | ✅ | ✅ | ✅ |
 | `app background` | ✖ | ✖ | ✖ | ✅ | ✅ | ✅ | ✅ |
+| `app activate` | ◐ | ◐ | ◐ | ✅ | ✅ | ✅ | ✅ |
+| `system notifications` | ✖ | ✖ | ✖ | ✅ | ◐ | ✖ | ✖ |
+| `system settings` | ✖ | ✖ | ✖ | ✅ | ✅ | ✅ | ✅ |
 | `wait` | — | — | — | — | — | — | — |
 
 `wait` is master-side (decision D-10) and never crosses the wire; `key <k>` is
@@ -116,8 +119,9 @@ key table (`KeyTable.kt`, `keys.rs`); the planner enforces exactly this ✅/✖ 
 - **nav-bar back button, else edge swipe** — `back` on `ios`
 - **menu** — `back` on `tvos`
 - **outside tap** — `keyboard hide` on `ios`
-- **navigate** — `app launch` on `web`, `webos`, `tizen`
+- **navigate** — `app launch`, `app activate` on `web`, `webos`, `tizen`
 - **reload/navigate** — `app restart` on `web`, `webos`, `tizen`
+- **vendor notification panel** — `system notifications` on `androidtv`
 <!-- END GENERATED MATRIX -->
 
 ## How unsupported combinations fail
@@ -151,11 +155,25 @@ Every ✖ combination fails loudly; nothing is a silent no-op:
 - `select` on `android`/`androidtv`/`ios`: the spec says "◐" without a note;
   the implementation is D-pad traversal to the element, then OK.
 - `app launch` on `web`/`webos`/`tizen` is "navigate"; `app restart` is
-  "reload/navigate". The spec prints ✅ with those words inline; the
-  implementation classifies both as ◐ limited with the same words, because
-  a browser runtime cannot be truly launched/restarted from outside — the
-  master navigates/reloads instead. Both classifications allow the action
+  "reload/navigate"; `app activate` is "navigate" for the same reason — the
+  browser runtime brings the app's URL back to the foreground by navigating,
+  not by activating a process. The spec prints ✅ with those words inline; the
+  implementation classifies them as ◐ limited with the same words, because
+  a browser runtime cannot be truly launched/restarted/activated from outside —
+  the master navigates/reloads instead. All classifications allow the action
   (`IMP-DSL-013` is unaffected); the ◐ merely documents the mechanism.
+- `system notifications` is ✅ on phones (the documented
+  `cmd statusbar expand-notifications` shell surface) and ◐ on `androidtv`
+  because the shade is vendor-specific: the agent attempts the same command
+  and answers `UNSUPPORTED_ACTION` when the build refuses it. Every other
+  platform is ✖: XCUITest has no reliable Notification Center entry point and
+  CDP has no OS-panel surface at all. The capability gate (`SYSTEM_CONTROL`) is
+  defense in depth.
+- `system settings` launches the platform Settings app: `com.apple.Preferences`
+  on `ios`, `com.apple.TVSettings` on `tvos`, and the Android
+  `android.settings.SETTINGS` activity. The agent retargets its snapshot plane
+  to Settings, so the inspector can continue on the OS surface in the same
+  session (I-228). The browser runtimes have no OS Settings surface.
 - `focus` is ✖ on touch Android/iOS because out-of-process automation
   cannot move programmatic focus; `swipe` is ✖ on every TV platform (no
   touch). Both also fail at runtime (see above).
@@ -193,6 +211,13 @@ Apple (`ios`, `tvos`) specifics:
   another app's container; without a usable tool the option degrades to a cold
   start plus one WARN line (I-84). On `android`/`androidtv` the agent wipes
   in place.
+- An inspector session with no `app_id` targets the OS surface itself:
+  `com.apple.springboard` on `ios`, `com.apple.PineBoard` on `tvos` (I-228).
+  The same public `XCUIApplication(bundleIdentifier:)` API that WDA uses for
+  alert handling becomes the default snapshot/input target, so the home screen
+  and system dialogs are inspectable; `system settings` launches
+  `com.apple.Preferences` / `com.apple.TVSettings` and retargets to it.
+  `system notifications` has no reliable XCUITest surface and stays ✖.
 
 ## Playback probes
 

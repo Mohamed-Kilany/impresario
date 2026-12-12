@@ -165,7 +165,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `vendor/idevice/PATCHES.md` before touching them. Builds use the committed
   `Cargo.lock`.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-224). Track open work by ID in `REMAINING-TASKS.md`;
+  (current last id is I-228). Track open work by ID in `REMAINING-TASKS.md`;
   record inspector evidence in `INSPECTOR-NOTES.md`; update `docs/STATUS.md`
   with what was verified and where the evidence lives.
 - `docs/STATUS.md`'s "Current priority and parked work (2026-11-04)" header is
@@ -192,15 +192,15 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-11)
+## Current state (last updated 2026-12-12)
 
-- **Verified:** the security sequence merged through the protected gate: #27
-  (`4a203a9`), #24 (`f16a9ef`), #26 (`dea6d0c`), #28 (`adedcd7`), #29
-  (`ea1e702`) and #25 (`343c276`). PR #27's final head `70fb6ac` passed CI
-  `48794303677` (10 jobs plus the aggregate), audit `48794303522`, dependency
-  review `48794303713` and CodeQL `48794303621`; the Rust audit passed on the
-  10-entry allowlist. Earlier `83e3343` passed CI `48785564631` and CodeQL
-  `48785564781`.
+- **Verified:** the inspector P0 merged through the protected gate: #44
+  (`173d0de`, final head `fd33712`) and the Dependabot Gradle group #46
+  (`f79844a`). #44 passed CI `49006848299` (all jobs plus the aggregate),
+  Apple Xcode `49006848255` (Swift wire generation and unsigned tvOS/iOS
+  builds), audit `49006848237`, dependency review `49006848216` and CodeQL
+  `49006848207`. #46 passed CI `49008370505`; its first editor job failed only
+  while downloading VS Code and passed on rerun.
 - **Security checks:** `master` is protected and PR-first (I-226); required
   statuses are `all checks`, `Dependency review` and
   `Rust advisories (cargo audit)`. CodeQL, dependency review, Dependabot and
@@ -215,21 +215,25 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   surfaced as a code-scanning configuration error now report clean.
 - **Dependabot:** security updates were enabled 2026-12-11 and arrive as PRs.
   Five dependency PRs (#24, #25, #26, #28, #29) merged through the gate with
-  #27; alerts fell from 31 to 9. The five remaining Rust alerts are
-  SEC-R4/SEC-R5 (`apple-codesign` zip 2.6.1 and rsa 0.9.10, plus
-  `curve25519-dalek` 4.1.3) with no upstream fix; the four npm dev alerts are
-  SEC-R2. Version updates run in **temporary burst mode** (daily 15:30 UTC,
-  10 PRs per ecosystem); restore the Monday 06:00 weekly schedule and the 2-PR
-  limit once the backlog drains. yaml-edit, rustls, setup-swift v3 and
-  @types/vscode stay held back by `.github/dependabot.yml` until SEC-R3 is done.
+  #27; alerts fell from 31 to 9. The nine remaining alerts are the five Rust
+  SEC-R4/SEC-R5 items (`apple-codesign` zip 2.6.1, rsa 0.9.10,
+  `curve25519-dalek` 4.1.3) and four npm dev SEC-R2 items with no upstream fix.
+  #45 (`15a99a0`) restored the normal Monday 06:00 UTC weekly schedule and
+  2-PR limit after the burst, and #46 (`f79844a`) cleared the last Gradle
+  group. The remaining burst PRs are #47 (serde patch) and #48 (`sha2`
+  0.10→0.11, a RustCrypto API migration rather than a drive-by bump).
+  yaml-edit, rustls, setup-swift v3 and @types/vscode stay held back by
+  `.github/dependabot.yml` until SEC-R3 is done.
 - **Working tree:** only the intentionally untracked `logos/impresario-big.png`.
-- **Open:** SEC-R2/SEC-R3/SEC-R4/SEC-R5 and INS-R14 (committed Playwright plus
-  SPA stack migration). Many hardware items remain deferred; see
+- **Open:** SEC-R2/SEC-R3/SEC-R4/SEC-R5, INS-R14 (committed Playwright plus
+  SPA stack migration) and INS-R15 (device-first inspector verification). The
+  new runtime switching and system-panel paths are implemented and CI-gated
+  but **unverifiable on hardware** this pass; the verification script is in
   `REMAINING-TASKS.md`.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile and screenshot gaps above still apply.
-- **Next:** drain the temporary Dependabot burst, then restore the weekly
-  2-PR limit; clear the SEC-R2/SEC-R3 migrations and the SEC-R4/SEC-R5
-  upstream blockers before removing any Dependabot ignore or audit allowlist
-  entry.
+- **Next:** hardware-validate INS-R15 when a device is reachable, rebase and
+  merge #47, and plan the `sha2` 0.11 migration before touching #48; clear the
+  SEC-R2/SEC-R3 migrations and the SEC-R4/SEC-R5 upstream blockers before
+  removing any Dependabot ignore or audit allowlist entry.

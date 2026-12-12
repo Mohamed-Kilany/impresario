@@ -927,7 +927,11 @@ impl DeviceRun<'_> {
         } else {
             AppOp::Launch
         };
-        let command = Command::AppControl { op, clear_data };
+        let command = Command::AppControl {
+            op,
+            clear_data,
+            app_id: String::new(),
+        };
         let result = {
             let Some(connection) = self.connection.as_ref() else {
                 return Err(WireError::new(
@@ -1238,6 +1242,20 @@ impl DeviceRun<'_> {
                     WireError::new(
                         WireErrorCode::UnsupportedAction,
                         "the executor does not advertise APP_CONTROL",
+                    ),
+                    started,
+                    false,
+                );
+            }
+            if matches!(command, Command::SystemControl { .. })
+                && !connection
+                    .handshake
+                    .has_capability(Capability::SystemControl)
+            {
+                return failed_step(
+                    WireError::new(
+                        WireErrorCode::UnsupportedAction,
+                        "the executor does not advertise SYSTEM_CONTROL",
                     ),
                     started,
                     false,

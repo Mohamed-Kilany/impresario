@@ -36,6 +36,9 @@ const VERBS: &[Verb] = &[
     Verb::AppTerminate,
     Verb::AppRestart,
     Verb::AppBackground,
+    Verb::AppActivate,
+    Verb::SystemNotifications,
+    Verb::SystemSettings,
 ];
 
 const KEYWORDS: &[&str] = &[
@@ -144,6 +147,9 @@ impl Language {
             }
             if after.starts_with("app ") {
                 return app_op_items();
+            }
+            if after.starts_with("system ") {
+                return system_target_items();
             }
             if after.starts_with("scroll ") || after.starts_with("swipe ") {
                 return direction_items();
@@ -1554,9 +1560,16 @@ fn direction_items() -> Vec<CompletionItem> {
 }
 
 fn app_op_items() -> Vec<CompletionItem> {
-    ["launch", "terminate", "restart", "background"]
+    ["launch", "activate", "terminate", "restart", "background"]
         .into_iter()
         .map(|operation| simple(operation, "enumMember"))
+        .collect()
+}
+
+fn system_target_items() -> Vec<CompletionItem> {
+    ["notifications", "settings"]
+        .into_iter()
+        .map(|target| simple(target, "enumMember"))
         .collect()
 }
 

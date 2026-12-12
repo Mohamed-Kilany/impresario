@@ -60,6 +60,6 @@ dependencies {
     implementation("io.grpc:grpc-protobuf:1.86.0")
     implementation("io.grpc:grpc-stub:1.86.0")
     implementation("io.grpc:grpc-kotlin-stub:1.5.0")
-    implementation("com.google.protobuf:protobuf-java:4.36.2")
+    implementation("com.google.protobuf:protobuf-java:4.37.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
 }

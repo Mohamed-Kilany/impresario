@@ -31,6 +31,15 @@ The XCUITest process is an implementation detail. The installed product is
 always **Impresario Agent** (`com.impresario.agent`); the `-Runner` and
 `.xctrunner` names are Xcode artifacts.
 
+Device-first sessions: when the inspector attaches without an app, the driver
+targets the OS surface itself — `com.apple.springboard` on iOS and
+`com.apple.PineBoard` on tvOS — so the home screen, system dialogs and Settings
+are inspectable in the same session. `AppControl.app_id` retargets the driver
+for a runtime app switch, and `app background` (the inspector's Home button)
+returns to the OS surface. `system settings` launches `com.apple.Preferences`
+on iOS and `com.apple.TVSettings` on tvOS; Notification Center has no reliable
+XCUITest surface and is refused honestly (I-228).
+
 ## 1. Build and test
 
 ```bash

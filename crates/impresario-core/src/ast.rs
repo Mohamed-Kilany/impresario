@@ -405,6 +405,9 @@ pub enum ActionVerb {
     App {
         op: AppOp,
     },
+    System {
+        target: SystemAction,
+    },
 }
 
 impl ActionVerb {
@@ -428,6 +431,7 @@ impl ActionVerb {
             ActionVerb::Wait { .. } => "wait",
             ActionVerb::Screenshot { .. } => "screenshot",
             ActionVerb::App { .. } => "app",
+            ActionVerb::System { .. } => "system",
         }
     }
 
@@ -449,7 +453,8 @@ impl ActionVerb {
             | ActionVerb::KeyboardHide
             | ActionVerb::Wait { .. }
             | ActionVerb::Screenshot { .. }
-            | ActionVerb::App { .. } => None,
+            | ActionVerb::App { .. }
+            | ActionVerb::System { .. } => None,
         }
     }
 }
@@ -501,7 +506,7 @@ impl Direction {
     }
 }
 
-/// `app launch | terminate | restart | background`
+/// `app launch | terminate | restart | background | activate`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AppOp {
@@ -509,6 +514,8 @@ pub enum AppOp {
     Terminate,
     Restart,
     Background,
+    /// Bring an already-running app to the foreground without restarting it.
+    Activate,
 }
 
 impl AppOp {
@@ -519,6 +526,25 @@ impl AppOp {
             AppOp::Terminate => "terminate",
             AppOp::Restart => "restart",
             AppOp::Background => "background",
+            AppOp::Activate => "activate",
+        }
+    }
+}
+
+/// `system notifications | settings` (additive cross-platform verbs).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SystemAction {
+    Notifications,
+    Settings,
+}
+
+impl SystemAction {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SystemAction::Notifications => "notifications",
+            SystemAction::Settings => "settings",
         }
     }
 }

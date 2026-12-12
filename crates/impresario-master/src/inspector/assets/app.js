@@ -405,6 +405,7 @@ function renderStatus() {
   const summary = [];
   if (attached) {
     summary.push((status.device || 'device') + ' (' + (status.platform || '?') + ')');
+    if (status.app) summary.push('app ' + status.app);
     summary.push('rev ' + (status.rev || 0));
     summary.push((status.nodes || 0) + ' nodes');
     summary.push(status.settled ? 'settled' : 'updating');
@@ -424,6 +425,19 @@ function renderStatus() {
   byId('attach').disabled = attached;
   byId('detach').disabled = !attached;
   byId('freeze').disabled = !attached;
+  byId('app-open').disabled = !attached || state.frozen || readonly;
+  byId('app-activate').disabled = !attached || state.frozen || readonly;
+  byId('app-terminate').disabled = !attached || state.frozen || readonly;
+  // No OS surface to return to on the browser runtimes.
+  const backgroundCapable = status && !['web', 'webos', 'tizen'].includes(status.platform);
+  byId('app-background').hidden = !backgroundCapable;
+  byId('app-background').disabled = !attached || state.frozen || readonly;
+  byId('app-select').disabled = attached ? (state.frozen || readonly) : false;
+  const systemActions = (status && status.system_actions) || [];
+  byId('system-notifications').hidden = !systemActions.includes('notifications');
+  byId('system-settings').hidden = !systemActions.includes('settings');
+  byId('system-notifications').disabled = !attached || state.frozen || readonly;
+  byId('system-settings').disabled = !attached || state.frozen || readonly;
 
   const enabled = attached && !state.frozen && !readonly;
   for (const id of [
@@ -487,12 +501,97 @@ async function attachDevice() {
     toast('Choose a device first.', true);
     return;
   }
+  const app = byId('app-select').value || null;
   try {
-    const data = await api('/api/attach', { body: { device: name } });
+    const data = await api('/api/attach', { body: { device: name, app } });
     applyStatus(data.status);
     if (data.status && data.status.error) toast(data.status.error, true);
-    else toast('Attached to ' + name + '.');
-    await Promise.all([refreshStatus(), refreshDevices()]);
+    else toast('Attached to ' + name + (app ? ' with ' + app : '') + '.');
+    await Promise.all([refreshStatus(), refreshDevices(), refreshApps()]);
+    await refreshSnapshot();
+    loadScreenshot();
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+async function refreshApps() {
+  const data = await api('/api/apps');
+  const select = byId('app-select');
+  const previous = select.value || (data.current || '');
+  clear(select);
+  const deviceOnly = document.createElement('option');
+  deviceOnly.value = '';
+  deviceOnly.textContent = 'No app (device only)';
+  select.appendChild(deviceOnly);
+  for (const app of data.apps || []) {
+    const option = document.createElement('option');
+    option.value = app.name;
+    const platforms = Object.keys(app.ids || {});
+    option.textContent = app.name + (platforms.length ? ' · ' + platforms.join(', ') : '');
+    select.appendChild(option);
+  }
+  const wanted = data.current || previous;
+  if (wanted) select.value = wanted;
+  if (!select.value) select.value = '';
+}
+
+async function switchApp(op) {
+  const name = byId('app-select').value;
+  if (!name && op === 'background') {
+    // No app selected: Home is a pure system transition (e.g. leaving
+    // Settings), so send the key instead of targeting an app.
+    await sendKey('home');
+    await refreshSnapshot();
+    loadScreenshot();
+    return;
+  }
+  if (!name) {
+    toast('Choose an app first.', true);
+    return;
+  }
+  const verbs = {
+    launch: 'Launched ', activate: 'Activated ', terminate: 'Terminated ',
+    background: 'Sent to the background: ',
+  };
+  try {
+    const data = await api('/api/app', { body: { app: name, op } });
+    applyStatus(data.status);
+    toast(verbs[op] + name + (op === 'background' ? ' (system surface now).' : '.'));
+    await Promise.all([refreshStatus(), refreshApps()]);
+    await refreshSnapshot();
+    loadScreenshot();
+  } catch (error) {
+    if (error.code === 'APP_SWITCH_REQUIRES_ATTACH') {
+      // The native TV transports own the app process; re-attach with the
+      // chosen app instead of pretending a live switch happened.
+      const device = state.status && state.status.device;
+      if (device) {
+        try {
+          const data = await api('/api/attach', { body: { device, app: name } });
+          applyStatus(data.status);
+          toast('Re-attached to ' + device + ' with ' + name + ' (this transport binds one app per session).');
+          await Promise.all([refreshStatus(), refreshDevices(), refreshApps()]);
+          await refreshSnapshot();
+          loadScreenshot();
+          return;
+        } catch (attachError) {
+          toast(attachError.message, true);
+          return;
+        }
+      }
+    }
+    toast(error.message, true);
+  }
+}
+
+async function openSystem(action) {
+  try {
+    const data = await api('/api/system', { body: { action } });
+    applyStatus(data.status);
+    toast(action === 'notifications' ? 'Opened notifications.' : 'Opened settings.');
+    await Promise.all([refreshStatus(), refreshApps()]);
+    await new Promise((resolve) => setTimeout(resolve, 400));
     await refreshSnapshot();
     loadScreenshot();
   } catch (error) {
@@ -3127,6 +3226,12 @@ function applyDelta(delta) {
 function bindUi() {
   byId('attach').addEventListener('click', attachDevice);
   byId('detach').addEventListener('click', detachDevice);
+  byId('app-open').addEventListener('click', () => switchApp('launch'));
+  byId('app-activate').addEventListener('click', () => switchApp('activate'));
+  byId('app-terminate').addEventListener('click', () => switchApp('terminate'));
+  byId('app-background').addEventListener('click', () => switchApp('background'));
+  byId('system-notifications').addEventListener('click', () => openSystem('notifications'));
+  byId('system-settings').addEventListener('click', () => openSystem('settings'));
   byId('freeze').addEventListener('change', toggleFreeze);
   byId('refresh').addEventListener('click', async () => {
     await refreshStatus();
@@ -3304,7 +3409,7 @@ async function init() {
   populateKeys(FALLBACK_KEYS);
   connectEvents();
   try {
-    await Promise.all([refreshStatus(), refreshDevices(), refreshScenes()]);
+    await Promise.all([refreshStatus(), refreshDevices(), refreshScenes(), refreshApps()]);
   } catch (error) {
     toast(error.message, true);
   }

@@ -17,7 +17,7 @@ use crate::ast::{
     CheckCondition, Direction, DrmTerm, ExampleColumn, ExampleRow, ExampleTable, Ident, KeyName,
     Named, ParamDecl, PerformDecl, PieceDecl, PieceSelector, PlayFile, PlayerAssertion,
     PlayerCheck, SceneBlock, SceneColumn, SceneFile, ShowingCheck, ShowingOption, StageDecl,
-    StageItem, StatusTerm, Step, StepKind, TheatreFile, VarDecl,
+    StageItem, StatusTerm, Step, StepKind, SystemAction, TheatreFile, VarDecl,
 };
 use crate::diag::{suggest, Code, Diagnostic, Diagnostics};
 use crate::duration::DslDuration;
@@ -2179,6 +2179,7 @@ impl ActionVerb {
                 | ActionVerb::Wait { .. }
                 | ActionVerb::Screenshot { .. }
                 | ActionVerb::App { .. }
+                | ActionVerb::System { .. }
         )
     }
 }
@@ -2453,6 +2454,29 @@ fn parse_action_body(cursor: &mut Cursor<'_>) -> Result<ActionVerb, Diagnostic> 
             })?;
             Ok(ActionVerb::App { op })
         }
+        "system" => {
+            let (target, span) = cursor.word().map_err(|_| {
+                diag_at(
+                    Code::DslUnknownAction,
+                    "system needs 'notifications' or 'settings'",
+                    cursor.span(cursor.col(), 1),
+                )
+            })?;
+            let action = match target {
+                "notifications" => SystemAction::Notifications,
+                "settings" => SystemAction::Settings,
+                other => {
+                    return Err(diag_at(
+                        Code::DslUnknownAction,
+                        format!(
+                            "unknown system target '{other}' (expected 'notifications' or 'settings')"
+                        ),
+                        span,
+                    ));
+                }
+            };
+            Ok(ActionVerb::System { target: action })
+        }
         other => {
             let verbs = [
                 "type",
@@ -2471,6 +2495,7 @@ fn parse_action_body(cursor: &mut Cursor<'_>) -> Result<ActionVerb, Diagnostic> 
                 "wait",
                 "screenshot",
                 "app",
+                "system",
             ];
             let hint = suggest(other, &verbs)
                 .map(|h| format!("; {h}"))
@@ -3003,6 +3028,8 @@ fn parse_app_op(cursor: &mut Cursor<'_>) -> Result<AppOp, String> {
             cursor.rest = input;
             Ok(op)
         }
-        Err(_) => Err("app needs one of: launch, terminate, restart, background".to_string()),
+        Err(_) => {
+            Err("app needs one of: launch, terminate, restart, background, activate".to_string())
+        }
     }
 }

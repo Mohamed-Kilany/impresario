@@ -581,7 +581,9 @@ impl Session {
                 let op = pb::AppOp::try_from(control.op).map_err(|_| {
                     ConnectorError::protocol(format!("unknown app op {}", control.op))
                 })?;
-                self.executor.app_control(op, cancel).await?;
+                self.executor
+                    .app_control(op, &control.app_id, cancel)
+                    .await?;
                 Ok(CommandOutput::default())
             }
             pb::command::Body::Cancel(_) => Err(ConnectorError::protocol(
@@ -590,6 +592,9 @@ impl Session {
             pb::command::Body::Probe(probe) => {
                 self.executor.run_probe(probe, timeout_ms, cancel).await
             }
+            pb::command::Body::SystemControl(_) => Err(ConnectorError::unsupported_action(
+                "system panels are not reachable over CDP (docs/PARITY.md)",
+            )),
         }
     }
 

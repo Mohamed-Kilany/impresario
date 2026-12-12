@@ -223,15 +223,18 @@ final class ProtoConversionTests: XCTestCase {
         var raw = Impresario_V1_AppControl()
         raw.op = .restart
         raw.clearData_p = true
+        raw.appID = "com.example.other"
         let spec = try ProtoConversion.appControl(raw)
         XCTAssertEqual(spec.op, .restart)
         XCTAssertTrue(spec.clearData)
+        XCTAssertEqual(spec.appId, "com.example.other")
 
         let ops: [(Impresario_V1_AppOp, AppOpKind)] = [
             (.launch, .launch),
             (.terminate, .terminate),
             (.restart, .restart),
             (.background, .background),
+            (.activate, .activate),
         ]
         for (proto, expected) in ops {
             raw.op = proto
@@ -248,6 +251,22 @@ final class ProtoConversionTests: XCTestCase {
         XCTAssertThrowsError(try ProtoConversion.command(raw)) { error in
             XCTAssertEqual((error as? AgentError)?.code, .protocolViolation)
         }
+    }
+
+    func testSystemControlConvertsKnownActions() throws {
+        var raw = Impresario_V1_SystemControl()
+        raw.action = .openSettings
+        XCTAssertEqual(try ProtoConversion.systemControl(raw).action, .settings)
+        raw.action = .openNotifications
+        XCTAssertEqual(try ProtoConversion.systemControl(raw).action, .notifications)
+        XCTAssertThrowsError(try ProtoConversion.systemControl(Impresario_V1_SystemControl())) { error in
+            XCTAssertEqual((error as? AgentError)?.code, .protocolViolation)
+        }
+
+        var command = Impresario_V1_Command()
+        command.commandID = "c-2"
+        command.systemControl = raw
+        XCTAssertEqual(try ProtoConversion.command(command).body, .systemControl(SystemControlSpec(action: .notifications)))
     }
 
     func testCancelCarriesTheTarget() throws {
@@ -350,6 +369,7 @@ final class ProtoConversionTests: XCTestCase {
         let capabilities = AgentCapability.forPlatform(.tvos).map(ProtoConversion.capability)
         XCTAssertTrue(capabilities.contains(.dpadFocus))
         XCTAssertFalse(capabilities.contains(.touchGestures))
+        XCTAssertTrue(capabilities.contains(.systemControl))
     }
 
     func testDeviceInfoMaps() {

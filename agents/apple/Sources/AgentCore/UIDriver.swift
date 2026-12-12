@@ -212,6 +212,16 @@ public protocol DriverExtras: AnyObject {
     /// The selected element's identity, for matching against the focus
     /// engine without re-reading the focused element (I-201).
     func elementIdentity(_ e: ElementRef) -> FocusIdentity?
+
+    /// `system settings`: opens the platform Settings app and retargets the
+    /// driver to it (I-228). Returns `false` when the driver has no Settings
+    /// surface; the executor then answers `UNSUPPORTED_ACTION`.
+    func openSettings() -> Bool
+
+    /// `app background`: sends the current app to the background and retargets
+    /// the driver to the OS surface, so snapshots follow the home screen.
+    /// Returns `false` when the driver cannot perform the transition.
+    func background() -> Bool
 }
 
 public extension DriverExtras {
@@ -230,4 +240,6 @@ public extension DriverExtras {
     func attributes(_ e: ElementRef) -> ElementAttributes? { nil }
     func focusedIdentity() -> FocusIdentity? { nil }
     func elementIdentity(_ e: ElementRef) -> FocusIdentity? { nil }
+    func openSettings() -> Bool { false }
+    func background() -> Bool { false }
 }

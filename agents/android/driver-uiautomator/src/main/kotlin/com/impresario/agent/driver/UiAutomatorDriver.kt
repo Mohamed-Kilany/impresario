@@ -667,6 +667,29 @@ class UiAutomatorDriver(
         return true
     }
 
+    override fun openNotifications(): Boolean {
+        // `cmd statusbar expand-notifications` is the documented shell
+        // surface; some TV builds remove it, in which case the command fails
+        // and the executor answers UNSUPPORTED_ACTION instead of pretending.
+        return try {
+            val output = device.executeShellCommand("cmd statusbar expand-notifications")
+            !output.contains("Error", ignoreCase = true) &&
+                !output.contains("Exception", ignoreCase = true)
+        } catch (error: Exception) {
+            false
+        }
+    }
+
+    override fun openSettings(): Boolean {
+        return try {
+            val output = device.executeShellCommand("am start -a android.settings.SETTINGS")
+            !output.contains("Error", ignoreCase = true) &&
+                !output.contains("Exception", ignoreCase = true)
+        } catch (error: Exception) {
+            false
+        }
+    }
+
     override fun targetCrashed(appId: String): Boolean {
         if (crashDialogVisible()) return true
         if (!wasLaunched) return false

@@ -148,6 +148,8 @@ final class FakeUIDriver: UIDriver, DriverExtras, @unchecked Sendable {
     var regionCoverageValue: Double?
     var showingDecodedValue: Bool?
     var showingSourceValue: String?
+    var openSettingsResult = false
+    var backgroundResult = false
 
     private let lock = NSLock()
     private var _findCalls = 0
@@ -170,6 +172,8 @@ final class FakeUIDriver: UIDriver, DriverExtras, @unchecked Sendable {
     private var _selectValues: [(id: String, value: String)] = []
     private var _screenshotCalls = 0
     private var _attributesCalls = 0
+    private var _openSettingsCalls = 0
+    private var _backgroundCalls = 0
 
     private func locked<T>(_ body: () -> T) -> T {
         lock.lock()
@@ -198,6 +202,8 @@ final class FakeUIDriver: UIDriver, DriverExtras, @unchecked Sendable {
     var selectValues: [(id: String, value: String)] { locked { _selectValues } }
     var screenshotCalls: Int { locked { _screenshotCalls } }
     var attributesCalls: Int { locked { _attributesCalls } }
+    var openSettingsCalls: Int { locked { _openSettingsCalls } }
+    var backgroundCalls: Int { locked { _backgroundCalls } }
     var crashed: Bool {
         get { locked { _crashed } }
         set { locked { _crashed = newValue } }
@@ -380,6 +386,16 @@ final class FakeUIDriver: UIDriver, DriverExtras, @unchecked Sendable {
     func showingDecoded(_ e: ElementRef) -> Bool? { showingDecodedValue }
 
     func showingSource(_ e: ElementRef) -> String? { showingSourceValue }
+
+    func openSettings() -> Bool {
+        locked { _openSettingsCalls += 1 }
+        return openSettingsResult
+    }
+
+    func background() -> Bool {
+        locked { _backgroundCalls += 1 }
+        return backgroundResult
+    }
 
     // MARK: helpers
 
