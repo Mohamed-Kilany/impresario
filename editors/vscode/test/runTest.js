@@ -49,7 +49,26 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error);
+// A leaked decompressor handle in @vscode/test-electron can keep Node alive
+// after the suite has passed (observed on PR #41: exit code 0, then the job
+// hung until its 30-minute timeout). Bound the run and exit deterministically.
+const WATCHDOG_MS = 10 * 60 * 1000;
+const watchdog = setTimeout(() => {
+  console.error("extension-host tests did not finish within 10 minutes; aborting");
   process.exit(1);
-});
+}, WATCHDOG_MS);
+
+main().then(
+  () => {
+    // Flush the already-written mocha output before forcing the exit.
+    process.stdout.write("", () => {
+      clearTimeout(watchdog);
+      process.exit(0);
+    });
+  },
+  (error) => {
+    clearTimeout(watchdog);
+    console.error(error);
+    process.exit(1);
+  }
+);

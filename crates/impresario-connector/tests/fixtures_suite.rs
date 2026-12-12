@@ -742,6 +742,7 @@ async fn run_fixture_suite(backend: &str) {
         pb::command::Body::AppControl(pb::AppControl {
             op: pb::AppOp::Restart as i32,
             clear_data: false,
+            app_id: String::new(),
         }),
         5_000,
     )
@@ -1002,6 +1003,7 @@ async fn run_fixture_suite(backend: &str) {
             pb::command::Body::AppControl(pb::AppControl {
                 op: pb::AppOp::Launch as i32,
                 clear_data: false,
+                app_id: String::new(),
             }),
             10_000,
         )
@@ -1021,6 +1023,7 @@ async fn run_fixture_suite(backend: &str) {
             pb::command::Body::AppControl(pb::AppControl {
                 op: pb::AppOp::Restart as i32,
                 clear_data: false,
+                app_id: String::new(),
             }),
             10_000,
         )

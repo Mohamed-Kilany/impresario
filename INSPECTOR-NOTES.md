@@ -894,6 +894,28 @@ Playwright tests remain INS-R14.
 
 ## 8. Deviations and risks
 
+- **Device-first sessions and runtime app switching (I-227/I-228)**: `--app`
+  and `POST /api/attach.app` are optional; `POST /api/app` sends
+  `AppControl{LAUNCH|ACTIVATE|TERMINATE|BACKGROUND}` with the additive
+  per-command `app_id` over the shared `Agent.Session`. Android switches live;
+  web navigates to the chosen app's URL; Apple retargets XCUITest to the named
+  bundle and `background` returns to SpringBoard/PineBoard. The native TV
+  transports own the app process, so a live switch there returns
+  `APP_SWITCH_REQUIRES_ATTACH` (409) and the SPA re-attaches with the chosen
+  app. An Apple attach with no app is now allowed: the driver targets
+  `com.apple.springboard` on iOS and `com.apple.PineBoard` on tvOS, so the home
+  screen, system dialogs and Settings are inspectable in the same session
+  (I-228). The master's snapshot capture keeps using the executor's tree; the
+  agent drops cached inspector handles when the target changes. No hardware is
+  available this pass, so this path is unit-tested only (INS-R15).
+- **System panels** (I-227/I-228): `system notifications` is full on Android
+  phones, limited on Android TV (vendor shade), and unsupported elsewhere
+  (XCUITest has no reliable Notification Center surface). `system settings` is
+  full on Android/Android TV and iOS/tvOS: the Apple driver launches
+  `com.apple.Preferences` / `com.apple.TVSettings` and retargets the snapshot
+  plane to Settings. CDP cannot reach OS panels, so the connector does not
+  advertise `SYSTEM_CONTROL`; the planner rejects unsupported verbs earlier
+  with `IMP-DSL-013`. Refusal is deliberate: no fake success.
 - **No shared device session with runs** (spec §3.2/§12.1.1): dedicated
   process; contention is possible. Mitigation: explicit read-only/busy
   errors, documented.

@@ -1764,16 +1764,23 @@ return {ok:true, complete:(info.max - info.top) <= 1};
         })
     }
 
-    /// `app launch|restart` (spec 10.3): navigate to `app_url`, else reload.
+    /// `app launch|restart|activate` (spec 10.3): navigate to the per-command
+    /// target (runtime switching), else to `app_url`, else reload.
     /// `terminate` is `UNSUPPORTED_ACTION` (spec 6.1).
     pub async fn app_control(
         &self,
         op: pb::AppOp,
+        app_id: &str,
         cancel: &CancellationToken,
     ) -> Result<(), ConnectorError> {
         match op {
-            pb::AppOp::Launch | pb::AppOp::Restart => {
-                match self.options.app_url.clone() {
+            pb::AppOp::Launch | pb::AppOp::Restart | pb::AppOp::Activate => {
+                let target = if app_id.is_empty() {
+                    self.options.app_url.clone()
+                } else {
+                    Some(app_id.to_string())
+                };
+                match target {
                     Some(url) => self
                         .backend
                         .navigate(&url)

@@ -89,6 +89,7 @@ pub fn app_op(input: &mut &str) -> winnow::Result<AppOp> {
         "restart".value(AppOp::Restart),
         "launch".value(AppOp::Launch),
         "background".value(AppOp::Background),
+        "activate".value(AppOp::Activate),
     ))
     .parse_next(input)
 }

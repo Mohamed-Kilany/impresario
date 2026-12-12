@@ -38,6 +38,9 @@ const ACTION_ROWS: &[&[Verb]] = &[
     &[Verb::AppTerminate],
     &[Verb::AppRestart],
     &[Verb::AppBackground],
+    &[Verb::AppActivate],
+    &[Verb::SystemNotifications],
+    &[Verb::SystemSettings],
     &[Verb::Wait],
 ];
 

@@ -236,6 +236,12 @@ interface DriverExtras {
     /** `app background`: sends the app under test to the background. */
     fun putInBackground(appId: String): Boolean = false
 
+    /** `system notifications`: expands the OS notification shade. */
+    fun openNotifications(): Boolean = false
+
+    /** `system settings`: opens the OS settings surface. */
+    fun openSettings(): Boolean = false
+
     /** MediaSession/audio state for a player probe (TASK-3 section 6.2). */
     fun mediaSnapshot(): MediaSnapshot? = null
 

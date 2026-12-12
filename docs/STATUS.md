@@ -55,6 +55,42 @@ for the transport, inspector and the 107-step suite. Reachability alone closes
 no HD item; the 2026-10-29 runs are native install/launch/CDP and player-state
 probe acceptances.
 
+## Device-first inspector and system actions (2026-12-12)
+
+I-227/I-228 make the inspector device-first and add cross-platform system
+automation:
+
+- `impresario inspector --app` and `POST /api/attach` no longer require an
+  app. `GET /api/apps` lists the configured apps, and `POST /api/app`
+  launches/activates/backgrounds/terminates one on the attached device through
+  the shared `Agent.Session`, using the additive `AppControl.app_id`.
+  `/api/status` reports the current `app` and the platform's `system_actions`;
+  the SPA has an app picker plus Launch/Activate/Home/Terminate and
+  Notifications/Settings buttons.
+- `AppOp.ACTIVATE` (5) brings a running app forward without a cold start
+  (Android launcher intent without force-stop, Apple `XCUIApplication.activate`).
+- `system notifications | settings` maps to `SystemControl` (field 17) and
+  the `SYSTEM_CONTROL` capability (14). The planner rejects unsupported
+  platforms (`IMP-DSL-013`), the master checks the capability, and the
+  executor answers `UNSUPPORTED_ACTION` when the device refuses. Android
+  implements both via its instrumented shell; `androidtv` notifications are
+  limited (vendor shade). Apple implements Settings through
+  `com.apple.Preferences` / `com.apple.TVSettings` (I-228); Notification Center
+  is refused honestly. The CDP connector refuses both.
+- I-228 makes the Apple session device-first: an empty `app_id` targets
+  `com.apple.springboard` on iOS and `com.apple.PineBoard` on tvOS, so the home
+  screen, system dialogs and Settings are inspectable without pinning an app.
+  Apple now switches apps in-session by retargeting XCUITest; `app background`
+  (SPA **Home**) returns to the OS surface and drops cached inspector handles.
+  The native TV transports own the app process, so live switching on
+  `webos`/`tizen` still returns `APP_SWITCH_REQUIRES_ATTACH` (HTTP 409) and the
+  SPA re-attaches; `web` switches live by navigating to the app's URL.
+
+Verified: no device was reachable during this pass, so **no hardware result
+is claimed**. The Rust, Kotlin, Swift and SPA checks are CI-gated; the
+compile/test run IDs and any green result are added here after the PR runs.
+Until then the behavior is unit-tested only and tracked as INS-R15.
+
 ## Security and dependency automation (2026-12-11)
 
 I-224 adds the checks that fit this repository: CodeQL for Rust
