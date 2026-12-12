@@ -22,7 +22,7 @@ wasm = []
 aes = "0.9.0"
 aes-gcm = "0.11.1"
 async-trait = "0.1.89"
-base64 = "0.22.1"
+base64 = "0.23.1"
 cbc = { version = "0.2.0", features = ["alloc"] }
 futures = "0.3.32"
 hex = "0.4.3"
