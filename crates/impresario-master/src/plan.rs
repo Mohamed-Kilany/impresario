@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use impresario_core::apps::AppConfig;
 use impresario_core::ast::{
     ActDecl, ActionVerb, ActorFilterKind, AppOp, CheckCondition, PerformDecl, PlayFile,
-    PlayerCheck, SceneFile, ShowingCheck, StageDecl, StageItem, Step, StepKind,
+    PlayerCheck, SceneFile, ShowingCheck, StageDecl, StageItem, Step, StepKind, SystemAction,
 };
 use impresario_core::command::{
     ActionType, CheckKind, Command, KeyPress, ProbeCommand, RunAction, ValidateCheck,
@@ -1597,6 +1597,7 @@ fn compile_step(
                     AppOp::Terminate => support::Verb::AppTerminate,
                     AppOp::Restart => support::Verb::AppRestart,
                     AppOp::Background => support::Verb::AppBackground,
+                    AppOp::Activate => support::Verb::AppActivate,
                 };
                 check_verb_support(verb, &action.span, ctx, &mut diagnostics);
                 Ok(PlannedStep {
@@ -1607,7 +1608,23 @@ fn compile_step(
                     command: Some(Command::AppControl {
                         op: *op,
                         clear_data: false,
+                        app_id: String::new(),
                     }),
+                    work: PlannedWork::Wire,
+                })
+            }
+            ActionVerb::System { target: system } => {
+                let verb = match system {
+                    SystemAction::Notifications => support::Verb::SystemNotifications,
+                    SystemAction::Settings => support::Verb::SystemSettings,
+                };
+                check_verb_support(verb, &action.span, ctx, &mut diagnostics);
+                Ok(PlannedStep {
+                    span: step.span.clone(),
+                    source_text: step.source_text.clone(),
+                    label: format!("system {}", system.as_str()),
+                    timeout_ms,
+                    command: Some(Command::SystemControl { action: *system }),
                     work: PlannedWork::Wire,
                 })
             }
@@ -2292,6 +2309,7 @@ pub fn app_start_command(first_of_run: bool, clear_data: bool) -> Command {
             AppOp::Restart
         },
         clear_data,
+        app_id: String::new(),
     }
 }
 

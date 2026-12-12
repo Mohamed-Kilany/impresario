@@ -9,7 +9,7 @@ use std::path::Path;
 use super::{parse_play, parse_scene, parse_theatre, ParseOutcome};
 use crate::ast::{
     ActionVerb, AppOp, Check, CheckCondition, Direction, PlayFile, SceneFile, StageItem, Step,
-    StepKind, TheatreFile,
+    StepKind, SystemAction, TheatreFile,
 };
 use crate::diag::{Code, Diagnostics};
 use crate::keys::RemoteKey;
@@ -540,6 +540,9 @@ fn key_wait_screenshot_and_app_verbs() {
         "Action: app terminate",
         "Action: app restart",
         "Action: app background",
+        "Action: app activate",
+        "Action: system notifications",
+        "Action: system settings",
     ]));
     let all = theatre_steps(&theatre);
     match action(all[0]) {
@@ -580,6 +583,18 @@ fn key_wait_screenshot_and_app_verbs() {
     match action(all[8]) {
         ActionVerb::App { op } => assert_eq!(*op, AppOp::Background),
         other => panic!("expected App, got {other:?}"),
+    }
+    match action(all[9]) {
+        ActionVerb::App { op } => assert_eq!(*op, AppOp::Activate),
+        other => panic!("expected App, got {other:?}"),
+    }
+    match action(all[10]) {
+        ActionVerb::System { target } => assert_eq!(*target, SystemAction::Notifications),
+        other => panic!("expected System, got {other:?}"),
+    }
+    match action(all[11]) {
+        ActionVerb::System { target } => assert_eq!(*target, SystemAction::Settings),
+        other => panic!("expected System, got {other:?}"),
     }
 }
 

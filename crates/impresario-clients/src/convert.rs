@@ -6,7 +6,7 @@
 //! exception is log severity, which is read leniently: log reading must never
 //! fail a session.
 
-use impresario_core::ast::{AppOp, Direction};
+use impresario_core::ast::{AppOp, Direction, SystemAction};
 use impresario_core::command::{
     ActionType, CheckKind, Command, CommandOutcome, KeyPress, ProbeCommand, RunAction,
     ValidateCheck, WireError, WireErrorCode,
@@ -204,6 +204,15 @@ pub fn app_op_to_proto(op: AppOp) -> pb::AppOp {
         AppOp::Terminate => pb::AppOp::Terminate,
         AppOp::Restart => pb::AppOp::Restart,
         AppOp::Background => pb::AppOp::Background,
+        AppOp::Activate => pb::AppOp::Activate,
+    }
+}
+
+#[must_use]
+pub fn system_action_to_proto(action: SystemAction) -> pb::SystemAction {
+    match action {
+        SystemAction::Notifications => pb::SystemAction::OpenNotifications,
+        SystemAction::Settings => pb::SystemAction::OpenSettings,
     }
 }
 
@@ -698,9 +707,17 @@ pub fn command_to_proto(command: &Command, command_id: &str, timeout_ms: u32) ->
         Command::Screenshot { label } => pb::command::Body::Screenshot(pb::Screenshot {
             label: label.clone(),
         }),
-        Command::AppControl { op, clear_data } => pb::command::Body::AppControl(pb::AppControl {
+        Command::AppControl {
+            op,
+            clear_data,
+            app_id,
+        } => pb::command::Body::AppControl(pb::AppControl {
             op: app_op_to_proto(*op) as i32,
             clear_data: *clear_data,
+            app_id: app_id.clone(),
+        }),
+        Command::SystemControl { action } => pb::command::Body::SystemControl(pb::SystemControl {
+            action: system_action_to_proto(*action) as i32,
         }),
         Command::Cancel { target_command_id } => pb::command::Body::Cancel(pb::Cancel {
             target_command_id: target_command_id.clone(),
@@ -980,6 +997,7 @@ mod tests {
             &Command::AppControl {
                 op: AppOp::Restart,
                 clear_data: true,
+                app_id: String::new(),
             },
             "a",
             0,
@@ -989,6 +1007,34 @@ mod tests {
         };
         assert_eq!(app.op, pb::AppOp::Restart as i32);
         assert!(app.clear_data);
+        assert!(app.app_id.is_empty());
+
+        let proto = command_to_proto(
+            &Command::AppControl {
+                op: AppOp::Activate,
+                clear_data: false,
+                app_id: "com.example.other".to_string(),
+            },
+            "a2",
+            0,
+        );
+        let Some(pb::command::Body::AppControl(app)) = &proto.body else {
+            panic!("expected an app_control body");
+        };
+        assert_eq!(app.op, pb::AppOp::Activate as i32);
+        assert_eq!(app.app_id, "com.example.other");
+
+        let proto = command_to_proto(
+            &Command::SystemControl {
+                action: SystemAction::Notifications,
+            },
+            "s",
+            0,
+        );
+        let Some(pb::command::Body::SystemControl(system)) = &proto.body else {
+            panic!("expected a system_control body");
+        };
+        assert_eq!(system.action, pb::SystemAction::OpenNotifications as i32);
 
         let proto = command_to_proto(&Command::KeyPress(KeyPress::new(RemoteKey::Ok, 2)), "k", 0);
         let Some(pb::command::Body::KeyPress(press)) = &proto.body else {

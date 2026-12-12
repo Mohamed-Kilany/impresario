@@ -70,7 +70,7 @@ input:focus, select:focus, button:focus { outline: 1px solid var(--accent); outl
 
 .brand { font-weight: 600; letter-spacing: 0.02em; }
 .brand span { color: var(--accent); font-weight: 400; }
-.device-picker, .top-actions { display: flex; align-items: center; gap: 8px; }
+.device-picker, .top-actions, .app-picker { display: flex; align-items: center; gap: 8px; }
 .top-actions { margin-left: auto; }
 
 .pill {

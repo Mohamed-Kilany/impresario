@@ -345,7 +345,8 @@ action       = string , "=>" , piece , [ tmo ]                        (* shortha
              | "keyboard" , "hide"
              | "wait"      , duration
              | "screenshot", string
-             | "app"       , ( "launch" | "terminate" | "restart" | "background" ) ;
+             | "app"       , ( "launch" | "terminate" | "restart" | "background" | "activate" )
+             | "system"    , ( "notifications" | "settings" ) ;
 check-line   = "Check:" , ( probe-check | piece , [ cond ] ) , [ tmo ] , EOL ;
 probe-check  = [ "not" ] , "Showing" , "=>" , piece , [ "with" , show-opt , { "," , show-opt } ]
              | "Player" , "=>" , piece , { player-term } , [ "with" , assertion , { "," , assertion } ] ;
@@ -476,9 +477,40 @@ in [PARITY.md](PARITY.md).
 
 ### App control
 
-`app launch | terminate | restart` maps to `AppControl`. Support per
-platform is part of the parity matrix; `restart` is implemented as
-terminate + launch by the executors.
+`app launch | terminate | restart | background | activate` maps to
+`AppControl`. Support per platform is part of the parity matrix; `restart` is
+implemented as terminate + launch by the executors. `activate` brings an
+already-running app to the foreground without wiping its state (iOS/tvOS use
+`XCUIApplication.activate`, Android starts the launcher intent without a
+force-stop); on the web runtimes it is "navigate", like `launch`.
+
+The inspector can switch apps at runtime (`POST /api/app`) without a new
+attachment: the master sends `AppControl{LAUNCH|ACTIVATE|TERMINATE|BACKGROUND}`
+with the additive per-command `app_id` (Android package, Apple bundle id, web
+URL). The field is empty on the run path, so the session's app under test keeps
+its exact behavior. Web runtimes switch by navigating to the per-command URL;
+Apple retargets XCUITest to the named bundle and `background` returns to
+SpringBoard/PineBoard; the native TV transports own the app process, so a
+different app there returns `APP_SWITCH_REQUIRES_ATTACH` and the inspector
+re-attaches. `terminate` stays in-session everywhere the executor supports it.
+
+### System control
+
+`system notifications | settings` maps to the additive `SystemControl`
+command. It is a real OS action, gated three times: the planner rejects
+unsupported platforms with `IMP-DSL-013` (see PARITY.md), the master checks
+the `SYSTEM_CONTROL` handshake capability, and the executor answers
+`UNSUPPORTED_ACTION` when the device refuses. Android implements both through
+the instrumented shell (`cmd statusbar expand-notifications`,
+`am start -a android.settings.SETTINGS`). Apple supports `settings` by
+launching `com.apple.Preferences` (iOS) / `com.apple.TVSettings` (tvOS) and
+retargets the snapshot plane to it (I-228); Notification Center has no reliable
+XCUITest surface and stays unsupported. The CDP connector refuses OS panels.
+
+```text
+Action: system notifications
+Action: system settings
+```
 
 ### Secrets
 

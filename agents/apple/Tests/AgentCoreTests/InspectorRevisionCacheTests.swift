@@ -55,6 +55,20 @@ final class InspectorRevisionCacheTests: XCTestCase {
         XCTAssertNil(cache.handles(revision: 0))
     }
 
+    func testResetForgetsEveryRevision() throws {
+        var cache = InspectorRevisionCache<Int>()
+        cache.store(revision: 1, handles: [1: 11])
+        cache.store(revision: 2, handles: [1: 22])
+        XCTAssertEqual(try cache.resolve(revision: 2, nodeID: 1), 22)
+
+        cache.reset()
+
+        XCTAssertNil(cache.handles(revision: 1))
+        XCTAssertThrowsError(try cache.resolve(revision: 2, nodeID: 1)) { error in
+            XCTAssertEqual((error as? AgentError)?.code, .staleElement)
+        }
+    }
+
     func testCaptureOptionsCarryTheRevision() {
         XCTAssertEqual(InspectorCaptureOptions().revision, 0)
         let options = InspectorCaptureOptions(

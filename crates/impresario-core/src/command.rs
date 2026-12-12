@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ast::{AppOp, Direction};
+use crate::ast::{AppOp, Direction, SystemAction};
 use crate::keys::RemoteKey;
 use crate::probe::{Claim, Confidence, ProbeAssertion, ProbeKind, ProbeResult};
 use crate::selectors::Selector;
@@ -294,9 +294,21 @@ pub enum Command {
     RunAction(RunAction),
     ValidateCheck(ValidateCheck),
     KeyPress(KeyPress),
-    Screenshot { label: String },
-    AppControl { op: AppOp, clear_data: bool },
-    Cancel { target_command_id: String },
+    Screenshot {
+        label: String,
+    },
+    AppControl {
+        op: AppOp,
+        clear_data: bool,
+        /// Empty keeps the session's app under test (handshake `app_id`).
+        app_id: String,
+    },
+    SystemControl {
+        action: SystemAction,
+    },
+    Cancel {
+        target_command_id: String,
+    },
     Probe(ProbeCommand),
 }
 
@@ -310,6 +322,7 @@ impl Command {
             Command::KeyPress(_) => "key_press",
             Command::Screenshot { .. } => "screenshot",
             Command::AppControl { .. } => "app_control",
+            Command::SystemControl { .. } => "system_control",
             Command::Cancel { .. } => "cancel",
             Command::Probe(_) => "probe",
         }

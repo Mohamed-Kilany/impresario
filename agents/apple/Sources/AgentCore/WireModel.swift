@@ -249,6 +249,7 @@ public enum AppOpKind: String, Sendable, Equatable, CaseIterable {
     case terminate
     case restart
     case background
+    case activate
 }
 
 public struct RunActionSpec: Sendable, Equatable {
@@ -305,10 +306,31 @@ public struct KeyPressSpec: Sendable, Equatable {
 public struct AppControlSpec: Sendable, Equatable {
     public let op: AppOpKind
     public let clearData: Bool
+    /// Empty keeps the current target (the handshake app under test or the
+    /// OS surface the agent switched to); the additive per-command `app_id`
+    /// wins when present.
+    public let appId: String
 
-    public init(op: AppOpKind, clearData: Bool) {
+    public init(op: AppOpKind, clearData: Bool, appId: String = "") {
         self.op = op
         self.clearData = clearData
+        self.appId = appId
+    }
+}
+
+/// `SystemAction` (additive): OS panels the agent can open without targeting
+/// an app. Apple supports settings; the notification shade has no reliable
+/// XCUITest surface and is refused honestly.
+public enum SystemActionKind: String, Sendable, Equatable, CaseIterable {
+    case notifications
+    case settings
+}
+
+public struct SystemControlSpec: Sendable, Equatable {
+    public let action: SystemActionKind
+
+    public init(action: SystemActionKind) {
+        self.action = action
     }
 }
 
@@ -318,6 +340,7 @@ public enum CommandBody: Sendable, Equatable {
     case keyPress(KeyPressSpec)
     case screenshot
     case appControl(AppControlSpec)
+    case systemControl(SystemControlSpec)
     case probe(ProbeCommandSpec)
     case cancel(target: String)
     case unspecified
@@ -457,6 +480,7 @@ public enum AgentCapability: String, Sendable, Equatable {
     case dpadFocus
     case keyEvents
     case appControl
+    case systemControl
     case probeShowing
     case probePlayer
     case probeDrm
@@ -465,15 +489,16 @@ public enum AgentCapability: String, Sendable, Equatable {
     /// iOS advertises the touch gesture set; tvOS the D-pad set. Both speak
     /// `KEY_EVENTS` (iOS only for `home`, spec 6.2) and both implement the
     /// probe kinds, with the evidence limits recorded in docs/PROBES.md.
-    /// Both also serve the additive `Inspector` service (TASK-INSPECTOR 4.2).
+    /// Both also serve the additive `Inspector` service (TASK-INSPECTOR 4.2)
+    /// and the additive `SYSTEM_CONTROL` surface (Settings only; see I-228).
     public static func forPlatform(_ platform: PlatformKind) -> [AgentCapability] {
         switch platform {
         case .ios:
             return [.logs, .screenshot, .touchGestures, .keyEvents, .appControl,
-                    .probeShowing, .probePlayer, .probeDrm, .inspector]
+                    .systemControl, .probeShowing, .probePlayer, .probeDrm, .inspector]
         case .tvos:
             return [.logs, .screenshot, .dpadFocus, .keyEvents, .appControl,
-                    .probeShowing, .probePlayer, .probeDrm, .inspector]
+                    .systemControl, .probeShowing, .probePlayer, .probeDrm, .inspector]
         }
     }
 }

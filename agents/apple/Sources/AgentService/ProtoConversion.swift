@@ -97,6 +97,7 @@ public enum ProtoConversion {
         case .dpadFocus: return .dpadFocus
         case .keyEvents: return .keyEvents
         case .appControl: return .appControl
+        case .systemControl: return .systemControl
         case .probeShowing: return .probeShowing
         case .probePlayer: return .probePlayer
         case .probeDrm: return .probeDrm
@@ -202,6 +203,8 @@ public enum ProtoConversion {
             body = .probe(try probeCommand(probe))
         case .cancel(let cancel):
             body = .cancel(target: cancel.targetCommandID)
+        case .systemControl(let control):
+            body = .systemControl(try systemControl(control))
         case nil:
             throw AgentError.protocolError("the command has no body")
         }
@@ -359,10 +362,25 @@ public enum ProtoConversion {
         case .terminate: op = .terminate
         case .restart: op = .restart
         case .background: op = .background
+        case .activate: op = .activate
         case .unspecified, .UNRECOGNIZED:
             throw AgentError.protocolError("the app op is unspecified or unknown")
         }
-        return AppControlSpec(op: op, clearData: raw.clearData_p)
+        return AppControlSpec(op: op, clearData: raw.clearData_p, appId: raw.appID)
+    }
+
+    /// Apple's `SYSTEM_CONTROL` surface (I-228): Settings is launched through
+    /// its bundle; notifications have no reliable XCUITest entry point and are
+    /// converted so the executor can refuse them with `UNSUPPORTED_ACTION`.
+    public static func systemControl(_ raw: Impresario_V1_SystemControl) throws -> SystemControlSpec {
+        let action: SystemActionKind
+        switch raw.action {
+        case .openNotifications: action = .notifications
+        case .openSettings: action = .settings
+        case .unspecified, .UNRECOGNIZED:
+            throw AgentError.protocolError("the system action is unspecified or unknown")
+        }
+        return SystemControlSpec(action: action)
     }
 
     // ------------------------------------------------------------------

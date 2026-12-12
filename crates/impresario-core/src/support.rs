@@ -28,6 +28,9 @@ pub enum Verb {
     AppTerminate,
     AppRestart,
     AppBackground,
+    AppActivate,
+    SystemNotifications,
+    SystemSettings,
 }
 
 impl Verb {
@@ -53,6 +56,9 @@ impl Verb {
             Verb::AppTerminate => "app terminate",
             Verb::AppRestart => "app restart",
             Verb::AppBackground => "app background",
+            Verb::AppActivate => "app activate",
+            Verb::SystemNotifications => "system notifications",
+            Verb::SystemSettings => "system settings",
         }
     }
 
@@ -83,6 +89,9 @@ impl Verb {
         Verb::AppTerminate,
         Verb::AppRestart,
         Verb::AppBackground,
+        Verb::AppActivate,
+        Verb::SystemNotifications,
+        Verb::SystemSettings,
     ];
 }
 
@@ -188,6 +197,7 @@ const OK_KEY: &str = "back key";
 const OUTSIDE_TAP: &str = "outside tap";
 const NAVIGATE: &str = "navigate";
 const RELOAD_NAV: &str = "reload/navigate";
+const TV_PANEL: &str = "vendor notification panel";
 
 /// Action support per spec table 6.1 (`key` handled separately per key).
 #[must_use]
@@ -267,6 +277,24 @@ pub fn action_support(platform: Platform, verb: Verb) -> Support {
             Web | WebOs | Tizen => Unsupported,
             _ => Full,
         },
+        Verb::AppActivate => match platform {
+            Web | WebOs | Tizen => Limited(NAVIGATE),
+            _ => Full,
+        },
+        // System panels are OS surfaces. Android reaches both through the
+        // instrumented shell; Apple launches its Settings app and refuses the
+        // notification shade (no reliable XCUITest entry point). The TV
+        // notification shade is vendor-specific, so it is limited rather than
+        // claimed as full.
+        Verb::SystemNotifications => match platform {
+            Android => Full,
+            AndroidTv => Limited(TV_PANEL),
+            Ios | Tvos | Web | WebOs | Tizen => Unsupported,
+        },
+        Verb::SystemSettings => match platform {
+            Android | AndroidTv | Ios | Tvos => Full,
+            Web | WebOs | Tizen => Unsupported,
+        },
     }
 }
 
@@ -306,6 +334,11 @@ pub fn verb_of_action(verb: &crate::ast::ActionVerb) -> Verb {
             crate::ast::AppOp::Terminate => Verb::AppTerminate,
             crate::ast::AppOp::Restart => Verb::AppRestart,
             crate::ast::AppOp::Background => Verb::AppBackground,
+            crate::ast::AppOp::Activate => Verb::AppActivate,
+        },
+        A::System { target } => match target {
+            crate::ast::SystemAction::Notifications => Verb::SystemNotifications,
+            crate::ast::SystemAction::Settings => Verb::SystemSettings,
         },
     }
 }
@@ -385,6 +418,63 @@ mod tests {
         }
         assert!(action_support(Platform::Ios, Verb::AppTerminate).is_supported());
         assert!(action_support(Platform::AndroidTv, Verb::AppBackground).is_supported());
+
+        // app activate behaves like launch on the device families that have a
+        // process model, and re-navigates on web runtimes.
+        for native in [
+            Platform::Android,
+            Platform::AndroidTv,
+            Platform::Ios,
+            Platform::Tvos,
+        ] {
+            assert_eq!(action_support(native, Verb::AppActivate), Support::Full);
+        }
+        for web in [Platform::Web, Platform::WebOs, Platform::Tizen] {
+            assert_eq!(
+                action_support(web, Verb::AppActivate),
+                Support::Limited(NAVIGATE)
+            );
+        }
+
+        // system panels are honest: Android (notifications + settings) and the
+        // Apple Settings app, with the TV shade limited.
+        assert_eq!(
+            action_support(Platform::Android, Verb::SystemNotifications),
+            Support::Full
+        );
+        assert_eq!(
+            action_support(Platform::AndroidTv, Verb::SystemNotifications),
+            Support::Limited(TV_PANEL)
+        );
+        for settings in [
+            Platform::Android,
+            Platform::AndroidTv,
+            Platform::Ios,
+            Platform::Tvos,
+        ] {
+            assert_eq!(
+                action_support(settings, Verb::SystemSettings),
+                Support::Full
+            );
+        }
+        for other in [
+            Platform::Ios,
+            Platform::Tvos,
+            Platform::Web,
+            Platform::WebOs,
+            Platform::Tizen,
+        ] {
+            assert_eq!(
+                action_support(other, Verb::SystemNotifications),
+                Support::Unsupported
+            );
+        }
+        for other in [Platform::Web, Platform::WebOs, Platform::Tizen] {
+            assert_eq!(
+                action_support(other, Verb::SystemSettings),
+                Support::Unsupported
+            );
+        }
 
         // select unsupported on tvos
         assert_eq!(

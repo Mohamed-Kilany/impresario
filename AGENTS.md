@@ -165,7 +165,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `vendor/idevice/PATCHES.md` before touching them. Builds use the committed
   `Cargo.lock`.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-224). Track open work by ID in `REMAINING-TASKS.md`;
+  (current last id is I-228). Track open work by ID in `REMAINING-TASKS.md`;
   record inspector evidence in `INSPECTOR-NOTES.md`; update `docs/STATUS.md`
   with what was verified and where the evidence lives.
 - `docs/STATUS.md`'s "Current priority and parked work (2026-11-04)" header is

@@ -214,6 +214,12 @@ public struct InspectorRevisionCache<Handle> {
 
     public init() {}
 
+    /// Forget every capture, e.g. when the driver retargets to another app or
+    /// the OS surface; node ids from the previous target must not resolve.
+    public mutating func reset() {
+        revisions.removeAll()
+    }
+
     /// Remembers one capture, keeping only the current and previous revisions.
     public mutating func store(revision: UInt64, handles: [UInt64: Handle]) {
         guard revision > 0 else { return }
