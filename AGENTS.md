@@ -219,9 +219,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   SEC-R4/SEC-R5 items (`apple-codesign` zip 2.6.1, rsa 0.9.10,
   `curve25519-dalek` 4.1.3) and four npm dev SEC-R2 items with no upstream fix.
   #45 (`15a99a0`) restored the normal Monday 06:00 UTC weekly schedule and
-  2-PR limit after the burst, and #46 (`f79844a`) cleared the last Gradle
-  group. The remaining burst PRs are #47 (serde patch) and #48 (`sha2`
-  0.10→0.11, a RustCrypto API migration rather than a drive-by bump).
+  2-PR limit after the burst; #46 (`f79844a`) and #47 (`9acf60a`, serde)
+  cleared the burst backlog. Only #48 (`sha2` 0.10→0.11) is open, and it is
+  blocked upstream: it needs `digest` 0.11 while `rsa`/`sha1` still use 0.10.
   yaml-edit, rustls, setup-swift v3 and @types/vscode stay held back by
   `.github/dependabot.yml` until SEC-R3 is done.
 - **Working tree:** only the intentionally untracked `logos/impresario-big.png`.
@@ -233,7 +233,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile and screenshot gaps above still apply.
-- **Next:** hardware-validate INS-R15 when a device is reachable, rebase and
-  merge #47, and plan the `sha2` 0.11 migration before touching #48; clear the
+- **Next:** hardware-validate INS-R15 when a device is reachable, keep #48
+  parked until `rsa`/`sha1` ship `digest` 0.11 support; clear the
   SEC-R2/SEC-R3 migrations and the SEC-R4/SEC-R5 upstream blockers before
   removing any Dependabot ignore or audit allowlist entry.
