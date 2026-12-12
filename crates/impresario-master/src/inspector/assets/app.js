@@ -590,7 +590,7 @@ async function openSystem(action) {
     const data = await api('/api/system', { body: { action } });
     applyStatus(data.status);
     toast(action === 'notifications' ? 'Opened notifications.' : 'Opened settings.');
-    await refreshStatus();
+    await Promise.all([refreshStatus(), refreshApps()]);
     await new Promise((resolve) => setTimeout(resolve, 400));
     await refreshSnapshot();
     loadScreenshot();

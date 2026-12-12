@@ -281,8 +281,9 @@ pub fn action_support(platform: Platform, verb: Verb) -> Support {
             Web | WebOs | Tizen => Limited(NAVIGATE),
             _ => Full,
         },
-        // System panels are OS surfaces. Android reaches them through the
-        // instrumented shell; everything else refuses honestly. The TV
+        // System panels are OS surfaces. Android reaches both through the
+        // instrumented shell; Apple launches its Settings app and refuses the
+        // notification shade (no reliable XCUITest entry point). The TV
         // notification shade is vendor-specific, so it is limited rather than
         // claimed as full.
         Verb::SystemNotifications => match platform {

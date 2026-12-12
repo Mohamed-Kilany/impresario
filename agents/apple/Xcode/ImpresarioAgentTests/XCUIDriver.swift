@@ -179,13 +179,15 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
 
     /// Retarget the snapshot/input plane after an in-session app switch or a
     /// move to the OS surface (I-228). Cached window metrics and inspector
-    /// handles belong to the previous target and must not leak across it.
+    /// handles belong to the previous screen and must not leak across it, even
+    /// when the bundle is unchanged (Home while already on SpringBoard).
     /// The caller holds the driver queue.
     private func switchTarget(to bundleId: String) {
         let next = bundleId == Self.systemBundleId ? "" : bundleId
-        guard next != appId else { return }
-        appId = next
-        app = nil
+        if next != appId {
+            appId = next
+            app = nil
+        }
         cachedWindowFrame = nil
         typedIntoField = false
         inspectorHandles = [:]
