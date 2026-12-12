@@ -186,7 +186,13 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         let next = bundleId == Self.systemBundleId ? "" : bundleId
         if next != appId {
             appId = next
-            app = nil
+            // Keep a live proxy for a named app: `targetCrashed` needs it, and
+            // the OS surface has no proxy of its own.
+            if next.isEmpty {
+                app = nil
+            } else {
+                app = XCUIApplication(bundleIdentifier: next)
+            }
         }
         cachedWindowFrame = nil
         typedIntoField = false
