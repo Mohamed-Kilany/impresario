@@ -7,19 +7,19 @@ version: 2
 # full 5-per-ecosystem quota. CI pushes are limited to master, so a PR branch
 # runs one CI/CodeQL pass per event.
 #
-# TEMPORARY: burst mode runs daily at 15:30 UTC with a 10-PR limit per
-# ecosystem (the SPM setting) to drain the Dependabot backlog. Restore the
-# Monday 06:00 UTC weekly schedule and the 2-PR limit once it is drained.
+# The 2026-12-11 temporary burst (daily, 10 PRs per ecosystem) drained the
+# backlog; the normal Monday 06:00 UTC weekly schedule and 2-PR limit are
+# restored. Re-enable a burst only with a dated owner decision.
 updates:
   - package-ecosystem: github-actions
     directory: /
     target-branch: master
     schedule:
-      # TEMPORARY burst mode; restore weekly Monday after the backlog lands.
-      interval: daily
-      time: "15:30"
+      interval: weekly
+      day: monday
+      time: "06:00"
       timezone: Etc/UTC
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 2
     rebase-strategy: auto
     assignees:
       - Mohamed-Kilany
@@ -50,11 +50,11 @@ updates:
     directory: /
     target-branch: master
     schedule:
-      # TEMPORARY burst mode; restore weekly Monday after the backlog lands.
-      interval: daily
-      time: "15:30"
+      interval: weekly
+      day: monday
+      time: "06:00"
       timezone: Etc/UTC
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 2
     rebase-strategy: auto
     assignees:
       - Mohamed-Kilany
@@ -88,11 +88,11 @@ updates:
     directory: /editors/vscode
     target-branch: master
     schedule:
-      # TEMPORARY burst mode; restore weekly Monday after the backlog lands.
-      interval: daily
-      time: "15:30"
+      interval: weekly
+      day: monday
+      time: "06:00"
       timezone: Etc/UTC
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 2
     rebase-strategy: auto
     versioning-strategy: increase-if-necessary
     assignees:
@@ -125,11 +125,11 @@ updates:
     directory: /agents/android
     target-branch: master
     schedule:
-      # TEMPORARY burst mode; restore weekly Monday after the backlog lands.
-      interval: daily
-      time: "15:30"
+      interval: weekly
+      day: monday
+      time: "06:00"
       timezone: Etc/UTC
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 2
     rebase-strategy: auto
     assignees:
       - Mohamed-Kilany
@@ -154,11 +154,11 @@ updates:
     directory: /sdk/flutter/impresario_flutter
     target-branch: master
     schedule:
-      # TEMPORARY burst mode; restore weekly Monday after the backlog lands.
-      interval: daily
-      time: "15:30"
+      interval: weekly
+      day: monday
+      time: "06:00"
       timezone: Etc/UTC
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 2
     rebase-strategy: auto
     assignees:
       - Mohamed-Kilany
@@ -183,11 +183,11 @@ updates:
     directory: /sdk/flutter/impresario_flutter/example
     target-branch: master
     schedule:
-      # TEMPORARY burst mode; restore weekly Monday after the backlog lands.
-      interval: daily
-      time: "15:30"
+      interval: weekly
+      day: monday
+      time: "06:00"
       timezone: Etc/UTC
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 2
     rebase-strategy: auto
     assignees:
       - Mohamed-Kilany
