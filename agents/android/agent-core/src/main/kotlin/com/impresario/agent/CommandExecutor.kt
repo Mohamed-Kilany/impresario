@@ -11,6 +11,8 @@ import impresario.v1.Impresario.LogLevel
 import impresario.v1.Impresario.ProbeCommand
 import impresario.v1.Impresario.ProbeResult
 import impresario.v1.Impresario.SelectorStrategy
+import impresario.v1.Impresario.SystemAction
+import impresario.v1.Impresario.SystemControl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -71,6 +73,7 @@ class CommandExecutor(
             Command.BodyCase.SCREENSHOT -> screenshot()
             Command.BodyCase.PROBE -> probe(command.probe, timeout)
             Command.BodyCase.APP_CONTROL -> appControl(command.appControl)
+            Command.BodyCase.SYSTEM_CONTROL -> systemControl(command.systemControl)
             Command.BodyCase.CANCEL ->
                 throw AgentException.protocol("cancel commands are handled by the session runner")
             Command.BodyCase.BODY_NOT_SET ->
@@ -524,42 +527,63 @@ class CommandExecutor(
      * Android 16), a WARN goes to the log stream and the reset degrades to a
      * cold start with the old on-disk state (docs/DECISIONS.md I-82).
      */
-    private fun clearDataIfRequested(control: AppControl): Boolean {
+    private fun clearDataIfRequested(control: AppControl, appId: String): Boolean {
         if (!control.clearData && !options.clearAppDataOnRestart) return true
-        if (driver.clearData(options.appId)) return true
+        if (driver.clearData(appId)) return true
         log(
             LogLevel.WARN,
             "agent",
-            "could not clear app data for '${options.appId}': the device refused 'pm clear' " +
+            "could not clear app data for '$appId': the device refused 'pm clear' " +
                 "(shell lacks CLEAR_APP_USER_DATA on some ROMs); the app starts cold with the " +
                 "old on-disk state",
         )
         return false
     }
 
+    /**
+     * Resolve the app a command targets. The additive per-command `app_id`
+     * wins (runtime app switching from the inspector); an empty value keeps
+     * the handshake's app under test, so run-path commands are unchanged.
+     */
+    private fun targetApp(control: AppControl): String =
+        control.appId.ifEmpty { options.appId }
+
     private fun appControl(control: AppControl): Outcome {
+        val appId = targetApp(control)
+        if (appId.isEmpty()) {
+            throw AgentException.protocol(
+                "the session has no app under test and the command named no app_id",
+            )
+        }
         return when (control.op) {
             impresario.v1.Impresario.AppOp.LAUNCH -> {
-                if (!clearDataIfRequested(control)) {
+                if (!clearDataIfRequested(control, appId)) {
                     // The clear was refused: force-stop anyway so the launch
                     // is a cold start (docs/DECISIONS.md I-82).
-                    driver.terminate(options.appId)
+                    driver.terminate(appId)
                 }
-                driver.launch(options.appId, options.isTv)
+                driver.launch(appId, options.isTv)
+                Outcome.Ok()
+            }
+            impresario.v1.Impresario.AppOp.ACTIVATE -> {
+                // Bring an already-running app to the foreground without
+                // wiping state: `am start` on the launcher intent is a no-op
+                // restart when the task is already alive.
+                driver.launch(appId, options.isTv)
                 Outcome.Ok()
             }
             impresario.v1.Impresario.AppOp.TERMINATE -> {
-                driver.terminate(options.appId)
+                driver.terminate(appId)
                 Outcome.Ok()
             }
             impresario.v1.Impresario.AppOp.RESTART -> {
-                driver.terminate(options.appId)
-                clearDataIfRequested(control)
-                driver.launch(options.appId, options.isTv)
+                driver.terminate(appId)
+                clearDataIfRequested(control, appId)
+                driver.launch(appId, options.isTv)
                 Outcome.Ok()
             }
             impresario.v1.Impresario.AppOp.BACKGROUND -> {
-                val backgrounded = extras?.putInBackground(options.appId) == true
+                val backgrounded = extras?.putInBackground(appId) == true
                 if (!backgrounded) {
                     throw AgentException.unsupportedAction(
                         "putting the app under test in the background is not supported by this driver",
@@ -569,6 +593,20 @@ class CommandExecutor(
             }
             else -> throw AgentException.protocol("the app op is unspecified")
         }
+    }
+
+    private fun systemControl(control: SystemControl): Outcome {
+        val opened = when (control.action) {
+            SystemAction.OPEN_NOTIFICATIONS -> extras?.openNotifications() == true
+            SystemAction.OPEN_SETTINGS -> extras?.openSettings() == true
+            else -> throw AgentException.protocol("the system action is unspecified")
+        }
+        if (!opened) {
+            throw AgentException.unsupportedAction(
+                "the driver cannot open the requested system panel",
+            )
+        }
+        return Outcome.Ok()
     }
 
     // ------------------------------------------------------------------

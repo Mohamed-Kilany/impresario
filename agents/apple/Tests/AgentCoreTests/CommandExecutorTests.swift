@@ -940,6 +940,37 @@ final class CommandExecutorTests: XCTestCase {
         XCTAssertEqual(driver.terminations, ["com.example.app"])
     }
 
+    func testActivateBringsTheAppForwardWithoutRelaunching() async {
+        let result = await execute(.appControl(AppControlSpec(op: .activate, clearData: false)))
+        XCTAssertTrue(result.ok, result.error?.message ?? "")
+        XCTAssertEqual(driver.activations, ["com.example.app"])
+        XCTAssertTrue(driver.launches.isEmpty)
+        XCTAssertTrue(driver.terminations.isEmpty)
+    }
+
+    func testAppIdOverridesTheSessionApp() async {
+        let result = await execute(
+            .appControl(AppControlSpec(op: .launch, clearData: false, appId: "com.other.app"))
+        )
+        XCTAssertTrue(result.ok, result.error?.message ?? "")
+        XCTAssertEqual(driver.launches, ["com.other.app"])
+    }
+
+    func testAppControlWithoutAnAppIsAProtocolError() async {
+        let executor = makeExecutor(
+            driver: driver,
+            platform: .ios,
+            appId: "",
+            clock: clock,
+            log: log
+        )
+        let result = await executor.execute(
+            command(.appControl(AppControlSpec(op: .launch, clearData: false)))
+        )
+        XCTAssertFalse(result.ok)
+        XCTAssertEqual(result.error?.code, .protocolViolation)
+    }
+
     func testBackgroundPressesHome() async {
         let result = await execute(.appControl(AppControlSpec(op: .background, clearData: false)))
         XCTAssertTrue(result.ok, result.error?.message ?? "")

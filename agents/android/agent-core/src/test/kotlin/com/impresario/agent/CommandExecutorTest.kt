@@ -14,6 +14,8 @@ import impresario.v1.Impresario.RemoteKey
 import impresario.v1.Impresario.RunAction
 import impresario.v1.Impresario.Selector
 import impresario.v1.Impresario.SelectorStrategy
+import impresario.v1.Impresario.SystemAction
+import impresario.v1.Impresario.SystemControl
 import impresario.v1.Impresario.ValidateCheck
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -752,6 +754,66 @@ class CommandExecutorTest {
             ),
             driver.calls.toList(),
         )
+    }
+
+    @Test
+    fun activateBringsTheAppForwardWithoutRestart() = runBlocking {
+        val driver = FakeDriver()
+        val result = CommandExecutor(driver, phoneOptions).execute(
+            Command.newBuilder().setCommandId("a")
+                .setAppControl(AppControl.newBuilder().setOp(AppOp.ACTIVATE))
+                .build(),
+        )
+        assertTrue(result.ok)
+        assertEquals(listOf("launch:com.example.app:tv=false"), driver.calls.toList())
+    }
+
+    @Test
+    fun appIdOverridesTheSessionApp() = runBlocking {
+        val driver = FakeDriver()
+        val result = CommandExecutor(driver, phoneOptions).execute(
+            Command.newBuilder().setCommandId("a")
+                .setAppControl(
+                    AppControl.newBuilder()
+                        .setOp(AppOp.LAUNCH)
+                        .setAppId("com.other.tv"),
+                )
+                .build(),
+        )
+        assertTrue(result.ok)
+        assertEquals(listOf("launch:com.other.tv:tv=false"), driver.calls.toList())
+    }
+
+    @Test
+    fun systemNotificationsAndSettingsRouteToTheDriver() = runBlocking {
+        val driver = FakeDriver()
+        val executor = CommandExecutor(driver, phoneOptions)
+        val notifications = executor.execute(
+            Command.newBuilder().setCommandId("n")
+                .setSystemControl(SystemControl.newBuilder().setAction(SystemAction.OPEN_NOTIFICATIONS))
+                .build(),
+        )
+        val settings = executor.execute(
+            Command.newBuilder().setCommandId("s")
+                .setSystemControl(SystemControl.newBuilder().setAction(SystemAction.OPEN_SETTINGS))
+                .build(),
+        )
+        assertTrue(notifications.ok)
+        assertTrue(settings.ok)
+        assertEquals(listOf("openNotifications", "openSettings"), driver.calls.toList())
+    }
+
+    @Test
+    fun systemPanelRefusalIsUnsupported() = runBlocking {
+        val driver = FakeDriver()
+        driver.settingsSucceed = false
+        val result = CommandExecutor(driver, phoneOptions).execute(
+            Command.newBuilder().setCommandId("s")
+                .setSystemControl(SystemControl.newBuilder().setAction(SystemAction.OPEN_SETTINGS))
+                .build(),
+        )
+        assertFalse(result.ok)
+        assertEquals(ErrorCode.UNSUPPORTED_ACTION, result.error.code)
     }
 
     @Test

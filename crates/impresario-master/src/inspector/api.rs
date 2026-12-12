@@ -12,7 +12,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
-use impresario_core::ast::Direction;
+use impresario_core::ast::{AppOp, Direction, SystemAction};
 use impresario_core::keys::RemoteKey;
 use impresario_inspector_core::compact::{compact, CompactOptions};
 use impresario_inspector_core::snapshot::{Snapshot, SnapshotNode};
@@ -84,6 +84,7 @@ fn route_get(shared: &Shared, request: &Request) -> Result<Response, ApiError> {
         "/healthz" => Ok(ok(health_json(shared))),
         "/api/status" => Ok(ok(status_json(shared))),
         "/api/devices" => Ok(ok(devices_json(shared))),
+        "/api/apps" => Ok(ok(apps_json(shared))),
         "/api/snapshot" => Ok(ok(snapshot_json(shared, request)?)),
         "/api/view" => Ok(ok(view_json(shared, request)?)),
         "/api/node" => Ok(ok(describe_json(shared, request)?)),
@@ -120,11 +121,72 @@ fn route_post(shared: &Shared, request: &Request) -> Result<Response, ApiError> 
                 .or_else(|| request.param("device").map(str::to_string))
                 .filter(|value| !value.trim().is_empty())
                 .ok_or_else(|| ApiError::bad_request("'device' is required"))?;
+            let app = match body.get("app") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(value)) if !value.trim().is_empty() => Some(value.clone()),
+                Some(_) => {
+                    return Err(ApiError::bad_request(
+                        "'app' must be a configured app name or null",
+                    ));
+                }
+            };
             shared
                 .command(|reply| DeviceCommand::Attach {
                     name: device,
+                    app,
                     reply,
                 })
+                .map_err(device_error)?;
+            Ok(ok(status_json(shared)))
+        }
+        "/api/app" => {
+            let app = match body.get("app") {
+                None => {
+                    return Err(ApiError::bad_request(
+                        "'app' is required (a configured app name or null)",
+                    ));
+                }
+                Some(Value::Null) => None,
+                Some(Value::String(value)) if value.trim().is_empty() => None,
+                Some(Value::String(value)) => Some(value.clone()),
+                Some(_) => {
+                    return Err(ApiError::bad_request(
+                        "'app' must be a configured app name or null",
+                    ));
+                }
+            };
+            let op = match body.get("op").and_then(Value::as_str).unwrap_or("launch") {
+                "launch" => AppOp::Launch,
+                "activate" => AppOp::Activate,
+                "terminate" => AppOp::Terminate,
+                other => {
+                    return Err(ApiError::bad_request(format!(
+                        "unknown app op '{other}' (expected launch, activate or terminate)"
+                    )));
+                }
+            };
+            shared
+                .command(|reply| DeviceCommand::SetApp { app, op, reply })
+                .map_err(device_error)?;
+            Ok(ok(status_json(shared)))
+        }
+        "/api/system" => {
+            let action = match body.get("action").and_then(Value::as_str) {
+                Some("notifications") => SystemAction::Notifications,
+                Some("settings") => SystemAction::Settings,
+                Some(other) => {
+                    return Err(ApiError::bad_request(format!(
+                        "unknown system action '{other}' (expected notifications or settings)"
+                    )));
+                }
+                None => {
+                    return Err(ApiError::bad_request(
+                        "'action' is required (notifications or settings)",
+                    ));
+                }
+            };
+            shared
+                .command(|reply| DeviceCommand::System { action, reply })
                 .map_err(device_error)?;
             Ok(ok(status_json(shared)))
         }
@@ -211,6 +273,8 @@ fn health_json(shared: &Shared) -> Value {
         "workspace": shared.base.display().to_string(),
         "device": status.device,
         "platform": status.platform,
+        "app": shared.current_app(),
+        "system_actions": status.system_actions,
         "attached": status.attached,
         "rev": status.rev,
         "nodes": status.nodes,
@@ -273,8 +337,31 @@ fn devices_json(shared: &Shared) -> Value {
     json!({
         "devices": devices,
         "attached": status.device,
-        "app": &shared.app_name,
+        "app": shared.current_app(),
     })
+}
+
+/// Configured apps with their per-platform ids; the SPA's app switcher reads
+/// this and never hard-codes platform ids.
+fn apps_json(shared: &Shared) -> Value {
+    let apps = shared
+        .apps
+        .iter()
+        .map(|app| {
+            let mut ids = serde_json::Map::new();
+            for (platform, entry) in &app.platforms {
+                if let Some(id) = &entry.id {
+                    ids.insert(platform.as_str().to_string(), Value::String(id.clone()));
+                }
+            }
+            json!({
+                "name": app.name,
+                "description": app.description,
+                "ids": Value::Object(ids),
+            })
+        })
+        .collect::<Vec<_>>();
+    json!({ "apps": apps, "current": shared.current_app() })
 }
 
 fn snapshot_json(shared: &Shared, request: &Request) -> Result<Value, ApiError> {
@@ -557,7 +644,7 @@ fn config_json(shared: &Shared) -> Value {
     json!({
         "inspector": &shared.config.inspector,
         "apps": apps,
-        "app": &shared.app_name,
+        "app": shared.current_app(),
         "scenes_dir": &shared.config.scenes_dir,
         "workspace": shared.base.display().to_string(),
         "limits": {
@@ -692,6 +779,10 @@ fn device_error(message: String) -> ApiError {
         (422, "NOT_SUPPORTED")
     } else if message.starts_with("unknown device") {
         (404, "DEVICE_ERROR")
+    } else if message.starts_with("unknown app") {
+        (404, "UNKNOWN_APP")
+    } else if message.starts_with("APP_SWITCH_REQUIRES_ATTACH") {
+        (409, "APP_SWITCH_REQUIRES_ATTACH")
     } else if message.starts_with("LEASE_READONLY") {
         (409, "LEASE_READONLY")
     } else {

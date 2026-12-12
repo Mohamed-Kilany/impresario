@@ -43,6 +43,7 @@ enum Capability {
   TOUCH_GESTURES = 4; DPAD_FOCUS = 5; PROGRAMMATIC_FOCUS = 6; KEY_EVENTS = 7; APP_CONTROL = 8;
   PROBE_SHOWING = 9; PROBE_PLAYER = 10; PROBE_DRM = 11; NET_METADATA = 12;
   INSPECTOR = 13;                        // additive: Inspector.Snapshot / Inspector.Input
+  SYSTEM_CONTROL = 14;                   // additive: SystemControl commands
 }
 /// One evidence source advertised by an executor (TASK-3 section 3.3).
 message ProbeSourceInfo {
@@ -124,8 +125,25 @@ message KeyPress { RemoteKey key = 1; uint32 repeat = 2; uint32 interval_ms = 3;
 
 message Screenshot { string label = 1; }
 
-enum AppOp { APP_OP_UNSPECIFIED = 0; LAUNCH = 1; TERMINATE = 2; RESTART = 3; BACKGROUND = 4; }
-message AppControl { AppOp op = 1; bool clear_data = 2; }
+enum AppOp { APP_OP_UNSPECIFIED = 0; LAUNCH = 1; TERMINATE = 2; RESTART = 3; BACKGROUND = 4; ACTIVATE = 5; }
+message AppControl {
+  AppOp op = 1;
+  bool clear_data = 2;
+  // Additive: per-command target app (bundle id / package name / web URL).
+  // Empty keeps the session's app under test (handshake options.app_id), so
+  // older executors and every run-path command keep their exact behavior.
+  string app_id = 3;
+}
+
+// ---- System-level automation (additive) ----------------------------------
+// One verb, an explicit support matrix and honest refusal: an executor that
+// cannot open the OS panel answers UNSUPPORTED_ACTION instead of faking it.
+enum SystemAction {
+  SYSTEM_ACTION_UNSPECIFIED = 0;
+  OPEN_NOTIFICATIONS = 1;
+  OPEN_SETTINGS = 2;
+}
+message SystemControl { SystemAction action = 1; }
 
 // ---- Probes (TASK-3 section 3) -------------------------------------------
 // Executors produce evidence; the master/core alone computes PASS/FAIL/
@@ -210,6 +228,7 @@ message Command {
     AppControl app_control = 14;
     Cancel cancel = 15;
     ProbeCommand probe = 16;
+    SystemControl system_control = 17;
   }
 }
 

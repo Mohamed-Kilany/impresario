@@ -202,6 +202,13 @@ public enum ProtoConversion {
             body = .probe(try probeCommand(probe))
         case .cancel(let cancel):
             body = .cancel(target: cancel.targetCommandID)
+        case .systemControl:
+            // Apple advertises no SYSTEM_CONTROL: Notification Center and
+            // Settings are not scriptable from an XCUITest runner, so a
+            // conforming master never sends this. Refuse honestly if one does.
+            throw AgentError.unsupportedAction(
+                "system panels are not scriptable on Apple platforms (docs/PARITY.md)"
+            )
         case nil:
             throw AgentError.protocolError("the command has no body")
         }
@@ -359,10 +366,11 @@ public enum ProtoConversion {
         case .terminate: op = .terminate
         case .restart: op = .restart
         case .background: op = .background
+        case .activate: op = .activate
         case .unspecified, .UNRECOGNIZED:
             throw AgentError.protocolError("the app op is unspecified or unknown")
         }
-        return AppControlSpec(op: op, clearData: raw.clearData_p)
+        return AppControlSpec(op: op, clearData: raw.clearData_p, appId: raw.appID)
     }
 
     // ------------------------------------------------------------------

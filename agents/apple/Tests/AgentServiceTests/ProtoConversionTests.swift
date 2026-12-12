@@ -223,15 +223,18 @@ final class ProtoConversionTests: XCTestCase {
         var raw = Impresario_V1_AppControl()
         raw.op = .restart
         raw.clearData_p = true
+        raw.appID = "com.example.other"
         let spec = try ProtoConversion.appControl(raw)
         XCTAssertEqual(spec.op, .restart)
         XCTAssertTrue(spec.clearData)
+        XCTAssertEqual(spec.appId, "com.example.other")
 
         let ops: [(Impresario_V1_AppOp, AppOpKind)] = [
             (.launch, .launch),
             (.terminate, .terminate),
             (.restart, .restart),
             (.background, .background),
+            (.activate, .activate),
         ]
         for (proto, expected) in ops {
             raw.op = proto
@@ -247,6 +250,15 @@ final class ProtoConversionTests: XCTestCase {
         raw.commandID = "c-1"
         XCTAssertThrowsError(try ProtoConversion.command(raw)) { error in
             XCTAssertEqual((error as? AgentError)?.code, .protocolViolation)
+        }
+    }
+
+    func testSystemControlIsRefusedHonestly() {
+        var raw = Impresario_V1_Command()
+        raw.commandID = "c-2"
+        raw.systemControl = Impresario_V1_SystemControl()
+        XCTAssertThrowsError(try ProtoConversion.command(raw)) { error in
+            XCTAssertEqual((error as? AgentError)?.code, .unsupportedAction)
         }
     }
 

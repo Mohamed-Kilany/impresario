@@ -107,6 +107,9 @@ public nonisolated enum Impresario_V1_Capability: SwiftProtobuf.Enum, Swift.Case
 
   /// additive: Inspector.Snapshot / Inspector.Input
   case inspector // = 13
+
+  /// additive: SystemControl commands
+  case systemControl // = 14
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -129,6 +132,7 @@ public nonisolated enum Impresario_V1_Capability: SwiftProtobuf.Enum, Swift.Case
     case 11: self = .probeDrm
     case 12: self = .netMetadata
     case 13: self = .inspector
+    case 14: self = .systemControl
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -149,6 +153,7 @@ public nonisolated enum Impresario_V1_Capability: SwiftProtobuf.Enum, Swift.Case
     case .probeDrm: return 11
     case .netMetadata: return 12
     case .inspector: return 13
+    case .systemControl: return 14
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -169,6 +174,7 @@ public nonisolated enum Impresario_V1_Capability: SwiftProtobuf.Enum, Swift.Case
     .probeDrm,
     .netMetadata,
     .inspector,
+    .systemControl,
   ]
 
 }
@@ -664,6 +670,7 @@ public nonisolated enum Impresario_V1_AppOp: SwiftProtobuf.Enum, Swift.CaseItera
   case terminate // = 2
   case restart // = 3
   case background // = 4
+  case activate // = 5
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -677,6 +684,7 @@ public nonisolated enum Impresario_V1_AppOp: SwiftProtobuf.Enum, Swift.CaseItera
     case 2: self = .terminate
     case 3: self = .restart
     case 4: self = .background
+    case 5: self = .activate
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -688,6 +696,7 @@ public nonisolated enum Impresario_V1_AppOp: SwiftProtobuf.Enum, Swift.CaseItera
     case .terminate: return 2
     case .restart: return 3
     case .background: return 4
+    case .activate: return 5
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -699,6 +708,48 @@ public nonisolated enum Impresario_V1_AppOp: SwiftProtobuf.Enum, Swift.CaseItera
     .terminate,
     .restart,
     .background,
+    .activate,
+  ]
+
+}
+
+/// ---- System-level automation (additive) ----------------------------------
+/// One verb, an explicit support matrix and honest refusal: an executor that
+/// cannot open the OS panel answers UNSUPPORTED_ACTION instead of faking it.
+public nonisolated enum Impresario_V1_SystemAction: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case openNotifications // = 1
+  case openSettings // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .openNotifications
+    case 2: self = .openSettings
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .openNotifications: return 1
+    case .openSettings: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Impresario_V1_SystemAction] = [
+    .unspecified,
+    .openNotifications,
+    .openSettings,
   ]
 
 }
@@ -1314,6 +1365,23 @@ public nonisolated struct Impresario_V1_AppControl: Sendable {
 
   public var clearData_p: Bool = false
 
+  /// Additive: per-command target app (bundle id / package name). Empty keeps
+  /// the session's app under test (handshake options.app_id), so older
+  /// executors and every run-path command keep their exact behavior.
+  public var appID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Impresario_V1_SystemControl: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var action: Impresario_V1_SystemAction = .unspecified
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1544,6 +1612,14 @@ public nonisolated struct Impresario_V1_Command: Sendable {
     set {body = .probe(newValue)}
   }
 
+  public var systemControl: Impresario_V1_SystemControl {
+    get {
+      if case .systemControl(let v)? = body {return v}
+      return Impresario_V1_SystemControl()
+    }
+    set {body = .systemControl(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Body: Equatable, Sendable {
@@ -1554,6 +1630,7 @@ public nonisolated struct Impresario_V1_Command: Sendable {
     case appControl(Impresario_V1_AppControl)
     case cancel(Impresario_V1_Cancel)
     case probe(Impresario_V1_ProbeCommand)
+    case systemControl(Impresario_V1_SystemControl)
 
   }
 
@@ -1822,6 +1899,9 @@ public nonisolated struct Impresario_V1_InspectorSnapshotRequest: Sendable {
   /// percent (1-100), 0 = 100
   public var screenshotScale: UInt32 = 0
 
+  /// Flutter widget metadata (debug/profile)
+  public var includeWidgets: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2075,6 +2155,25 @@ public nonisolated struct Impresario_V1_InspectorNode: @unchecked Sendable {
     set {_uniqueStorage()._textTruncated = newValue}
   }
 
+  /// Flutter widget-inspector metadata (INS-6.3). Empty outside debug/profile
+  /// Flutter builds or when include_widgets is off.
+  public var widgetType: String {
+    get {_storage._widgetType}
+    set {_uniqueStorage()._widgetType = newValue}
+  }
+
+  /// widget key rendered as text
+  public var widgetKey: String {
+    get {_storage._widgetKey}
+    set {_uniqueStorage()._widgetKey = newValue}
+  }
+
+  /// file:line:column (debug builds)
+  public var sourceLocation: String {
+    get {_storage._sourceLocation}
+    set {_uniqueStorage()._sourceLocation = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2308,7 +2407,7 @@ nonisolated extension Impresario_V1_Platform: SwiftProtobuf._ProtoNameProviding 
 }
 
 nonisolated extension Impresario_V1_Capability: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CAPABILITY_UNSPECIFIED\0\u{1}MULTI_SESSION\0\u{1}LOGS\0\u{1}SCREENSHOT\0\u{1}TOUCH_GESTURES\0\u{1}DPAD_FOCUS\0\u{1}PROGRAMMATIC_FOCUS\0\u{1}KEY_EVENTS\0\u{1}APP_CONTROL\0\u{1}PROBE_SHOWING\0\u{1}PROBE_PLAYER\0\u{1}PROBE_DRM\0\u{1}NET_METADATA\0\u{1}INSPECTOR\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CAPABILITY_UNSPECIFIED\0\u{1}MULTI_SESSION\0\u{1}LOGS\0\u{1}SCREENSHOT\0\u{1}TOUCH_GESTURES\0\u{1}DPAD_FOCUS\0\u{1}PROGRAMMATIC_FOCUS\0\u{1}KEY_EVENTS\0\u{1}APP_CONTROL\0\u{1}PROBE_SHOWING\0\u{1}PROBE_PLAYER\0\u{1}PROBE_DRM\0\u{1}NET_METADATA\0\u{1}INSPECTOR\0\u{1}SYSTEM_CONTROL\0")
 }
 
 nonisolated extension Impresario_V1_SelectorStrategy: SwiftProtobuf._ProtoNameProviding {
@@ -2332,7 +2431,11 @@ nonisolated extension Impresario_V1_RemoteKey: SwiftProtobuf._ProtoNameProviding
 }
 
 nonisolated extension Impresario_V1_AppOp: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0APP_OP_UNSPECIFIED\0\u{1}LAUNCH\0\u{1}TERMINATE\0\u{1}RESTART\0\u{1}BACKGROUND\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0APP_OP_UNSPECIFIED\0\u{1}LAUNCH\0\u{1}TERMINATE\0\u{1}RESTART\0\u{1}BACKGROUND\0\u{1}ACTIVATE\0")
+}
+
+nonisolated extension Impresario_V1_SystemAction: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SYSTEM_ACTION_UNSPECIFIED\0\u{1}OPEN_NOTIFICATIONS\0\u{1}OPEN_SETTINGS\0")
 }
 
 nonisolated extension Impresario_V1_ProbeKind: SwiftProtobuf._ProtoNameProviding {
@@ -2842,7 +2945,7 @@ nonisolated extension Impresario_V1_Screenshot: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Impresario_V1_AppControl: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AppControl"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}op\0\u{3}clear_data\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}op\0\u{3}clear_data\0\u{3}app_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2852,6 +2955,7 @@ nonisolated extension Impresario_V1_AppControl: SwiftProtobuf.Message, SwiftProt
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularEnumField(value: &self.op) }()
       case 2: try { try decoder.decodeSingularBoolField(value: &self.clearData_p) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.appID) }()
       default: break
       }
     }
@@ -2864,12 +2968,46 @@ nonisolated extension Impresario_V1_AppControl: SwiftProtobuf.Message, SwiftProt
     if self.clearData_p != false {
       try visitor.visitSingularBoolField(value: self.clearData_p, fieldNumber: 2)
     }
+    if !self.appID.isEmpty {
+      try visitor.visitSingularStringField(value: self.appID, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Impresario_V1_AppControl, rhs: Impresario_V1_AppControl) -> Bool {
     if lhs.op != rhs.op {return false}
     if lhs.clearData_p != rhs.clearData_p {return false}
+    if lhs.appID != rhs.appID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Impresario_V1_SystemControl: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SystemControl"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}action\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.action) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.action != .unspecified {
+      try visitor.visitSingularEnumField(value: self.action, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Impresario_V1_SystemControl, rhs: Impresario_V1_SystemControl) -> Bool {
+    if lhs.action != rhs.action {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3231,7 +3369,7 @@ nonisolated extension Impresario_V1_Cancel: SwiftProtobuf.Message, SwiftProtobuf
 
 nonisolated extension Impresario_V1_Command: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Command"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{3}timeout_ms\0\u{4}\u{8}run_action\0\u{3}validate_check\0\u{3}key_press\0\u{1}screenshot\0\u{3}app_control\0\u{1}cancel\0\u{1}probe\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{3}timeout_ms\0\u{4}\u{8}run_action\0\u{3}validate_check\0\u{3}key_press\0\u{1}screenshot\0\u{3}app_control\0\u{1}cancel\0\u{1}probe\0\u{3}system_control\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3332,6 +3470,19 @@ nonisolated extension Impresario_V1_Command: SwiftProtobuf.Message, SwiftProtobu
           self.body = .probe(v)
         }
       }()
+      case 17: try {
+        var v: Impresario_V1_SystemControl?
+        var hadOneofValue = false
+        if let current = self.body {
+          hadOneofValue = true
+          if case .systemControl(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.body = .systemControl(v)
+        }
+      }()
       default: break
       }
     }
@@ -3376,6 +3527,10 @@ nonisolated extension Impresario_V1_Command: SwiftProtobuf.Message, SwiftProtobu
     case .probe?: try {
       guard case .probe(let v)? = self.body else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 16)
+    }()
+    case .systemControl?: try {
+      guard case .systemControl(let v)? = self.body else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 17)
     }()
     case nil: break
     }
@@ -3857,7 +4012,7 @@ nonisolated extension Impresario_V1_ShutdownResponse: SwiftProtobuf.Message, Swi
 
 nonisolated extension Impresario_V1_InspectorSnapshotRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".InspectorSnapshotRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}include_system_ui\0\u{3}min_visible_fraction\0\u{3}max_nodes\0\u{3}max_depth\0\u{3}include_raw\0\u{3}include_screenshot\0\u{3}screenshot_only\0\u{3}screenshot_scale\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}include_system_ui\0\u{3}min_visible_fraction\0\u{3}max_nodes\0\u{3}max_depth\0\u{3}include_raw\0\u{3}include_screenshot\0\u{3}screenshot_only\0\u{3}screenshot_scale\0\u{3}include_widgets\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3873,6 +4028,7 @@ nonisolated extension Impresario_V1_InspectorSnapshotRequest: SwiftProtobuf.Mess
       case 6: try { try decoder.decodeSingularBoolField(value: &self.includeScreenshot) }()
       case 7: try { try decoder.decodeSingularBoolField(value: &self.screenshotOnly) }()
       case 8: try { try decoder.decodeSingularUInt32Field(value: &self.screenshotScale) }()
+      case 9: try { try decoder.decodeSingularBoolField(value: &self.includeWidgets) }()
       default: break
       }
     }
@@ -3903,6 +4059,9 @@ nonisolated extension Impresario_V1_InspectorSnapshotRequest: SwiftProtobuf.Mess
     if self.screenshotScale != 0 {
       try visitor.visitSingularUInt32Field(value: self.screenshotScale, fieldNumber: 8)
     }
+    if self.includeWidgets != false {
+      try visitor.visitSingularBoolField(value: self.includeWidgets, fieldNumber: 9)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3915,6 +4074,7 @@ nonisolated extension Impresario_V1_InspectorSnapshotRequest: SwiftProtobuf.Mess
     if lhs.includeScreenshot != rhs.includeScreenshot {return false}
     if lhs.screenshotOnly != rhs.screenshotOnly {return false}
     if lhs.screenshotScale != rhs.screenshotScale {return false}
+    if lhs.includeWidgets != rhs.includeWidgets {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -3967,7 +4127,7 @@ nonisolated extension Impresario_V1_InspectorRect: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Impresario_V1_InspectorNode: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".InspectorNode"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}parent_id\0\u{1}role\0\u{1}name\0\u{1}text\0\u{3}test_id\0\u{3}raw_id\0\u{1}bounds\0\u{3}viewport_bounds\0\u{1}focused\0\u{1}enabled\0\u{1}selected\0\u{1}checked\0\u{1}expanded\0\u{1}pressed\0\u{1}readonly\0\u{1}required\0\u{1}hidden\0\u{1}secure\0\u{3}system_ui\0\u{1}scrollable\0\u{3}can_scroll_backward\0\u{3}can_scroll_forward\0\u{3}scroll_axis\0\u{3}children_hidden_count\0\u{1}raw\0\u{1}value\0\u{1}label\0\u{1}description\0\u{1}placeholder\0\u{1}alt\0\u{1}title\0\u{3}css_selector\0\u{1}xpath\0\u{3}visible_fraction\0\u{3}escapes_clip\0\u{1}depth\0\u{3}text_truncated\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}parent_id\0\u{1}role\0\u{1}name\0\u{1}text\0\u{3}test_id\0\u{3}raw_id\0\u{1}bounds\0\u{3}viewport_bounds\0\u{1}focused\0\u{1}enabled\0\u{1}selected\0\u{1}checked\0\u{1}expanded\0\u{1}pressed\0\u{1}readonly\0\u{1}required\0\u{1}hidden\0\u{1}secure\0\u{3}system_ui\0\u{1}scrollable\0\u{3}can_scroll_backward\0\u{3}can_scroll_forward\0\u{3}scroll_axis\0\u{3}children_hidden_count\0\u{1}raw\0\u{1}value\0\u{1}label\0\u{1}description\0\u{1}placeholder\0\u{1}alt\0\u{1}title\0\u{3}css_selector\0\u{1}xpath\0\u{3}visible_fraction\0\u{3}escapes_clip\0\u{1}depth\0\u{3}text_truncated\0\u{3}widget_type\0\u{3}widget_key\0\u{3}source_location\0")
 
   fileprivate class _StorageClass {
     var _id: UInt64 = 0
@@ -4008,6 +4168,9 @@ nonisolated extension Impresario_V1_InspectorNode: SwiftProtobuf.Message, SwiftP
     var _escapesClip: Bool = false
     var _depth: UInt32 = 0
     var _textTruncated: Bool = false
+    var _widgetType: String = String()
+    var _widgetKey: String = String()
+    var _sourceLocation: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -4056,6 +4219,9 @@ nonisolated extension Impresario_V1_InspectorNode: SwiftProtobuf.Message, SwiftP
       _escapesClip = source._escapesClip
       _depth = source._depth
       _textTruncated = source._textTruncated
+      _widgetType = source._widgetType
+      _widgetKey = source._widgetKey
+      _sourceLocation = source._sourceLocation
     }
   }
 
@@ -4112,6 +4278,9 @@ nonisolated extension Impresario_V1_InspectorNode: SwiftProtobuf.Message, SwiftP
         case 36: try { try decoder.decodeSingularBoolField(value: &_storage._escapesClip) }()
         case 37: try { try decoder.decodeSingularUInt32Field(value: &_storage._depth) }()
         case 38: try { try decoder.decodeSingularBoolField(value: &_storage._textTruncated) }()
+        case 39: try { try decoder.decodeSingularStringField(value: &_storage._widgetType) }()
+        case 40: try { try decoder.decodeSingularStringField(value: &_storage._widgetKey) }()
+        case 41: try { try decoder.decodeSingularStringField(value: &_storage._sourceLocation) }()
         default: break
         }
       }
@@ -4238,6 +4407,15 @@ nonisolated extension Impresario_V1_InspectorNode: SwiftProtobuf.Message, SwiftP
       if _storage._textTruncated != false {
         try visitor.visitSingularBoolField(value: _storage._textTruncated, fieldNumber: 38)
       }
+      if !_storage._widgetType.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._widgetType, fieldNumber: 39)
+      }
+      if !_storage._widgetKey.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._widgetKey, fieldNumber: 40)
+      }
+      if !_storage._sourceLocation.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._sourceLocation, fieldNumber: 41)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -4285,6 +4463,9 @@ nonisolated extension Impresario_V1_InspectorNode: SwiftProtobuf.Message, SwiftP
         if _storage._escapesClip != rhs_storage._escapesClip {return false}
         if _storage._depth != rhs_storage._depth {return false}
         if _storage._textTruncated != rhs_storage._textTruncated {return false}
+        if _storage._widgetType != rhs_storage._widgetType {return false}
+        if _storage._widgetKey != rhs_storage._widgetKey {return false}
+        if _storage._sourceLocation != rhs_storage._sourceLocation {return false}
         return true
       }
       if !storagesAreEqual {return false}

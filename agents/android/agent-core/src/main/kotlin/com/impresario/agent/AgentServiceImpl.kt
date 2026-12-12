@@ -173,6 +173,7 @@ class AgentState(
                     Capability.PROBE_PLAYER,
                     Capability.PROBE_DRM,
                     Capability.INSPECTOR,
+                    Capability.SYSTEM_CONTROL,
                 )
             } else {
                 listOf(
@@ -185,6 +186,7 @@ class AgentState(
                     Capability.PROBE_PLAYER,
                     Capability.PROBE_DRM,
                     Capability.INSPECTOR,
+                    Capability.SYSTEM_CONTROL,
                 )
             }
 

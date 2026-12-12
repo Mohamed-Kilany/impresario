@@ -17,6 +17,15 @@
     <button id="detach" class="secondary" type="button">Detach</button>
     <span id="attach-status" class="pill">disconnected</span>
   </div>
+  <div class="app-picker">
+    <label class="sr-only" for="app-select">App</label>
+    <select id="app-select" aria-label="App"></select>
+    <button id="app-open" class="secondary" type="button" disabled>Launch</button>
+    <button id="app-activate" class="secondary" type="button" disabled>Activate</button>
+    <button id="app-terminate" class="secondary" type="button" disabled>Terminate</button>
+    <button id="system-notifications" class="secondary" type="button" disabled hidden>Notifications</button>
+    <button id="system-settings" class="secondary" type="button" disabled hidden>Settings</button>
+  </div>
   <div class="top-actions">
     <label class="check"><input type="checkbox" id="freeze"> Freeze</label>
     <button id="refresh" class="secondary" type="button">Refresh</button>

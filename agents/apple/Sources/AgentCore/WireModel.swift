@@ -249,6 +249,7 @@ public enum AppOpKind: String, Sendable, Equatable, CaseIterable {
     case terminate
     case restart
     case background
+    case activate
 }
 
 public struct RunActionSpec: Sendable, Equatable {
@@ -305,10 +306,13 @@ public struct KeyPressSpec: Sendable, Equatable {
 public struct AppControlSpec: Sendable, Equatable {
     public let op: AppOpKind
     public let clearData: Bool
+    /// Empty keeps the session's app under test (the handshake option).
+    public let appId: String
 
-    public init(op: AppOpKind, clearData: Bool) {
+    public init(op: AppOpKind, clearData: Bool, appId: String = "") {
         self.op = op
         self.clearData = clearData
+        self.appId = appId
     }
 }
 

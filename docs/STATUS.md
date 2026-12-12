@@ -55,6 +55,37 @@ for the transport, inspector and the 107-step suite. Reachability alone closes
 no HD item; the 2026-10-29 runs are native install/launch/CDP and player-state
 probe acceptances.
 
+## Device-first inspector and system actions (2026-12-12)
+
+I-227 makes the inspector device-first and adds cross-platform system
+automation:
+
+- `impresario inspector --app` and `POST /api/attach` no longer require an
+  app. `GET /api/apps` lists the configured apps, and `POST /api/app`
+  launches/activates/terminates one on the attached device through the shared
+  `Agent.Session`, using the additive `AppControl.app_id`. `/api/status`
+  reports the current `app` and the platform's `system_actions`; the SPA has
+  an app picker and Notifications/Settings buttons.
+- `AppOp.ACTIVATE` (5) brings a running app forward without a cold start
+  (Android launcher intent without force-stop, Apple `XCUIApplication.activate`).
+- `system notifications | settings` maps to `SystemControl` (field 17) and
+  the `SYSTEM_CONTROL` capability (14). The planner rejects unsupported
+  platforms (`IMP-DSL-013`), the master checks the capability, and the
+  executor answers `UNSUPPORTED_ACTION` when the device refuses. Android
+  implements both via its instrumented shell; `androidtv` notifications are
+  limited (vendor shade). Apple and the CDP connector refuse honestly.
+- Apple and the native TV transports bind one app per session, so live
+  switching on `ios`/`tvos`/`webos`/`tizen` returns
+  `APP_SWITCH_REQUIRES_ATTACH` (HTTP 409); the SPA re-attaches with the
+  chosen app. `web` switches live by navigating to the app's URL. Apple also
+  refuses attaching with no app because the XCUITest runner cannot snapshot
+  SpringBoard. This is documented, not silent.
+
+Verified: no device was reachable during this pass, so **no hardware result
+is claimed**. The Rust, Kotlin, Swift and SPA checks are CI-gated; the
+compile/test run IDs and any green result are added here after the PR runs.
+Until then the behavior is unit-tested only and tracked as INS-R15.
+
 ## Security and dependency automation (2026-12-11)
 
 I-224 adds the checks that fit this repository: CodeQL for Rust

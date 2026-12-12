@@ -548,14 +548,14 @@ public final class CommandExecutor: @unchecked Sendable {
     /// another app's sandbox. The host transport reinstalls the app under test
     /// when `options.app_path` is set (`docs/DEVICES.md` §3); with no reinstall
     /// the launch still becomes a cold start and a WARN is logged once.
-    private func clearDataIfRequested(_ control: AppControlSpec) -> Bool {
+    private func clearDataIfRequested(_ control: AppControlSpec, appId: String) -> Bool {
         guard control.clearData || options.clearAppDataOnRestart else { return true }
         if !warnedAboutClearData {
             warnedAboutClearData = true
             log(
                 .warn,
                 "agent",
-                "cannot clear app data for '\(options.appId)' from inside the app under test on " +
+                "cannot clear app data for '\(appId)' from inside the app under test on " +
                     "\(options.platform.rawValue): the sandbox belongs to the device. Configure " +
                     "options.app_path so the host transport reinstalls the app under test " +
                     "(docs/DECISIONS.md I-84); this launch is a cold start with the old container."
@@ -564,21 +564,36 @@ public final class CommandExecutor: @unchecked Sendable {
         return false
     }
 
+    /// The additive per-command `app_id` wins (runtime switching from the
+    /// inspector); empty keeps the handshake's app under test.
+    private func targetApp(_ control: AppControlSpec) -> String {
+        control.appId.isEmpty ? options.appId : control.appId
+    }
+
     private func appControl(_ control: AppControlSpec) async throws -> Outcome {
+        let appId = targetApp(control)
+        guard !appId.isEmpty else {
+            throw AgentError.protocolError(
+                "the session has no app under test and the command named no app_id"
+            )
+        }
         switch control.op {
         case .launch:
-            if !clearDataIfRequested(control) {
-                try driver.terminate(options.appId)
+            if !clearDataIfRequested(control, appId: appId) {
+                try driver.terminate(appId)
             }
-            try driver.launch(options.appId)
+            try driver.launch(appId)
+            return .ok()
+        case .activate:
+            try driver.activate(appId)
             return .ok()
         case .terminate:
-            try driver.terminate(options.appId)
+            try driver.terminate(appId)
             return .ok()
         case .restart:
-            try driver.terminate(options.appId)
-            _ = clearDataIfRequested(control)
-            try driver.launch(options.appId)
+            try driver.terminate(appId)
+            _ = clearDataIfRequested(control, appId: appId)
+            try driver.launch(appId)
             return .ok()
         case .background:
             try driver.pressHome()

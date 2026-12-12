@@ -39,6 +39,7 @@ class AgentStateTest {
         assertTrue(response.capabilitiesList.contains(Capability.SCREENSHOT))
         assertTrue(response.capabilitiesList.contains(Capability.LOGS))
         assertTrue(response.capabilitiesList.contains(Capability.APP_CONTROL))
+        assertTrue(response.capabilitiesList.contains(Capability.SYSTEM_CONTROL))
         assertFalse(response.capabilitiesList.contains(Capability.DPAD_FOCUS))
         assertFalse(response.capabilitiesList.contains(Capability.MULTI_SESSION))
         assertEquals("UiAutomator2", response.device.runtime)

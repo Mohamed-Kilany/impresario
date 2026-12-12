@@ -38,11 +38,12 @@ use impresario_clients::transport::{
     FlutterBridgeConfig,
 };
 use impresario_core::apps::{self, AppConfig};
-use impresario_core::ast::AppOp;
+use impresario_core::ast::{AppOp, SystemAction};
 use impresario_core::command::Command;
 use impresario_core::config::{self, DeviceConfig, ImpresarioConfig, InspectorRunConflict};
 use impresario_core::home::Home;
 use impresario_core::platforms::Platform;
+use impresario_core::support::{self, Verb};
 use impresario_inspector_core::compact::{compact, CompactOptions};
 use impresario_inspector_core::diff::{apply_plan, plan_update, UpdatePlan};
 use impresario_inspector_core::prune::{prune_snapshot, PruningOptions};
@@ -88,7 +89,8 @@ pub struct InspectorArgs {
     /// Device name to attach at startup (default: the first configured device).
     #[arg(long, value_name = "NAME")]
     pub device: Option<String>,
-    /// App name from impresario.apps.config to launch/attach.
+    /// Optional app name from impresario.apps.config to launch/attach. Without
+    /// it the inspector attaches device-first; apps can be switched at runtime.
     #[arg(long, value_name = "NAME")]
     pub app: Option<String>,
     /// Port to listen on (0 = any free port, printed on start).
@@ -224,6 +226,25 @@ pub struct AttachmentStatus {
     /// Acquisition path of the last snapshot: `"a"` for the platform
     /// accessibility tree or `"b"` for the opt-in Flutter bridge (INS-6.2).
     pub layer: Option<String>,
+    /// App name the inspector last opened/activated (device-first sessions
+    /// start with no app).
+    pub app: Option<String>,
+    /// System panels the attached platform can open, from the support matrix
+    /// (`impresario_core::support`): the SPA never reimplements the matrix.
+    pub system_actions: Vec<String>,
+}
+
+/// System panels a platform can honestly open (single source: the planner's
+/// support matrix). The SPA renders exactly these.
+fn system_actions_for(platform: Platform) -> Vec<String> {
+    let mut actions = Vec::new();
+    if support::action_support(platform, Verb::SystemNotifications).is_supported() {
+        actions.push("notifications".to_string());
+    }
+    if support::action_support(platform, Verb::SystemSettings).is_supported() {
+        actions.push("settings".to_string());
+    }
+    actions
 }
 
 /// Decide the master-owned revision for a new capture.
@@ -486,6 +507,19 @@ impl Shared {
         status
     }
 
+    /// The app name the inspector is currently working with: the attached
+    /// runtime selection when there is one, else the `--app` default while
+    /// nothing is attached. An attached device that cleared its app reports
+    /// no app even when `--app` was configured.
+    pub(crate) fn current_app(&self) -> Option<String> {
+        let status = self.status();
+        if status.attached {
+            status.app
+        } else {
+            status.app.or_else(|| self.app_name.clone())
+        }
+    }
+
     /// Register one SSE subscriber.
     pub(crate) fn subscribe(&self) -> std::sync::mpsc::Receiver<String> {
         let (sender, receiver) = std::sync::mpsc::channel();
@@ -663,9 +697,25 @@ impl Shared {
 pub(crate) enum DeviceCommand {
     Attach {
         name: String,
+        /// Optional app to open as part of the attach (Apple app switching
+        /// and the device-first UI's "attach with app" path).
+        app: Option<String>,
         reply: oneshot::Sender<Result<(), String>>,
     },
     Detach {
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+    /// Device-first app switching (runtime): launch/activate/terminate a
+    /// configured app through the shared agent session, or clear the
+    /// selection with `None`.
+    SetApp {
+        app: Option<String>,
+        op: AppOp,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+    /// Open an OS panel (notifications/settings) on the attached device.
+    System {
+        action: SystemAction,
         reply: oneshot::Sender<Result<(), String>>,
     },
     Input {
@@ -936,11 +986,17 @@ struct Attachment {
     transport: Box<dyn DeviceTransport>,
     agent: AgentClient,
     session_id: String,
-    /// The `Agent.Session` stream opened to launch the configured app under
-    /// test. It must stay open for the whole attachment: the Apple agent
-    /// releases the handshake session as soon as the stream ends, which would
-    /// invalidate the `Inspector` RPCs that share its session id.
+    /// Handshake capabilities of this executor (copied: the handshake value
+    /// itself is not stored on the attachment).
+    capabilities: Vec<Capability>,
+    /// The `Agent.Session` stream used for `AppControl`. Opened at connect
+    /// when an app was requested, or lazily on the first runtime switch. It
+    /// must stay open for the whole attachment: the Apple agent releases the
+    /// handshake session as soon as the stream ends, which would invalidate
+    /// the `Inspector` RPCs that share its session id.
     app_session: Option<AgentSession>,
+    /// App name last opened/activated through this attachment.
+    current_app: Option<String>,
     inspector: InspectorClient,
     /// Opt-in Flutter Layer B bridge endpoint for this attachment.
     bridge: Option<FlutterLayerB>,
@@ -949,6 +1005,27 @@ struct Attachment {
     /// INS-R2 interactive lease. Dropping it (detach/shutdown) releases the
     /// device without touching a preempting run's lease.
     lease: lease::InspectorGuard,
+}
+
+impl Attachment {
+    fn has(&self, capability: Capability) -> bool {
+        self.capabilities.contains(&capability)
+    }
+
+    /// Open the shared `Agent.Session` stream on first use.
+    async fn control_session(&mut self) -> Result<&AgentSession, String> {
+        if self.app_session.is_none() {
+            let session = self
+                .agent
+                .open_session(&self.session_id, SessionOptions::default())
+                .await
+                .map_err(|error| format!("cannot open the agent session: {error}"))?;
+            self.app_session = Some(session);
+        }
+        self.app_session
+            .as_ref()
+            .ok_or_else(|| "the agent session is unavailable".to_string())
+    }
 }
 
 /// The actor ticker must acquire unless in-page push is proven active.
@@ -966,15 +1043,17 @@ struct Actor {
 }
 
 impl Actor {
-    async fn attach(&mut self, name: &str) -> Result<(), String> {
+    async fn attach(&mut self, name: &str, app_name: Option<String>) -> Result<(), String> {
         if self
             .attachment
             .as_ref()
             .is_some_and(|attachment| attachment.device.name == name)
         {
-            return Ok(());
+            if app_name.is_none() {
+                return Ok(());
+            }
+            self.detach().await;
         }
-        self.detach().await;
         let device = self
             .shared
             .devices
@@ -982,11 +1061,17 @@ impl Actor {
             .find(|device| device.name == name)
             .cloned()
             .ok_or_else(|| format!("unknown device '{name}'"))?;
-        let app = self
-            .shared
-            .app_name
-            .as_ref()
-            .and_then(|app_name| self.shared.apps.iter().find(|app| &app.name == app_name));
+        let selected = app_name.or_else(|| self.shared.app_name.clone());
+        let app = match selected.as_ref() {
+            Some(name) => Some(
+                self.shared
+                    .apps
+                    .iter()
+                    .find(|app| &app.name == name)
+                    .ok_or_else(|| format!("unknown app '{name}'"))?,
+            ),
+            None => None,
+        };
         // INS-R2: a run already on the device wins according to the configured
         // policy before the inspector opens a transport of its own.
         let store = JobStore::new(&self.shared.home);
@@ -1034,6 +1119,8 @@ impl Actor {
             platform: Some(attachment.device.platform.as_str().to_string()),
             session_id: Some(attachment.session_id.clone()),
             lease: Some(lease),
+            app: attachment.current_app.clone(),
+            system_actions: system_actions_for(attachment.device.platform),
             ..AttachmentStatus::default()
         });
         self.attachment = Some(attachment);
@@ -1092,6 +1179,161 @@ impl Actor {
             error: None,
             ..AttachmentStatus::default()
         });
+    }
+
+    /// Device-first app switching: open/activate/terminate a configured app
+    /// through the shared `Agent.Session`. `None` clears the selection without
+    /// touching the device.
+    ///
+    /// Apple binds the XCUITest runner to one target application and the
+    /// native TV transports own the app process, so launching a *different*
+    /// app there requires a re-attach with the new app. The API refuses
+    /// honestly (the SPA re-attaches) instead of showing one app while
+    /// claiming another. Terminate and same-app activate stay in-session.
+    async fn set_app(&mut self, name: Option<String>, op: AppOp) -> Result<(), String> {
+        self.ensure_interactive("app control").await?;
+        let Some(attachment) = self.attachment.as_mut() else {
+            return Err("no device is attached".to_string());
+        };
+        let Some(name) = name else {
+            attachment.current_app = None;
+            let mut status = self.shared.status();
+            status.app = None;
+            self.shared.set_status(status);
+            return Ok(());
+        };
+        let platform = attachment.device.platform;
+        let switching = attachment.current_app.as_deref() != Some(name.as_str());
+        let needs_attach = matches!(
+            platform,
+            Platform::Ios | Platform::Tvos | Platform::WebOs | Platform::Tizen
+        );
+        if switching && needs_attach {
+            if matches!(op, AppOp::Terminate) {
+                return Err(format!(
+                    "NOT_SUPPORTED: app '{name}' is not the attached target; \
+                     re-attach with it before terminating"
+                ));
+            }
+            return Err(format!(
+                "APP_SWITCH_REQUIRES_ATTACH: this platform binds one app per session; \
+                 re-attach with app '{name}'"
+            ));
+        }
+        let app = self
+            .shared
+            .apps
+            .iter()
+            .find(|app| app.name == name)
+            .cloned()
+            .ok_or_else(|| format!("unknown app '{name}'"))?;
+        let app_id = app
+            .platform_with_fallback(platform)
+            .and_then(|entry| {
+                if matches!(platform, Platform::Web) {
+                    entry.url.clone().or_else(|| entry.id.clone())
+                } else {
+                    entry.id.clone()
+                }
+            })
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| {
+                format!("NOT_SUPPORTED: app '{name}' has no id for platform '{platform}'")
+            })?;
+        if !attachment.has(Capability::AppControl) {
+            return Err("NOT_SUPPORTED: the executor does not advertise APP_CONTROL".to_string());
+        }
+        attachment.control_session().await?;
+        let timeout_ms = u32::try_from(self.shared.config.timeout_default_ms).unwrap_or(u32::MAX);
+        let command = Command::AppControl {
+            op,
+            clear_data: false,
+            app_id,
+        };
+        let Some(session) = attachment.app_session.as_ref() else {
+            return Err("the agent session is unavailable".to_string());
+        };
+        match session
+            .send(&command, timeout_ms, self.shared.config.command_grace_ms)
+            .await
+        {
+            Ok(outcome) if outcome.ok => {}
+            Ok(outcome) => {
+                let detail = outcome
+                    .error
+                    .map(|error| format!("{}: {}", error.code.as_str(), error.message))
+                    .unwrap_or_else(|| "the executor reported a failed app command".to_string());
+                return Err(detail);
+            }
+            Err(error) => return Err(error.to_string()),
+        }
+        attachment.current_app = Some(name.clone());
+        {
+            let mut status = self.shared.status();
+            status.app = Some(name.clone());
+            status.error = None;
+            self.shared.set_status(status);
+        }
+        // The screen changed: capture immediately instead of waiting a tick.
+        if let Err(error) = self.poll(false).await {
+            let mut status = self.shared.status();
+            status.error = Some(error);
+            self.shared.set_status(status);
+        }
+        Ok(())
+    }
+
+    /// Open an OS panel on the attached device. Capability-gated; an executor
+    /// that cannot honestly comply answers `UNSUPPORTED_ACTION` over the wire.
+    async fn system(&mut self, action: SystemAction) -> Result<(), String> {
+        self.ensure_interactive("system control").await?;
+        let Some(attachment) = self.attachment.as_mut() else {
+            return Err("no device is attached".to_string());
+        };
+        if !attachment.has(Capability::SystemControl) {
+            return Err(
+                "NOT_SUPPORTED: the executor does not advertise SYSTEM_CONTROL".to_string(),
+            );
+        }
+        attachment.control_session().await?;
+        let timeout_ms = u32::try_from(self.shared.config.timeout_default_ms).unwrap_or(u32::MAX);
+        let command = Command::SystemControl { action };
+        let Some(session) = attachment.app_session.as_ref() else {
+            return Err("the agent session is unavailable".to_string());
+        };
+        match session
+            .send(&command, timeout_ms, self.shared.config.command_grace_ms)
+            .await
+        {
+            Ok(outcome) if outcome.ok => {}
+            Ok(outcome) => {
+                let detail = outcome
+                    .error
+                    .map(|error| format!("{}: {}", error.code.as_str(), error.message))
+                    .unwrap_or_else(|| "the executor reported a failed system command".to_string());
+                return Err(detail);
+            }
+            Err(error) => return Err(error.to_string()),
+        }
+        if let Err(error) = self.poll(false).await {
+            tracing::debug!(%error, "post-system snapshot failed");
+        }
+        Ok(())
+    }
+
+    /// Reject device-changing actions while a run owns the device read-only
+    /// (mirrors the input path's `LEASE_READONLY`).
+    async fn ensure_interactive(&mut self, what: &str) -> Result<(), String> {
+        self.sync_lease().await?;
+        if let Some(lease) = self.shared.status().lease {
+            if lease.mode == "readonly" {
+                let owner = lease.owner.unwrap_or_else(|| "a run".to_string());
+                return Err(format!(
+                    "LEASE_READONLY: run '{owner}' owns the device; {what} is disabled"
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Reconcile the inspector's interactive lease with the run lease on the
@@ -1329,7 +1571,7 @@ async fn connect(
             return Err(error.to_string());
         }
     };
-    let app_entry = app.and_then(|app| app.platform(device.platform));
+    let app_entry = app.and_then(|app| app.platform_with_fallback(device.platform));
     let mut params = HandshakeParams::new(
         device.name.clone(),
         device.platform,
@@ -1354,6 +1596,21 @@ async fn connect(
             "NOT_SUPPORTED: the executor did not advertise the INSPECTOR capability".to_string(),
         );
     }
+    // Apple's XCUITest runner is bound to one target application and cannot
+    // snapshot SpringBoard; attaching without an app would hand the SPA an
+    // empty view. Refuse fast so the user can pick an app and attach.
+    let has_app = app_entry
+        .and_then(|entry| entry.id.as_deref())
+        .is_some_and(|id| !id.is_empty());
+    if !has_app && matches!(device.platform, Platform::Ios | Platform::Tvos) {
+        let _ = agent.shutdown_session(&handshake.session_id, false).await;
+        let _ = transport.teardown().await;
+        return Err(
+            "NOT_SUPPORTED: the Apple inspector needs an app under test; \
+             choose an app and attach"
+                .to_string(),
+        );
+    }
 
     // Open the configured app under test before the first snapshot. The
     // inspector shares the `Agent` session id, so the `Session` stream that
@@ -1361,6 +1618,7 @@ async fn connect(
     // releases the session and the `Inspector` RPCs would be rejected.
     let app_id = app_entry.and_then(|entry| entry.id.clone());
     let mut app_session = None;
+    let mut current_app = None;
     if let Some(app_id) = app_id.filter(|id| !id.is_empty()) {
         if !handshake.has_capability(Capability::AppControl) {
             let _ = agent.shutdown_session(&handshake.session_id, false).await;
@@ -1387,6 +1645,7 @@ async fn connect(
         let launch = Command::AppControl {
             op: AppOp::Launch,
             clear_data: false,
+            app_id: String::new(),
         };
         match session
             .send(&launch, timeout_ms, shared.config.command_grace_ms)
@@ -1394,6 +1653,7 @@ async fn connect(
         {
             Ok(outcome) if outcome.ok => {
                 tracing::info!(device = %device.name, app = %app_id, "opened the app under test");
+                current_app = app.map(|app| app.name.clone());
                 app_session = Some(session);
             }
             Ok(outcome) => {
@@ -1443,7 +1703,9 @@ async fn connect(
         transport,
         agent,
         session_id: handshake.session_id,
+        capabilities: handshake.capabilities.clone(),
         app_session,
+        current_app,
         inspector,
         bridge,
         push,
@@ -1553,7 +1815,7 @@ async fn run_actor(
         attachment: None,
     };
     if let Some(name) = initial {
-        if let Err(error) = actor.attach(&name).await {
+        if let Err(error) = actor.attach(&name, None).await {
             let mut status = actor.shared.status();
             status.error = Some(error);
             actor.shared.set_status(status);
@@ -1569,13 +1831,21 @@ async fn run_actor(
                     break;
                 };
                 match command {
-                    DeviceCommand::Attach { name, reply } => {
-                        let result = actor.attach(&name).await;
+                    DeviceCommand::Attach { name, app, reply } => {
+                        let result = actor.attach(&name, app).await;
                         let _ = reply.send(result);
                     }
                     DeviceCommand::Detach { reply } => {
                         actor.detach().await;
                         let _ = reply.send(Ok(()));
+                    }
+                    DeviceCommand::SetApp { app, op, reply } => {
+                        let result = actor.set_app(app, op).await;
+                        let _ = reply.send(result);
+                    }
+                    DeviceCommand::System { action, reply } => {
+                        let result = actor.system(action).await;
+                        let _ = reply.send(result);
                     }
                     DeviceCommand::Input { request, reply } => {
                         let result = actor.input(request).await;

@@ -36,6 +36,8 @@ class FakeDriver(
     var clearWorks = true
     var inputTextSucceeds = true
     var backgroundSucceeds = true
+    var notificationsSucceed = true
+    var settingsSucceed = true
     var longPressKeySucceeds = true
     var screenshot = byteArrayOf(1, 2, 3, 4)
 
@@ -186,6 +188,16 @@ class FakeDriver(
     override fun putInBackground(appId: String): Boolean {
         calls.add("putInBackground:$appId")
         return backgroundSucceeds
+    }
+
+    override fun openNotifications(): Boolean {
+        calls.add("openNotifications")
+        return notificationsSucceed
+    }
+
+    override fun openSettings(): Boolean {
+        calls.add("openSettings")
+        return settingsSucceed
     }
 
     override fun targetCrashed(appId: String): Boolean = crash
