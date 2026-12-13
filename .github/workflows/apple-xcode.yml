@@ -6,6 +6,9 @@ name: Apple Xcode
 # the pure-Rust host path (docs/DEVICES.md section 3.3).
 on:
   workflow_dispatch:
+  # `Release artifacts` calls this workflow so the release run builds the
+  # Apple agent from the same commit as the host binaries.
+  workflow_call:
   push:
     branches:
       - master
