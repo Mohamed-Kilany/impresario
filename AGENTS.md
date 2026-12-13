@@ -205,7 +205,15 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   Android 11, `192.168.93.22`) with the CI artifact and agent APKs from run
   `49016306338` at `eefb004`: attach with no app, STC TV -> Home -> Netflix ->
   Home, plus in-session `activate`; evidence in
-  `target/device-setup/androidtv-inspector/evidence/`.
+  `target/device-setup/androidtv-inspector/evidence/`. The same day the Apple TV
+  (`AppleTV6,2`, tvOS 26.6.1 `23L781`, `192.168.93.19`, UDID
+  `1145997adadd761e5d0f48a33f8666e24c4d9491`) passed the device-first path with
+  the same `eefb004` binary and the tvOS products from Apple Xcode
+  `49008279372` at `173d0de`: attach with no app to PineBoard (42 nodes,
+  346 ms), STC TV (`net.gadm.tv`) -> Home -> Netflix (`com.netflix.Netflix`)
+  -> Home -> in-session `activate` -> Home, plus `system settings` (TV
+  Settings, 98 nodes) and the designed `UNSUPPORTED_ACTION` for
+  notifications; evidence in `target/device-setup/appletv-inspector/evidence/`.
 - **Security checks:** `master` is protected and PR-first (I-226); required
   statuses are `all checks`, `Dependency review` and
   `Rust advisories (cargo audit)`. CodeQL, dependency review, Dependabot and
@@ -225,23 +233,25 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `curve25519-dalek` 4.1.3) and four npm dev SEC-R2 items with no upstream fix.
   #45 (`15a99a0`) restored the normal Monday 06:00 UTC weekly schedule and
   2-PR limit after the burst; #46 (`f79844a`) and #47 (`9acf60a`, serde)
-  cleared the burst backlog. Only #48 (`sha2` 0.10→0.11) is open, and it is
-  blocked upstream: it needs `digest` 0.11 while `rsa`/`sha1` still use 0.10.
-  yaml-edit, rustls, setup-swift v3 and @types/vscode stay held back by
-  `.github/dependabot.yml` until SEC-R3 is done.
+  cleared the burst backlog. #48 (`sha2` 0.10→0.11) merged as `716d585` after
+  the Tizen signing module was switched to `rsa` 0.9's re-exported digest-0.10
+  SHA-2 and the inspector formatted its SHA-256 revision by hand. The lock
+  still carries `sha2` 0.10.9 / `rsa` 0.9.10 transitively (`apple-codesign`,
+  `idevice`, `libadb`); moving our direct `rsa` use to 0.10 is a separate
+  crypto migration, not a version-bump prerequisite. The burst/version PR
+  backlog is cleared; yaml-edit, rustls, setup-swift v3 and @types/vscode stay
+  held back by `.github/dependabot.yml` until SEC-R3 is done.
 - **Working tree:** only the intentionally untracked `logos/impresario-big.png`.
 - **Open:** SEC-R2/SEC-R3/SEC-R4/SEC-R5, INS-R14 (committed Playwright plus
   SPA stack migration) and INS-R15 (device-first inspector verification).
-  INS-R15 now has the Android TV hardware pass above, but still needs
-  Apple/iOS-tvOS, webOS/Tizen re-attach, web-switch and
-  notifications/settings checks. The new Apple TV (AppleTV6,2, tvOS 26.6.1
-  `23L781`, `192.168.93.19`) is paired, but Apple execution is blocked on an
-  expired Apple Developer session and the missing personalized `23L781` DDI.
+  INS-R15 now has the Android TV pass (switching/activate) and the Apple TV
+  pass (PineBoard switching/activate, Settings, notifications refusal); it
+  still needs the iOS/SpringBoard check, webOS/Tizen re-attach, the web
+  switch, and Android notifications/settings.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile and screenshot gaps above still apply.
-- **Next:** finish the Apple TV setup (interactive `account login` plus the
-  `23L781` DDI import) and run the Apple device-first/Home/Settings checks;
-  keep #48 parked until `rsa`/`sha1` ship `digest` 0.11 support; clear the
-  SEC-R2/SEC-R3 migrations and the SEC-R4/SEC-R5 upstream blockers before
-  removing any Dependabot ignore or audit allowlist entry.
+- **Next:** run the remaining INS-R15 checks (iOS/SpringBoard, webOS/Tizen
+  re-attach, web switch, Android system panels); clear the SEC-R2/SEC-R3
+  migrations and the SEC-R4/SEC-R5 upstream blockers before removing any
+  Dependabot ignore or audit allowlist entry.
