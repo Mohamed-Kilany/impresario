@@ -392,7 +392,7 @@ fn apps_json(shared: &Shared, request: &Request) -> Result<Value, ApiError> {
 }
 
 /// Apps that can launch on `platform` (none = every configured app).
-fn apps_for_platform<'a>(apps: &'a [AppConfig], platform: Option<Platform>) -> Vec<&'a AppConfig> {
+fn apps_for_platform(apps: &[AppConfig], platform: Option<Platform>) -> Vec<&AppConfig> {
     apps.iter()
         .filter(|app| platform.is_none_or(|platform| app.platform_id(platform).is_some()))
         .collect()
