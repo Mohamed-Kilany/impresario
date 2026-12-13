@@ -528,6 +528,21 @@ impl Shared {
         }
     }
 
+    /// Bundle/package ids of every configured app that supports `platform`.
+    /// The Apple executor uses them to follow an app opened by navigation
+    /// when the session targets SpringBoard/PineBoard (I-230).
+    pub(crate) fn app_ids_for(&self, platform: Platform) -> Vec<String> {
+        let mut ids: Vec<String> = self
+            .apps
+            .iter()
+            .filter_map(|app| app.platform_id(platform))
+            .map(str::to_string)
+            .collect();
+        ids.sort();
+        ids.dedup();
+        ids
+    }
+
     /// Register one SSE subscriber.
     pub(crate) fn subscribe(&self) -> std::sync::mpsc::Receiver<String> {
         let (sender, receiver) = std::sync::mpsc::channel();
@@ -775,6 +790,10 @@ impl Snapshotter {
             // (INS-6.3). Layer A agents ignore the field, and the package only
             // walks the widget tree when it is set.
             include_widgets: true,
+            // The Apple executor follows an app opened by navigation when the
+            // session targets the OS surface (I-230). Other executors ignore
+            // the field (they always snapshot the foreground window).
+            app_ids: self.shared.app_ids_for(self.device.platform),
         };
         // Layer B first (INS-6.2). The bridge is tree-only, so a screenshot
         // request must go to the agent; a failed attempt falls through to
@@ -1235,15 +1254,8 @@ impl Actor {
             .cloned()
             .ok_or_else(|| format!("unknown app '{name}'"))?;
         let app_id = app
-            .platform_with_fallback(platform)
-            .and_then(|entry| {
-                if matches!(platform, Platform::Web) {
-                    entry.url.clone().or_else(|| entry.id.clone())
-                } else {
-                    entry.id.clone()
-                }
-            })
-            .filter(|id| !id.is_empty())
+            .platform_id(platform)
+            .map(str::to_string)
             .ok_or_else(|| {
                 format!("NOT_SUPPORTED: app '{name}' has no id for platform '{platform}'")
             })?;
@@ -1557,6 +1569,9 @@ impl Actor {
             screenshot_only: true,
             screenshot_scale: u32::from(self.shared.config.inspector.screenshot_scale),
             include_widgets: false,
+            // A screenshot-only frame is a screen capture: it has no tree, so
+            // it does not select a capture bundle (I-230).
+            app_ids: Vec::new(),
         };
         tokio::time::timeout(SNAPSHOT_TIMEOUT, inspector.snapshot(&session_id, request))
             .await

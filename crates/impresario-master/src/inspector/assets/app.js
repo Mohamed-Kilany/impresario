@@ -481,10 +481,11 @@ async function pollStatus() {
 
 async function refreshDevices() {
   const data = await api('/api/devices');
+  state.devices = data.devices || [];
   const select = byId('device-select');
   const previous = select.value;
   clear(select);
-  for (const device of data.devices || []) {
+  for (const device of state.devices) {
     const option = document.createElement('option');
     option.value = device.name;
     option.textContent = device.name + ' · ' + device.platform + (device.attached ? ' · attached' : '');
@@ -493,6 +494,21 @@ async function refreshDevices() {
   const wanted = data.attached || previous;
   if (wanted) select.value = wanted;
   if (!select.value && select.options.length > 0) select.selectedIndex = 0;
+}
+
+function selectedPlatform() {
+  const name = byId('device-select').value;
+  const device = (state.devices || []).find((entry) => entry.name === name);
+  return device ? device.platform : '';
+}
+
+async function refreshSelectedDeviceApps() {
+  const platform = selectedPlatform();
+  try {
+    await refreshApps(platform || undefined);
+  } catch (error) {
+    toast(error.message, true);
+  }
 }
 
 async function attachDevice() {
@@ -515,8 +531,9 @@ async function attachDevice() {
   }
 }
 
-async function refreshApps() {
-  const data = await api('/api/apps');
+async function refreshApps(platform) {
+  const query = platform ? '?platform=' + encodeURIComponent(platform) : '';
+  const data = await api('/api/apps' + query);
   const select = byId('app-select');
   const previous = select.value || (data.current || '');
   clear(select);
@@ -3225,6 +3242,7 @@ function applyDelta(delta) {
 
 function bindUi() {
   byId('attach').addEventListener('click', attachDevice);
+  byId('device-select').addEventListener('change', refreshSelectedDeviceApps);
   byId('detach').addEventListener('click', detachDevice);
   byId('app-open').addEventListener('click', () => switchApp('launch'));
   byId('app-activate').addEventListener('click', () => switchApp('activate'));

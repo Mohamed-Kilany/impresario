@@ -1365,9 +1365,9 @@ public nonisolated struct Impresario_V1_AppControl: Sendable {
 
   public var clearData_p: Bool = false
 
-  /// Additive: per-command target app (bundle id / package name). Empty keeps
-  /// the session's app under test (handshake options.app_id), so older
-  /// executors and every run-path command keep their exact behavior.
+  /// Additive: per-command target app (bundle id / package name / web URL).
+  /// Empty keeps the session's app under test (handshake options.app_id), so
+  /// older executors and every run-path command keep their exact behavior.
   public var appID: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -1901,6 +1901,12 @@ public nonisolated struct Impresario_V1_InspectorSnapshotRequest: Sendable {
 
   /// Flutter widget metadata (debug/profile)
   public var includeWidgets: Bool = false
+
+  /// Configured bundle/package ids for the attached platform. When the session
+  /// targets the OS surface (SpringBoard/PineBoard), the Apple executor
+  /// snapshots the app that is frontmost among these, so an app opened by
+  /// navigation (not by AppControl) is still inspected (I-230).
+  public var appIds: [String] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -4012,7 +4018,7 @@ nonisolated extension Impresario_V1_ShutdownResponse: SwiftProtobuf.Message, Swi
 
 nonisolated extension Impresario_V1_InspectorSnapshotRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".InspectorSnapshotRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}include_system_ui\0\u{3}min_visible_fraction\0\u{3}max_nodes\0\u{3}max_depth\0\u{3}include_raw\0\u{3}include_screenshot\0\u{3}screenshot_only\0\u{3}screenshot_scale\0\u{3}include_widgets\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}include_system_ui\0\u{3}min_visible_fraction\0\u{3}max_nodes\0\u{3}max_depth\0\u{3}include_raw\0\u{3}include_screenshot\0\u{3}screenshot_only\0\u{3}screenshot_scale\0\u{3}include_widgets\0\u{3}app_ids\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4029,6 +4035,7 @@ nonisolated extension Impresario_V1_InspectorSnapshotRequest: SwiftProtobuf.Mess
       case 7: try { try decoder.decodeSingularBoolField(value: &self.screenshotOnly) }()
       case 8: try { try decoder.decodeSingularUInt32Field(value: &self.screenshotScale) }()
       case 9: try { try decoder.decodeSingularBoolField(value: &self.includeWidgets) }()
+      case 10: try { try decoder.decodeRepeatedStringField(value: &self.appIds) }()
       default: break
       }
     }
@@ -4062,6 +4069,9 @@ nonisolated extension Impresario_V1_InspectorSnapshotRequest: SwiftProtobuf.Mess
     if self.includeWidgets != false {
       try visitor.visitSingularBoolField(value: self.includeWidgets, fieldNumber: 9)
     }
+    if !self.appIds.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.appIds, fieldNumber: 10)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4075,6 +4085,7 @@ nonisolated extension Impresario_V1_InspectorSnapshotRequest: SwiftProtobuf.Mess
     if lhs.screenshotOnly != rhs.screenshotOnly {return false}
     if lhs.screenshotScale != rhs.screenshotScale {return false}
     if lhs.includeWidgets != rhs.includeWidgets {return false}
+    if lhs.appIds != rhs.appIds {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
