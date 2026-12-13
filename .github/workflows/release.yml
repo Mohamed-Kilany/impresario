@@ -27,6 +27,9 @@ env:
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 5
   GH_TOKEN: ${{ github.token }}
+  # The artifact jobs call `gh run list/download`; pin the repository so they
+  # do not depend on a git checkout being present.
+  GH_REPO: ${{ github.repository }}
 
 jobs:
   macos:
@@ -206,6 +209,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # `gh run list` resolves the repository from the checkout, so this job
+      # needs the same checkout as the Windows job even though it only
+      # downloads an artifact.
+      - uses: actions/checkout@v4
+
       - name: Download the same-SHA CI Android agent build
         run: |
           set -euo pipefail
