@@ -71,6 +71,13 @@ updates:
       # deliberately uses. Moving to aws-lc-rs needs a cross-target native
       # build decision (SEC-R3) before the bump is safe.
       - dependency-name: "rustls"
+      # rsa 0.10 is a breaking crypto/digest migration (SEC-R4) that also
+      # changes the rsa 0.9 API used by the Apple signing stack. The
+      # impresario-apple-auth member declares the 0.9 line without its own
+      # lockfile, so the security-update job fails with
+      # dependency_file_not_supported instead of proposing a usable bump.
+      # Keep the alert tracked in .cargo/audit.toml until that migration.
+      - dependency-name: "rsa"
     groups:
       cargo-security:
         applies-to: security-updates
