@@ -1,24 +1,32 @@
 name: Release artifacts
 
 # Manual packaging for a clean host. The ordinary CI gate already builds and
-# tests the same sources; this workflow only turns the current ref into
-# copyable host binaries so a machine without a Rust toolchain can run
-# Impresario. Trigger it on `master` after a green CI run:
+# tests the same sources; this workflow turns the current ref into copyable
+# host binaries and one bundle with every device agent. Trigger it on `master`
+# after a green CI and Apple Xcode run:
 #
 #   gh workflow run release.yml --ref master
 #
-# The Apple agent bundle is produced by `Apple Xcode` (unsigned; signing and
-# installation stay on the host, docs/DEVICES.md section 3.3).
+# The Windows binaries and Android APKs are the same-SHA `CI` artifacts, so a
+# release never ships a locally rebuilt copy. The Apple agent is built by
+# calling `Apple Xcode` for this same run (unsigned; signing and installation
+# stay on the host, docs/DEVICES.md section 3.3). The final `impresario-release`
+# artifact holds the Windows/macOS host zips, the Android/Apple agent zips and
+# SHA256SUMS.txt.
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
+  # Read the same-SHA CI artifacts (`gh run download`) for the Windows zip and
+  # the Android APKs.
+  actions: read
 
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 5
+  GH_TOKEN: ${{ github.token }}
 
 jobs:
   macos:
@@ -105,10 +113,11 @@ jobs:
           tvOS
           ----
 
-          The Xcode agent bundle is uploaded by the separate `Apple Xcode`
-          workflow as `impresario-apple-unsigned` (tvOS/iOS .app products and
-          .xctestrun files). The unsigned apps cannot be installed directly.
-          On the Mac, import the products and provision signing first:
+          The same release also ships `impresario-apple-unsigned.zip` (tvOS and
+          iOS .app products and .xctestrun files) and
+          `impresario-android-agent.zip` (the three agent APKs). The unsigned
+          Apple apps cannot be installed directly. On the Mac, import the
+          products and provision signing first:
 
             impresario account login
             impresario apple signing provision --name default --platform tvos
@@ -128,5 +137,181 @@ jobs:
           path: |
             impresario-macos-universal.zip
             impresario-macos-universal.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  windows:
+    name: Windows CLI and connector
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the same-SHA CI Windows build
+        run: |
+          set -euo pipefail
+          run_id=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" \
+            --commit "$GITHUB_SHA" --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$run_id"
+          echo "CI run: $run_id"
+          gh run download "$run_id" -n impresario-windows-x64 -D windows
+          find windows -maxdepth 2 -type f
+
+      - name: Assemble archive
+        run: |
+          set -euo pipefail
+          mkdir -p package
+          find windows -type f -name 'impresario*.exe' -exec cp {} package/ \;
+          test -f package/impresario.exe
+          test -f package/impresario-connector.exe
+          cp README.md package/README.md
+          cat > package/INSTALL.txt <<'EOF'
+          Impresario host binaries for Windows (x86_64)
+          =============================================
+
+          Built from the master branch by the `Release artifacts` GitHub workflow
+          from the same CI build that gates the commit. The binaries are not
+          code-signed.
+
+          Install
+          -------
+
+            1. Unzip this archive.
+            2. Move `impresario.exe` and `impresario-connector.exe` to a
+               directory on PATH.
+            3. Verify:
+
+                 impresario --version
+                 impresario doctor
+
+          `impresario` starts `impresario-connector.exe` from the same directory
+          for web targets, so keep them together.
+          EOF
+          (cd package && zip -q -r ../impresario-windows-x64.zip .)
+          sha256sum impresario-windows-x64.zip | tee impresario-windows-x64.zip.sha256
+
+      - name: Upload Windows archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-windows-x64-zip
+          path: |
+            impresario-windows-x64.zip
+            impresario-windows-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  android:
+    name: Android agent APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download the same-SHA CI Android agent build
+        run: |
+          set -euo pipefail
+          run_id=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" \
+            --commit "$GITHUB_SHA" --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$run_id"
+          echo "CI run: $run_id"
+          gh run download "$run_id" -n impresario-android-agent -D android
+
+      - name: Assemble archive
+        run: |
+          set -euo pipefail
+          mkdir -p package
+          find android -type f -name '*.apk' -exec cp {} package/ \;
+          test -f package/agent-debug.apk
+          test -f package/agent-instrumentation-debug.apk
+          test -f package/agent-target-stub-debug.apk
+          cat > package/INSTALL.txt <<'EOF'
+          Impresario Android agent APKs
+          =============================
+
+          Install all three APKs (the instrumentation package runs the agent and
+          the target stub is the fixture app driven by the device suites):
+
+            adb install -r -g agent-debug.apk
+            adb install -r -g agent-instrumentation-debug.apk
+            adb install -r -g agent-target-stub-debug.apk
+
+          The APKs are debug-signed. Device setup and the TV suite are documented
+          in docs/DEVICES.md.
+          EOF
+          (cd package && zip -q -r ../impresario-android-agent.zip .)
+          sha256sum impresario-android-agent.zip | tee impresario-android-agent.zip.sha256
+
+      - name: Upload Android archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-android-agent-zip
+          path: |
+            impresario-android-agent.zip
+            impresario-android-agent.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  apple:
+    name: Apple agent (unsigned)
+    # Builds the tvOS/iOS products in this run, from the same commit, so the
+    # release never falls back to an older Apple Xcode artifact.
+    uses: ./.github/workflows/apple-xcode.yml
+
+  apple-package:
+    name: Apple agent archive
+    needs: apple
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download the unsigned products
+        uses: actions/download-artifact@v4
+        with:
+          name: impresario-apple-unsigned
+          path: apple
+
+      - name: Assemble archive
+        run: |
+          set -euo pipefail
+          find apple -maxdepth 4 -type f | head -40
+          (cd apple && zip -q -r ../impresario-apple-unsigned.zip .)
+          sha256sum impresario-apple-unsigned.zip | tee impresario-apple-unsigned.zip.sha256
+
+      - name: Upload Apple archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-apple-unsigned-zip
+          path: |
+            impresario-apple-unsigned.zip
+            impresario-apple-unsigned.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Bundle release assets
+    needs: [macos, windows, android, apple-package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download the packaged archives
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Collect assets and checksums
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          cp artifacts/impresario-windows-x64-zip/impresario-windows-x64.zip release/
+          cp artifacts/impresario-macos-universal/impresario-macos-universal.zip release/
+          cp artifacts/impresario-android-agent-zip/impresario-android-agent.zip release/
+          cp artifacts/impresario-apple-unsigned-zip/impresario-apple-unsigned.zip release/
+          (cd release && sha256sum -- *.zip | tee SHA256SUMS.txt)
+          ls -lh release
+
+      - name: Upload the release bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-release
+          path: release/*
           if-no-files-found: error
           retention-days: 30
