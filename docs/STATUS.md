@@ -95,6 +95,29 @@ runtime app switching and system-panel behavior remain **unverifiable on
 hardware** (INS-R15); the executor, proto-conversion and support-matrix paths
 are covered by the CI unit tests.
 
+## Android TV device-first switching verified (2026-12-13)
+
+The CI Windows artifact from run `49016306338` at `eefb004` and the same run's
+`impresario-android-agent` APKs were used against the Android TV
+`G03_4K_GB` (Android 11, 1920x1080 @2x, UiAutomator2, `192.168.93.22`).
+`impresario inspector --device androidtv` with no `--app` attached
+device-first: `app:null`, 86 settled nodes, 31 ms acquisition, interactive
+lease, session `dfeb8eab-a91f-408e-9681-b459580cd414`. `POST /api/app` then
+launched STC TV (`com.intigral.jawwytv`; resumed
+`com.intigral.jawwytv/.standalone.StandaloneSplashActivity`), backgrounded it
+to the launcher (`com.google.android.apps.tv.launcherx/.home.HomeActivity`),
+launched Netflix (`com.netflix.ninja`; resumed `com.netflix.ninja/.MainActivity`),
+backgrounded it, activated STC TV in-session, and backgrounded it again. Every
+transition was confirmed independently with
+`adb shell dumpsys activity activities` (`mResumedActivity`) and the inspector
+tree; snapshots, screenshots and `switching-summary-final.json` are in
+`target/device-setup/androidtv-inspector/evidence/`. Caveats: Netflix returns
+`NO_SCREENSHOT` (tree only), and one app-control heartbeat drop after an idle
+period required a clean detach/re-attach. `system notifications|settings` were
+not exercised in this pass. No Apple tvOS result is claimed: the new
+AppleTV6,2 (tvOS 26.6.1, build `23L781`) is paired, but the Apple Developer
+session has expired and the personalized `23L781` DDI is missing.
+
 ## Security and dependency automation (2026-12-11)
 
 I-224 adds the checks that fit this repository: CodeQL for Rust
