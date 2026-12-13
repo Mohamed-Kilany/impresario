@@ -171,6 +171,24 @@ by calling `apple-xcode.yml` as a reusable workflow; it uploads one
 `impresario-release` artifact with `SHA256SUMS.txt`. It has `contents: read`,
 so the GitHub release is published from those artifacts after the run.
 
+The first dispatch (`49113995350` at `9d9becd`) proved the Windows and Apple
+jobs but failed the Android artifact job: it ran `gh run download` before any
+checkout, so git reported `fatal: not a git repository` and no release was
+bundled. #55 (`6a4443d`) added `actions/checkout@v4` to that job and a
+workflow-level `GH_REPO`. Its CI `49115640176` at `da04c5c` passed every job
+plus the aggregate, and release run `49116815296` on `da04c5c` passed all six
+jobs. The `impresario-release` artifact was downloaded to
+`target/release-bundle/master-20261213/`; all four SHA-256 entries verified
+locally and the macOS binaries are fat Mach-O with two architectures
+(arm64 + x86_64). Prerelease
+[`master-20261213`](https://github.com/Mohamed-Kilany/impresario/releases/tag/master-20261213)
+("Master build 2026-12-13 (da04c5c)", tag target `da04c5c`) carries
+`impresario-windows-x64.zip`, `impresario-macos-universal.zip`,
+`impresario-android-agent.zip`, `impresario-apple-unsigned.zip` (both
+`build-ios/` and `build-tvos/` products) and `SHA256SUMS.txt`. Nothing was
+rebuilt outside CI; the release is the same-SHA artifacts plus the packaged
+Apple build.
+
 ## sha2 0.11 migration (2026-12-13)
 
 #48 bumped the workspace `sha2` to 0.11.1 and merged as `716d585` after CI
