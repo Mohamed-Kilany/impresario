@@ -192,7 +192,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-12)
+## Current state (last updated 2026-12-13)
 
 - **Verified:** the inspector P0 merged through the protected gate: #44
   (`173d0de`, final head `fd33712`) and the Dependabot Gradle group #46
@@ -200,7 +200,12 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   Apple Xcode `49006848255` (Swift wire generation and unsigned tvOS/iOS
   builds), audit `49006848237`, dependency review `49006848216` and CodeQL
   `49006848207`. #46 passed CI `49008370505`; its first editor job failed only
-  while downloading VS Code and passed on rerun.
+  while downloading VS Code and passed on rerun. The device-first switching
+  path then passed on hardware 2026-12-13 on the Android TV (`G03_4K_GB`,
+  Android 11, `192.168.93.22`) with the CI artifact and agent APKs from run
+  `49016306338` at `eefb004`: attach with no app, STC TV -> Home -> Netflix ->
+  Home, plus in-session `activate`; evidence in
+  `target/device-setup/androidtv-inspector/evidence/`.
 - **Security checks:** `master` is protected and PR-first (I-226); required
   statuses are `all checks`, `Dependency review` and
   `Rust advisories (cargo audit)`. CodeQL, dependency review, Dependabot and
@@ -226,14 +231,17 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `.github/dependabot.yml` until SEC-R3 is done.
 - **Working tree:** only the intentionally untracked `logos/impresario-big.png`.
 - **Open:** SEC-R2/SEC-R3/SEC-R4/SEC-R5, INS-R14 (committed Playwright plus
-  SPA stack migration) and INS-R15 (device-first inspector verification). The
-  new runtime switching and system-panel paths are implemented and CI-gated
-  but **unverifiable on hardware** this pass; the verification script is in
-  `REMAINING-TASKS.md`.
+  SPA stack migration) and INS-R15 (device-first inspector verification).
+  INS-R15 now has the Android TV hardware pass above, but still needs
+  Apple/iOS-tvOS, webOS/Tizen re-attach, web-switch and
+  notifications/settings checks. The new Apple TV (AppleTV6,2, tvOS 26.6.1
+  `23L781`, `192.168.93.19`) is paired, but Apple execution is blocked on an
+  expired Apple Developer session and the missing personalized `23L781` DDI.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile and screenshot gaps above still apply.
-- **Next:** hardware-validate INS-R15 when a device is reachable, keep #48
-  parked until `rsa`/`sha1` ship `digest` 0.11 support; clear the
+- **Next:** finish the Apple TV setup (interactive `account login` plus the
+  `23L781` DDI import) and run the Apple device-first/Home/Settings checks;
+  keep #48 parked until `rsa`/`sha1` ship `digest` 0.11 support; clear the
   SEC-R2/SEC-R3 migrations and the SEC-R4/SEC-R5 upstream blockers before
   removing any Dependabot ignore or audit allowlist entry.

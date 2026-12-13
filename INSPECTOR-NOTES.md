@@ -890,6 +890,27 @@ harness lives in the ignored `target/` tree, so this is smoke evidence, not a
 committed Playwright suite. TypeScript/Preact/Vite and the committed
 Playwright tests remain INS-R14.
 
+Android TV device-first switching (2026-12-13): the Windows artifact from CI
+`49016306338` at `eefb004` plus that run's `impresario-android-agent` APKs ran
+against `G03_4K_GB` (Android 11, 1920x1080 @2x, UiAutomator2,
+`192.168.93.22`). `impresario inspector --device androidtv` with no `--app`
+attached device-first (`app:null`, 86 settled nodes, 31 ms acquisition,
+interactive lease, session `dfeb8eab-a91f-408e-9681-b459580cd414`). The app ids
+were read from `pm list packages` (`com.intigral.jawwytv` for STC TV and
+`com.netflix.ninja`); `/api/app` launched STC TV, backgrounded it,
+launched Netflix, backgrounded it, activated STC TV and backgrounded it. Each
+step was checked twice: `/api/status` reported the expected `app`
+(`stc-tv` -> null -> `netflix` -> null -> `stc-tv` -> null), and an independent
+`adb shell dumpsys activity activities` read `mResumedActivity` as
+`...jawwytv/.standalone.StandaloneSplashActivity`,
+`...launcherx/.home.HomeActivity`, `com.netflix.ninja/.MainActivity`, the
+launcher, the STC TV splash again and the launcher again. Trees and
+screenshots are under `target/device-setup/androidtv-inspector/evidence/`
+(`switching-summary-final.json` holds the table). Caveats: the Netflix screen
+returned `NO_SCREENSHOT` (the tree was still captured); one app-control
+heartbeat drop after the TV had been idle for several minutes was recovered by
+detach/reattach, not in place; notifications/settings were not exercised.
+
 ---
 
 ## 8. Deviations and risks
