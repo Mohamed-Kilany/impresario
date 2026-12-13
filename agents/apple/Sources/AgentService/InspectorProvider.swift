@@ -79,6 +79,7 @@ public final class InspectorProvider: Impresario_V1_InspectorAsyncProvider, @unc
             includeScreenshot: request.includeScreenshot,
             screenshotScale: Int(request.screenshotScale),
             appId: appId,
+            appIds: request.appIds,
             pixelRatio: info.pixelRatio,
             screenWidthPx: info.screenWidthPx,
             screenHeightPx: info.screenHeightPx,

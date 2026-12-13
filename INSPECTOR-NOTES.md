@@ -930,6 +930,25 @@ every step are under `target/device-setup/appletv-inspector/evidence/`
 (`switching-summary.json`, `system-actions-summary.json`); the XCUITest tree
 is the foreground evidence because Apple has no `dumpsys` equivalent.
 
+Apple navigation follow (2026-12-13, I-230): a follow-up session found that an
+app opened through the TV UI (remote Home tiles, not `POST /api/app`) left the
+tree on PineBoard while the screenshot showed the app. Reproduced on the same
+Apple TV: after `key ok` on the focused Home tile the screenshot changed
+(6.2 MB -> 13.5 MB) but the tree stayed `PineBoard` with 42 nodes. Root cause:
+a device-first session targets the OS proxy and has no `appId`, and Apple has
+no public "frontmost bundle" call. Fix: the master now sends the configured
+bundle ids for the attached platform in the additive
+`InspectorSnapshotRequest.app_ids` (field 10); the XCUITest driver probes
+`XCUIApplication.state` (public API) for the remembered capture target and the
+candidates (plus `com.apple.TVSettings`/`com.apple.Preferences`) and snapshots
+the frontmost one without changing the session target. Node handles resolve
+against the captured bundle, and the revision cache resets when it changes.
+`/api/apps` is also platform-filtered now (and accepts `?platform=`), so the
+SPA refreshes the app picker when the device dropdown changes. Reproduce
+captures are under
+`target/device-setup/appletv-inspector/evidence/repro-navigation/`; hardware
+validation of the fix is pending the CI artifact.
+
 ---
 
 ## 8. Deviations and risks

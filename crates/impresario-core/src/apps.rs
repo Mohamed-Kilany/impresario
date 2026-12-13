@@ -99,6 +99,22 @@ impl AppConfig {
                 .find_map(|candidate| self.platforms.get(candidate))
         })
     }
+
+    /// The launch id an executor needs for `platform`: the exact/fallback
+    /// entry's `id`, or its `url` for the web runtime. Empty values are
+    /// treated as absent so the inspector cannot advertise an unusable app.
+    #[must_use]
+    pub fn platform_id(&self, platform: Platform) -> Option<&str> {
+        self.platform_with_fallback(platform)
+            .and_then(|entry| {
+                if matches!(platform, Platform::Web) {
+                    entry.url.as_deref().or(entry.id.as_deref())
+                } else {
+                    entry.id.as_deref()
+                }
+            })
+            .filter(|id| !id.trim().is_empty())
+    }
 }
 
 /// An apps file (`apps:` list).
@@ -642,5 +658,53 @@ mod tests {
         assert!(!valid_app_id("shop"));
         assert!(!valid_app_id("com..shop"));
         assert!(!valid_app_id(".shop"));
+    }
+
+    #[test]
+    fn platform_id_uses_exact_then_fallback_and_rejects_blank() {
+        let app = AppConfig {
+            name: "demo".to_string(),
+            description: None,
+            platforms: BTreeMap::from([
+                (
+                    Platform::Ios,
+                    AppPlatform {
+                        id: Some("com.example.ios".to_string()),
+                        ..AppPlatform::default()
+                    },
+                ),
+                (
+                    Platform::AndroidTv,
+                    AppPlatform {
+                        id: Some("com.example.tv".to_string()),
+                        ..AppPlatform::default()
+                    },
+                ),
+                (
+                    Platform::Android,
+                    AppPlatform {
+                        id: Some("  ".to_string()),
+                        ..AppPlatform::default()
+                    },
+                ),
+                (
+                    Platform::Web,
+                    AppPlatform {
+                        url: Some("https://example.test".to_string()),
+                        ..AppPlatform::default()
+                    },
+                ),
+            ]),
+            options: AppOptions::default(),
+        };
+        // tvOS has no exact entry: the iOS bundle is the family fallback.
+        assert_eq!(app.platform_id(Platform::Tvos), Some("com.example.ios"));
+        // An exact entry always wins over the fallback.
+        assert_eq!(app.platform_id(Platform::AndroidTv), Some("com.example.tv"));
+        // An exact but blank id is absent, not a fallback to `androidtv`.
+        assert_eq!(app.platform_id(Platform::Android), None);
+        // Only the web runtime treats `url` as the launch id.
+        assert_eq!(app.platform_id(Platform::Web), Some("https://example.test"));
+        assert_eq!(app.platform_id(Platform::WebOs), None);
     }
 }
