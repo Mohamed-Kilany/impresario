@@ -159,6 +159,10 @@ public struct InspectorCaptureOptions: Sendable, Equatable {
     public var includeScreenshot: Bool
     public var screenshotScale: Int
     public var appId: String
+    /// Bundle ids of the configured apps for the platform. When `appId` is
+    /// empty (device-first), the driver snapshots the one that is frontmost
+    /// among these instead of the OS surface (I-230).
+    public var appIds: [String]
     public var pixelRatio: Double
     public var screenWidthPx: Int
     public var screenHeightPx: Int
@@ -174,6 +178,7 @@ public struct InspectorCaptureOptions: Sendable, Equatable {
         includeScreenshot: Bool = false,
         screenshotScale: Int = 100,
         appId: String = "",
+        appIds: [String] = [],
         pixelRatio: Double = 1,
         screenWidthPx: Int = 0,
         screenHeightPx: Int = 0,
@@ -187,6 +192,7 @@ public struct InspectorCaptureOptions: Sendable, Equatable {
         self.includeScreenshot = includeScreenshot
         self.screenshotScale = screenshotScale == 0 ? 100 : min(max(1, screenshotScale), 100)
         self.appId = appId
+        self.appIds = appIds
         self.pixelRatio = pixelRatio > 0 ? pixelRatio : 1
         self.screenWidthPx = screenWidthPx
         self.screenHeightPx = screenHeightPx

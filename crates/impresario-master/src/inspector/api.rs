@@ -12,8 +12,10 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
+use impresario_core::apps::AppConfig;
 use impresario_core::ast::{AppOp, Direction, SystemAction};
 use impresario_core::keys::RemoteKey;
+use impresario_core::platforms::Platform;
 use impresario_inspector_core::compact::{compact, CompactOptions};
 use impresario_inspector_core::snapshot::{Snapshot, SnapshotNode};
 use impresario_locator::{parse as parse_locator, SynthesisOptions};
@@ -84,7 +86,7 @@ fn route_get(shared: &Shared, request: &Request) -> Result<Response, ApiError> {
         "/healthz" => Ok(ok(health_json(shared))),
         "/api/status" => Ok(ok(status_json(shared))),
         "/api/devices" => Ok(ok(devices_json(shared))),
-        "/api/apps" => Ok(ok(apps_json(shared))),
+        "/api/apps" => Ok(ok(apps_json(shared, request)?)),
         "/api/snapshot" => Ok(ok(snapshot_json(shared, request)?)),
         "/api/view" => Ok(ok(view_json(shared, request)?)),
         "/api/node" => Ok(ok(describe_json(shared, request)?)),
@@ -343,16 +345,36 @@ fn devices_json(shared: &Shared) -> Value {
 }
 
 /// Configured apps with their per-platform ids; the SPA's app switcher reads
-/// this and never hard-codes platform ids.
-fn apps_json(shared: &Shared) -> Value {
-    let apps = shared
-        .apps
-        .iter()
+/// this and never hard-codes platform ids. An attached device narrows the list
+/// to apps that have an id for its platform (exact or family fallback), so a
+/// device switch cannot leave the old device's apps in the picker. `platform=`
+/// lets the SPA preview the list for a device that is not attached yet.
+fn apps_json(shared: &Shared, request: &Request) -> Result<Value, ApiError> {
+    let status = shared.status();
+    let requested = request.param("platform").map(str::to_string).or_else(|| {
+        if status.attached {
+            status.platform.clone()
+        } else {
+            None
+        }
+    });
+    let platform = match requested.as_deref() {
+        Some(name) => Some(
+            parse_platform(name)
+                .ok_or_else(|| ApiError::bad_request(format!("unknown platform '{name}'")))?,
+        ),
+        None => None,
+    };
+    let apps = apps_for_platform(&shared.apps, platform)
+        .into_iter()
         .map(|app| {
             let mut ids = serde_json::Map::new();
-            for (platform, entry) in &app.platforms {
+            for (entry_platform, entry) in &app.platforms {
                 if let Some(id) = &entry.id {
-                    ids.insert(platform.as_str().to_string(), Value::String(id.clone()));
+                    ids.insert(
+                        entry_platform.as_str().to_string(),
+                        Value::String(id.clone()),
+                    );
                 }
             }
             json!({
@@ -362,7 +384,26 @@ fn apps_json(shared: &Shared) -> Value {
             })
         })
         .collect::<Vec<_>>();
-    json!({ "apps": apps, "current": shared.current_app() })
+    Ok(json!({
+        "apps": apps,
+        "current": shared.current_app(),
+        "platform": platform.map(|platform| platform.as_str()),
+    }))
+}
+
+/// Apps that can launch on `platform` (none = every configured app).
+fn apps_for_platform(apps: &[AppConfig], platform: Option<Platform>) -> Vec<&AppConfig> {
+    apps.iter()
+        .filter(|app| platform.is_none_or(|platform| app.platform_id(platform).is_some()))
+        .collect()
+}
+
+/// Parse a platform spelling used by the config/DSL (`androidtv`, `tvos`, ...).
+fn parse_platform(name: &str) -> Option<Platform> {
+    Platform::ALL
+        .iter()
+        .copied()
+        .find(|platform| platform.as_str().eq_ignore_ascii_case(name.trim()))
 }
 
 fn snapshot_json(shared: &Shared, request: &Request) -> Result<Value, ApiError> {
@@ -1028,5 +1069,49 @@ mod tests {
         assert!(matches!(parse_key("back"), Ok(RemoteKey::Back)));
         assert!(matches!(parse_key("OK"), Ok(RemoteKey::Ok)));
         assert!(parse_key("teleport").is_err());
+    }
+
+    #[test]
+    fn platform_names_parse_case_insensitively() {
+        assert_eq!(parse_platform("tvOS"), Some(Platform::Tvos));
+        assert_eq!(parse_platform("andROIDtv"), Some(Platform::AndroidTv));
+        assert_eq!(parse_platform("nope"), None);
+    }
+
+    #[test]
+    fn app_picker_filters_by_platform_with_family_fallback() {
+        use impresario_core::apps::{AppOptions, AppPlatform};
+
+        fn app(name: &str, platform: Platform, id: &str) -> AppConfig {
+            AppConfig {
+                name: name.to_string(),
+                description: None,
+                platforms: std::collections::BTreeMap::from([(
+                    platform,
+                    AppPlatform {
+                        id: Some(id.to_string()),
+                        ..AppPlatform::default()
+                    },
+                )]),
+                options: AppOptions::default(),
+            }
+        }
+
+        let apps = vec![
+            app("tvos", Platform::Tvos, "net.gadm.tv"),
+            app("ios", Platform::Ios, "com.example.ios"),
+            app("android", Platform::Android, "com.example.android"),
+        ];
+        let names = |platform| {
+            apps_for_platform(&apps, platform)
+                .into_iter()
+                .map(|app| app.name.as_str())
+                .collect::<Vec<_>>()
+        };
+        // Exact entry first, then the family parent (I-230 apps picker).
+        assert_eq!(names(Some(Platform::Tvos)), vec!["tvos", "ios"]);
+        assert_eq!(names(Some(Platform::AndroidTv)), vec!["android"]);
+        assert_eq!(names(Some(Platform::Web)), Vec::<&str>::new());
+        assert_eq!(names(None), vec!["tvos", "ios", "android"]);
     }
 }

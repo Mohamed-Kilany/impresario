@@ -44,6 +44,14 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     /// inputs target this proxy, so the home screen, Settings and system dialogs
     /// are inspectable in the same session (I-228).
     private var systemApp: XCUIApplication?
+    /// The bundle the last inspector capture actually targeted. A device-first
+    /// session keeps `appId` empty but may snapshot an app the user opened by
+    /// navigation, so node handles resolve against this bundle (I-230). Empty
+    /// means the OS surface.
+    private var captureBundleId = ""
+    /// Proxies used only for the foreground probe; keeping them alive avoids
+    /// recreating a proxy on every polled frame (I-230).
+    private var captureProxies: [String: XCUIApplication] = [:]
     /// Set after a successful type: tvOS owns D-pad focus while its keyboard
     /// session is up. `XCUIApplication.keyboards` is the preferred probe, but
     /// the full-screen tvOS keyboard is not guaranteed to appear in the app's
@@ -156,6 +164,60 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         return app
     }
 
+    /// The cached proxy used only to ask whether a configured app is frontmost.
+    private func captureProxy(for bundleId: String) -> XCUIApplication {
+        if let proxy = captureProxies[bundleId] {
+            return proxy
+        }
+        let proxy = XCUIApplication(bundleIdentifier: bundleId)
+        captureProxies[bundleId] = proxy
+        return proxy
+    }
+
+    /// The proxy a captured node id belongs to. A device-first capture may have
+    /// followed an app opened by navigation, so this cannot just call
+    /// `application()`, which still targets the OS surface (I-230).
+    private func capturedApplication() throws -> XCUIApplication {
+        if captureBundleId.isEmpty {
+            return try application()
+        }
+        if captureBundleId == Self.systemBundleId {
+            return systemApplication()
+        }
+        return try application(for: captureBundleId)
+    }
+
+    /// The app the inspector should snapshot: the named session app when there
+    /// is one, else the frontmost configured app, else the OS surface. Apple
+    /// exposes no public "frontmost bundle" call, but `XCUIApplication.state`
+    /// is a public per-process signal that a configured bundle is
+    /// `runningForeground` (the AX active-apps route WDA uses is private).
+    private func captureTarget(
+        _ candidates: [String]
+    ) throws -> (app: XCUIApplication, bundleId: String) {
+        if !appId.isEmpty {
+            return (try application(), appId)
+        }
+        if !captureBundleId.isEmpty,
+           captureBundleId != Self.systemBundleId,
+           captureProxy(for: captureBundleId).state == .runningForeground {
+            return (captureProxy(for: captureBundleId), captureBundleId)
+        }
+        var probe = candidates.filter { !$0.isEmpty && $0 != Self.systemBundleId }
+        // TV Settings is a real app the user can open from Home; follow it too
+        // even when it is not in `impresario.apps.config`.
+        if !probe.contains(Self.settingsBundleId) {
+            probe.append(Self.settingsBundleId)
+        }
+        for bundleId in probe {
+            let proxy = captureProxy(for: bundleId)
+            if proxy.state == .runningForeground {
+                return (proxy, bundleId)
+            }
+        }
+        return (systemApplication(), "")
+    }
+
     /// The system application of the platform: the home screen and the owner
     /// of system dialogs. WDA reaches it the same way; we make it the default
     /// target instead of an alert-handling afterthought (I-228).
@@ -194,6 +256,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                 app = XCUIApplication(bundleIdentifier: next)
             }
         }
+        captureBundleId = next
         cachedWindowFrame = nil
         typedIntoField = false
         inspectorHandles = [:]
@@ -404,7 +467,9 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             return cachedWindowFrame
         }
         guard
-            let app = try? application(),
+            // The window belongs to the capture target, which a device-first
+            // inspector session may have followed into an app (I-230).
+            let app = try? capturedApplication(),
             let window = app.windows.allElementsBoundByIndex.first
         else {
             return nil
@@ -952,7 +1017,8 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
 
     func capture(_ options: InspectorCaptureOptions) throws -> InspectorCapture {
         try onQueue {
-            let app = try application()
+            let target = try captureTarget(options.appIds)
+            let app = target.app
             if !appId.isEmpty, app.state != .runningForeground {
                 // The inspector attaches to an app, like the Android driver's
                 // app window: bring it up when the transport only started the
@@ -963,6 +1029,15 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                     return IMPXCUShim.activate(app, error: &error)
                 }
             }
+            if target.bundleId != captureBundleId {
+                // A device-first capture followed the foreground app; cached
+                // metrics and node ids belong to the previous target (I-230).
+                captureBundleId = target.bundleId
+                cachedWindowFrame = nil
+                typedIntoField = false
+                inspectorHandles = [:]
+                inspectorHistory.reset()
+            }
             // One bulk snapshot fetches the whole accessibility tree over a
             // single XCUITest IPC. Querying every attribute of every live
             // element (the obvious implementation) issues dozens of IPC calls
@@ -972,9 +1047,9 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             do {
                 root = try app.snapshot()
             } catch {
-                let target = appId.isEmpty
+                let target = captureBundleId.isEmpty
                     ? "the OS surface (\(Self.systemBundleId))"
-                    : "the app under test"
+                    : "app \(captureBundleId)"
                 throw AgentError.internalError(
                     "cannot snapshot \(target): \(error.localizedDescription)"
                 )
@@ -1172,7 +1247,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     }
 
     private func inspectorElement(_ handle: InspectorHandle) -> XCUIElement? {
-        guard let app = try? application() else {
+        guard let app = try? capturedApplication() else {
             return nil
         }
         let query: XCUIElementQuery
@@ -1274,7 +1349,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     }
 
     private func inspectorType(nodeId: UInt64, text: String) throws {
-        let app = try application()
+        let app = try capturedApplication()
         let element: XCUIElement
         if nodeId != 0 {
             guard let found = inspectorElement(nodeId), found.exists else {
@@ -1352,7 +1427,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     /// The caller holds the driver queue, so focus is read inline rather than
     /// through `focusedIdentity()` (which would re-enter the serial queue).
     private func inspectorFocus(_ element: XCUIElement, _ target: CGRect) throws {
-        let app = try application()
+        let app = try capturedApplication()
         for _ in 0..<Self.inspectorFocusSteps {
             if (try? element.snapshot())?.hasFocus == true { return }
             let focused = app.descendants(matching: .any)
@@ -1397,7 +1472,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             "the inspector cannot swipe on tvos (no touch input); use the key action"
         )
         #else
-        let app = try application()
+        let app = try capturedApplication()
         let frame = app.frame
         guard frame.width > 1, frame.height > 1 else {
             throw AgentError.notInteractable("the app has no visible extent")
@@ -1424,7 +1499,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         #if os(tvOS)
         throw AgentError.unsupportedAction("touch input is unavailable on tvos")
         #else
-        let app = try application()
+        let app = try capturedApplication()
         let frame = app.frame
         guard frame.width > 1, frame.height > 1 else {
             throw AgentError.notInteractable("the app has no visible extent")
@@ -1767,7 +1842,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         if let ref {
             return try xcElement(ref)
         }
-        let app = try application()
+        let app = try capturedApplication()
         for view in app.scrollViews.allElementsBoundByIndex where view.exists && view.frame.height > 1 {
             return view
         }

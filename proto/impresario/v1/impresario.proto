@@ -288,6 +288,11 @@ message InspectorSnapshotRequest {
   bool screenshot_only = 7;              // return only a frame; nodes are empty
   uint32 screenshot_scale = 8;           // percent (1-100), 0 = 100
   bool include_widgets = 9;              // Flutter widget metadata (debug/profile)
+  // Configured bundle/package ids for the attached platform. When the session
+  // targets the OS surface (SpringBoard/PineBoard), the Apple executor
+  // snapshots the app that is frontmost among these, so an app opened by
+  // navigation (not by AppControl) is still inspected (I-230).
+  repeated string app_ids = 10;
 }
 
 message InspectorRect { float x = 1; float y = 2; float w = 3; float h = 4; }
