@@ -91,9 +91,13 @@ run `49006848299` (all jobs plus the aggregate), Apple Xcode `49006848255`
 (Swift wire generation and unsigned tvOS/iOS test bundles), advisory audit
 `49006848237`, dependency review `49006848216` and CodeQL `49006848207`.
 No local Rust build/test ran. No device was reachable during this pass, so
-runtime app switching and system-panel behavior remain **unverifiable on
-hardware** (INS-R15); the executor, proto-conversion and support-matrix paths
-are covered by the CI unit tests.
+runtime app switching and system-panel behavior were **unverifiable on
+hardware** at the time (INS-R15); the executor, proto-conversion and
+support-matrix paths are covered by the CI unit tests. The hardware gaps were
+then closed on 2026-12-13 by the Android TV and Apple TV passes below (attach,
+in-session switching, Home, Settings and the notifications refusal); iOS,
+webOS/Tizen re-attach, the web switch and the Android system panels remain
+open.
 
 ## Android TV device-first switching verified (2026-12-13)
 
@@ -114,9 +118,41 @@ tree; snapshots, screenshots and `switching-summary-final.json` are in
 `target/device-setup/androidtv-inspector/evidence/`. Caveats: Netflix returns
 `NO_SCREENSHOT` (tree only), and one app-control heartbeat drop after an idle
 period required a clean detach/re-attach. `system notifications|settings` were
-not exercised in this pass. No Apple tvOS result is claimed: the new
-AppleTV6,2 (tvOS 26.6.1, build `23L781`) is paired, but the Apple Developer
-session has expired and the personalized `23L781` DDI is missing.
+not exercised in this pass.
+
+## Apple TV device-first switching verified (2026-12-13)
+
+The same Windows artifact (`49016306338` at `eefb004`) ran against the new
+Apple TV (`AppleTV6,2`, tvOS 26.6.1 build `23L781`, `192.168.93.19`, UDID
+`1145997adadd761e5d0f48a33f8666e24c4d9491`) with the unsigned tvOS products
+from Apple Xcode `49008279372` at `173d0de`, imported as `tvos-173d0de`.
+Profiles for team `GR2NDRW99B` were renewed for the UDID and expire
+2026-12-20; the working personalized image (BuildManifest `27A9269`) was
+imported under the device's `23L781` store and mounted during prepare.
+`impresario inspector --device appletv` with no `--app` attached device-first
+to PineBoard: `app:null`, 42 settled nodes, 346 ms acquisition, interactive
+lease, session `b0fec21a-19fe-41ed-a91d-26a57e52f96a`,
+`system_actions:["settings"]`. `/api/app` launched STC TV (`net.gadm.tv`; tree
+title `stc tv`), backgrounded it to PineBoard, launched Netflix
+(`com.netflix.Netflix`; tree title `Netflix`), backgrounded it, activated STC
+TV in-session and backgrounded it. `/api/system settings` opened the real TV
+Settings app (98 settled nodes) and Home returned to PineBoard; notifications
+returned the designed `UNSUPPORTED_ACTION`. Every step captured status, a
+compact tree and a screenshot (6-17 MB) in
+`target/device-setup/appletv-inspector/evidence/` (`switching-summary.json`,
+`system-actions-summary.json`). Apple has no independent foreground-package
+probe like `adb dumpsys`; the XCUITest tree and screenshots are the evidence.
+
+## sha2 0.11 migration (2026-12-13)
+
+#48 bumped the workspace `sha2` to 0.11.1 and merged as `716d585` after CI
+`49096829834` passed all jobs plus the aggregate. `tizen_sign` now takes SHA-2
+from `rsa` 0.9's re-export because its PKCS#1 v1.5 `SigningKey`/`VerifyingKey`
+types are generic over digest 0.10; the Tizen golden vectors still pin the
+signatures. The inspector's scene revision formats the digest by hand because
+digest 0.11 no longer implements `LowerHex`. The lock still carries `sha2`
+0.10.9 and `rsa` 0.9.10 transitively through `apple-codesign`, `idevice` and
+`libadb`, so migrating our direct RSA code to 0.10 remains separate work.
 
 ## Security and dependency automation (2026-12-11)
 

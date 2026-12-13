@@ -42,7 +42,7 @@ facts only).
 | `adb_client` | 3.2.3 | MIT | Android direct ADB (S-1 candidate) | **not used** - superseded by I-121 before shipping |
 | `rusb` | 0.9.4 | MIT | Android USB transport (S-1 candidate) | **not used** - `libadb` uses `nusb` (I-121) |
 | `curve25519-dalek` | 5.0.0 | BSD-3-Clause | pairing: Edwards point/scalar arithmetic (S-1 plan) | **not used** - own pairing superseded by `libadb` (I-121) |
-| `sha2` | 0.10.9 | MIT OR Apache-2.0 | managed Chromium archive SHA-256, webOS package cache, Tizen WGT digests and signing-cache keys | chosen - I-123/I-139/I-142 |
+| `sha2` | 0.11.1 (0.10.9 via `rsa` 0.9 for Tizen signing) | MIT OR Apache-2.0 | managed Chromium archive SHA-256, webOS package cache, Tizen WGT digests and signing-cache keys | chosen - I-123/I-139/I-142; workspace bumped in #48 (`716d585`) |
 | `hkdf` | 0.13.0 | MIT OR Apache-2.0 | pairing: AES key derivation (S-1 plan) | **not used** - own pairing superseded (I-121) |
 | `aes-gcm` | 0.11.1 | Apache-2.0 OR MIT | global Apple session/anisette encryption (AES-256-GCM); earlier Android peer-info plan was superseded | chosen - I-151 (pairing use not shipped, I-121) |
 | `rustls` | 0.23.46 | Apache-2.0 OR ISC OR MIT | pairing TLS 1.3 channel (S-1 plan; transitive via `libadb` only) | **not a direct dependency** - I-121 |
@@ -56,8 +56,8 @@ facts only).
 | `russh` | 0.63.3 | Apache-2.0 | webOS SSH transport (`ring` backend, no NASM/OpenSSL) | chosen — I-99 |
 | `russh-sftp` | 3.0.1 | Apache-2.0 | webOS SFTP upload (exec `cat` fallback) | chosen — I-99 |
 | `rsa` | =0.9.10 | MIT OR Apache-2.0 | Tizen RSA PKCS#1 v1.5/SHA-512 signing and SDB AUTH/SHA-1 tokens | chosen — I-140/I-141 |
-| `rsa` (alias `rsa-russh`) | =0.10.0-rc.18 | MIT OR Apache-2.0 | webOS legacy PEM to russh `RsaKeypair` (same graph as `ssh-key`) | chosen — I-138 |
-| `pkcs1` (alias `pkcs1-russh`) | =0.8.0-rc.4 | MIT OR Apache-2.0 | RSA PKCS#1 encoding/decoding for the webOS key fallback | chosen — I-138 |
+| `rsa` (alias `rsa-russh`) | =0.10.0 | MIT OR Apache-2.0 | webOS legacy PEM to russh `RsaKeypair` (same graph as `ssh-key`) | chosen — I-138 |
+| `pkcs1` (alias `pkcs1-russh`) | =0.8.0 | MIT OR Apache-2.0 | RSA PKCS#1 encoding/decoding for the webOS key fallback | chosen — I-138 |
 | `p256` | =0.13.2 | MIT OR Apache-2.0 | Tizen ECDSA P-256 SHA-512 signing/verification | chosen — I-141 |
 | `p384` | =0.13.1 | MIT OR Apache-2.0 | Tizen ECDSA P-384 SHA-512 signing/verification | chosen — I-141 |
 | `aes` / `cbc` / `md-5` / `sha1` | 0.8.4 / 0.1.2 / 0.10.6 / 0.10.6 | MIT OR Apache-2.0 | legacy webOS PKCS#5 PEM decipher; SDB AUTH token | chosen — I-138/I-140 |

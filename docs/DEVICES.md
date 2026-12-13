@@ -1681,6 +1681,22 @@ identities are `14737F87C0645B68831D9AA806AAAADF` (tvOS) and
 rerun `run 20261116-095617-51bb` (11/11 steps, 36.1 s) after one transient
 `phase=prepare` AFC error.
 
+**2026-12-13 - new Apple TV (AppleTV6,2, tvOS 26.6.1 `23L781`).** The TV was
+re-paired after the `192.168.93.19` host-keyed record still pointed at the old
+unit; the pairing is stored under UDID
+`1145997adadd761e5d0f48a33f8666e24c4d9491` and the host key was replaced.
+`apple signing provision --udid ...` renewed the host, runner and nested
+profiles (expire 2026-12-20). The existing personalized image (BuildManifest
+`27A9269`) was imported under the new build
+(`apple ddi import --build 23L781`) and mounted by the inspector's prepare, so
+no new DDI download was needed. Installed app ids: STC TV `net.gadm.tv`,
+Netflix `com.netflix.Netflix` (confirmed by `app check --device appletv`).
+The tvOS products must come from a tvOS CI build (`49008279372` at `173d0de`
+imported as `tvos-173d0de`); the old `current` set is an iOS build and the TV
+rejects it with `DeviceFamilyNotSupported`. The device-first switch and
+Settings run are recorded in `docs/STATUS.md` / `INSPECTOR-NOTES.md`; evidence
+is under `target/device-setup/appletv-inspector/evidence/`.
+
 **Sleep/lock prevention.** The agent host (`ImpresarioAgentAppDelegate`) and
 the UI-test runner (`ImpresarioAgentTests.testServe`) now set
 `UIApplication.shared.isIdleTimerDisabled = true` while serving, and clear it on

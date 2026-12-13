@@ -911,6 +911,25 @@ returned `NO_SCREENSHOT` (the tree was still captured); one app-control
 heartbeat drop after the TV had been idle for several minutes was recovered by
 detach/reattach, not in place; notifications/settings were not exercised.
 
+Apple TV device-first switching (2026-12-13): the same `eefb004` Windows
+artifact and the unsigned tvOS products from Apple Xcode `49008279372` at
+`173d0de` (imported as `tvos-173d0de`) ran against `AppleTV6,2` (tvOS 26.6.1
+`23L781`, `192.168.93.19`, UDID `1145997adadd761e5d0f48a33f8666e24c4d9491`).
+The profiles were renewed for team `GR2NDRW99B` (expire 2026-12-20) and the
+working personalized image (BuildManifest `27A9269`) was imported under
+`23L781` and mounted during prepare. `impresario inspector --device appletv`
+with no `--app` attached device-first to PineBoard (`app:null`, 42 settled
+nodes, 346 ms, session `b0fec21a-19fe-41ed-a91d-26a57e52f96a`,
+`system_actions:["settings"]`). `/api/app` launched STC TV (`net.gadm.tv`;
+tree title `stc tv`), backgrounded it to PineBoard, launched Netflix
+(`com.netflix.Netflix`; tree title `Netflix`), backgrounded it, activated STC
+TV and backgrounded it. `/api/system settings` opened TV Settings (98 nodes)
+and Home returned to PineBoard; notifications returned the designed
+`UNSUPPORTED_ACTION` (`docs/PARITY.md`). Status, trees and screenshots for
+every step are under `target/device-setup/appletv-inspector/evidence/`
+(`switching-summary.json`, `system-actions-summary.json`); the XCUITest tree
+is the foreground evidence because Apple has no `dumpsys` equivalent.
+
 ---
 
 ## 8. Deviations and risks
