@@ -27,8 +27,13 @@ use rsa::pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePublicKey};
 use rsa::signature::hazmat::{PrehashSigner, PrehashVerifier};
 use rsa::signature::{SignatureEncoding, Signer, Verifier};
 use rsa::{RsaPrivateKey, RsaPublicKey};
+// RSA 0.9's PKCS#1 v1.5 signing/verifying types are generic over digest 0.10,
+// while the workspace `sha2` moved to 0.11. Take SHA-2 from rsa's re-export so
+// the RSA types and the hashes share one digest version; the digest bytes are
+// identical and the golden vectors below pin the resulting signatures. Moving
+// to rsa 0.10 (digest 0.11) is a separate crypto migration.
+use rsa::sha2::{Digest as _, Sha256, Sha512};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest as _, Sha512};
 use ua_cryptography_xml_c14n::{canonicalize, Algorithm as C14nAlgorithm, DocumentText};
 use x509_parser::extensions::GeneralName;
 use x509_parser::prelude::*;
@@ -1142,7 +1147,7 @@ pub fn sign_package_for_device(
     profile.ensure_valid()?;
     profile.ensure_duid(duid)?;
     let bytes = read_wgt(wgt_path)?;
-    let source_hash = hex(&sha2::Sha256::digest(&bytes));
+    let source_hash = hex(&Sha256::digest(&bytes));
     let cache = home.cache_dir().join("tizen-sign");
     std::fs::create_dir_all(&cache)?;
     let output = cache.join(format!(
