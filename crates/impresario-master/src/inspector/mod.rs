@@ -364,7 +364,15 @@ fn file_revision(path: &Path) -> Option<String> {
 }
 
 fn revision_of_bytes(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    use std::fmt::Write as _;
+    // digest 0.11 no longer formats its output with `{:x}`.
+    Sha256::digest(bytes)
+        .iter()
+        .fold(String::with_capacity(64), |mut revision, byte| {
+            // Writing to a `String` cannot fail.
+            let _ = write!(revision, "{byte:02x}");
+            revision
+        })
 }
 
 /// Shared state for the HTTP threads and the device actor.
