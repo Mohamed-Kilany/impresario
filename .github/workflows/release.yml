@@ -305,7 +305,7 @@ jobs:
           cp artifacts/impresario-macos-universal/impresario-macos-universal.zip release/
           cp artifacts/impresario-android-agent-zip/impresario-android-agent.zip release/
           cp artifacts/impresario-apple-unsigned-zip/impresario-apple-unsigned.zip release/
-          (cd release && sha256sum *.zip | tee SHA256SUMS.txt)
+          (cd release && sha256sum -- *.zip | tee SHA256SUMS.txt)
           ls -lh release
 
       - name: Upload the release bundle
