@@ -1392,18 +1392,53 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             }
             #endif
         } else {
+            #if os(tvOS)
+            // The tvOS focus engine reports the full-screen Keyboard overlay
+            // as the `hasFocus` element while the text field that receives the
+            // characters is only "Keyboard Focused". Handing the Keyboard to
+            // typeText raises a fatal XCTest failure ("Neither element nor any
+            // descendant has keyboard focus") and continueAfterFailure=false
+            // then ends testServe (issue #66). Resolve the keyboard-focused
+            // editable; fail before synthesize when none is reachable.
+            if let focused = keyboardFocusedEditable(in: app) {
+                element = focused
+            } else {
+                let dpad = app.descendants(matching: .any)
+                    .matching(NSPredicate(format: "hasFocus == true"))
+                    .firstMatch
+                guard dpad.exists, Self.editableTypes.contains(dpad.elementType) else {
+                    throw AgentError.notInteractable(
+                        "no editable element has keyboard focus; select a text field first"
+                    )
+                }
+                element = dpad
+                if !typedIntoField {
+                    let keyboard = app.keyboards.firstMatch
+                    if !(keyboard.exists && !keyboard.frame.isEmpty) {
+                        try pressRemote(.select)
+                    }
+                }
+            }
+            #else
             element = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "hasFocus == true"))
                 .firstMatch
             guard element.exists else {
                 throw AgentError.notInteractable("no inspector node is focused")
             }
-            #if os(tvOS)
-            if !typedIntoField {
-                let keyboard = app.keyboards.firstMatch
-                if !(keyboard.exists && !keyboard.frame.isEmpty) {
-                    try pressRemote(.select)
-                }
+            // Focus the field exactly like the run path does. XCUITest types
+            // into the key window's focused responder; calling `typeText` on
+            // an unfocused field waits for the keyboard session and made the
+            // inspector request time out (I-198).
+            let (ok, error): (Bool, NSString?) = onMain {
+                var error: NSString?
+                let ok = IMPXCUShim.tap(element, error: &error)
+                return (ok, error)
+            }
+            guard ok else {
+                throw AgentError.notInteractable(
+                    "the inspector field did not take focus: \(message(error))"
+                )
             }
             #endif
         }
@@ -1420,6 +1455,25 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     }
 
     #if os(tvOS)
+    /// The editable element that currently owns keyboard focus. The tvOS
+    /// focus engine puts `hasFocus` on the full-screen Keyboard overlay, so
+    /// the old fallback handed the Keyboard to `typeText` and recorded a fatal
+    /// XCTest failure (issue #66). The text field that receives the characters
+    /// carries the keyboard-focus trait instead; `hasKeyboardFocus` is the KVC
+    /// key XCTest exposes for it (the same probe WebDriverAgent uses).
+    private func keyboardFocusedEditable(in app: XCUIApplication) -> XCUIElement? {
+        let predicate = NSPredicate(format: "hasKeyboardFocus == true")
+        for type in Self.editableTypeOrder {
+            let candidate = app.descendants(matching: type)
+                .matching(predicate)
+                .firstMatch
+            if candidate.exists {
+                return candidate
+            }
+        }
+        return nil
+    }
+
     /// Bounded D-pad walk toward a captured node. The executor owns the full
     /// FocusNavigator, but the inspector only has to reach the field the
     /// operator selected, so a geometric walk with a hard step budget is
@@ -1835,6 +1889,14 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     private static let editableTypes: Set<XCUIElement.ElementType> = [
         .textField, .secureTextField, .textView, .searchField, .comboBox,
     ]
+
+    #if os(tvOS)
+    /// Ordered form of [`editableTypes`] for the tvOS keyboard-focus probe;
+    /// the first match wins, so keep the common field types first.
+    private static let editableTypeOrder: [XCUIElement.ElementType] = [
+        .textField, .secureTextField, .textView, .searchField, .comboBox,
+    ]
+    #endif
 
     /// The scroll/swipe target: the given element, else the first scrollable of
     /// the app, else the app itself (spec 5.6 "the primary scrollable").
