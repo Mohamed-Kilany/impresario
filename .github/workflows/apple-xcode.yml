@@ -20,6 +20,9 @@ on:
       - "agents/apple/**"
       - ".github/workflows/apple-xcode.yml"
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

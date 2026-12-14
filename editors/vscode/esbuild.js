@@ -29,6 +29,16 @@ async function main() {
     sourcemap: true,
     logLevel: "info",
   });
+  await esbuild.build({
+    entryPoints: [path.join(root, "src", "shell.ts")],
+    outfile: path.join(root, "out", "shell.js"),
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+    target: "node18",
+    sourcemap: true,
+    logLevel: "info",
+  });
 }
 
 main().catch((error) => {

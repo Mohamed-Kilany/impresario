@@ -33,6 +33,7 @@ import {
   vscodePositionToService,
   vscodeRangeToService,
 } from "./language-service";
+import { shellQuote } from "./shell";
 
 const SELECTOR: vscode.DocumentFilter[] = [
   { language: "impresario-play", scheme: "file" },
@@ -1173,7 +1174,7 @@ function registerCommands(): void {
         });
         terminal.show();
         terminal.sendText(
-          `${command} run --play "${file.replace(/"/g, '\\"')}" --act "${act.replace(/"/g, '\\"')}"`
+          `${command} run --play ${shellQuote(file)} --act ${shellQuote(act)}`
         );
       }
     ),
