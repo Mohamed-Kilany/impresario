@@ -1,0 +1,30 @@
+# Vendored `apple-codesign` 0.29.0
+
+Source: <https://crates.io/crates/apple-codesign/0.29.0>, MPL-2.0 (see
+`LICENSE`). Upstream: <https://github.com/indygreg/apple-platform-rs>.
+
+## Why it is vendored
+
+The published 0.29.0 declares `zip 2.2.1` as an unconditional dependency even
+though its only zip use is the `notarize` module, which this workspace disables
+with `default-features = false`. That kept vulnerable zip 2.6.1 in
+`Cargo.lock` (RUSTSEC-2026-0548/0367/0429/0545/0369/0368 and the Dependabot
+critical/high/medium zip alerts). The latest upstream release and the
+isideload fork still use zip 7/8, below the patched 9.0.5.
+
+## Patch
+
+- `Cargo.toml`: `zip` is optional, pinned to the workspace `=9.9.0` with
+  `deflate-flate2`, and added to the `notarize` feature via `dep:zip`.
+  `zip_structs` stays unconditional (no advisory). The `rcodesign` binary and
+  `cli_tests` targets are removed because only the library is consumed.
+- `src/error.rs`: the `ZipError` variant is gated on `notarize`, matching the
+  module gate in `src/lib.rs`.
+
+The rest of `src/` is byte-identical to the published crate. The notarize
+feature still uses the same zip API surface (`ZipWriter`,
+`SimpleFileOptions`, `CompressionMethod`, `ZipError`); it is not enabled in
+this workspace, so it is not part of the CI build.
+
+Re-check the patch on every upstream release and switch back to the registry
+crate when it makes `zip` optional or supports zip >= 9.0.5.

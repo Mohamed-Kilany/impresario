@@ -153,3 +153,4 @@ lto = "thin"
 [patch.crates-io]
 srp = { path = "vendor/srp" }
 idevice = { path = "vendor/idevice" }
+apple-codesign = { path = "vendor/apple-codesign" }
