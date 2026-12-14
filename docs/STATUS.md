@@ -315,6 +315,32 @@ dependency audit run `49358369175`, dependency review `49358369171`; master CI
 `49360877523` and CodeQL `49360877471` at `92ed35d`. No local Rust result is
 claimed; the scoped local checks were hints only.
 
+Follow-up version PRs merged on 2026-12-14: #71 (`48a1b62`) moved
+`android-actions/setup-android` from 3.2.2 to 4.0.4 (commit-pinned `be39fa8`,
+Node 24) and #72 (`982a65d`) moved `roxmltree` 0.21.2 to 0.21.3. Both passed
+CI plus the aggregate (`49366088734`, `49368485204`), dependency audit
+(`49366088809`, `49368485159`) and dependency review (`49366088819`,
+`49368485467`); master CI `49370754505` and CodeQL `49370754677` passed at
+`982a65d`. #73 (`md-5` 0.10.6 -> 0.11.0) was rebased onto `982a65d`, passed
+CI plus the aggregate (`49371185773`), dependency audit (`49371185686`) and
+dependency review (`49371185659`), and merged as `cbb74bb`. The lock keeps
+md-5 0.10.6 for the Apple stack while the workspace pin uses 0.11.0. No
+Dependabot PRs remain open.
+
+Alert #31 was re-checked on 2026-12-14: `rsa` 0.9.10, medium, runtime,
+`Cargo.lock`, GHSA-c38w-74pg-36hr / CVE-2023-49092 (RUSTSEC-2023-0071,
+"Marvin Attack: potential key recovery through timing sidechannels"), first
+patched in rsa 0.10.0. The lock carries rsa 0.9.10 through apple-codesign
+0.29.0 (still latest, requires `^0.9.7`), idevice 0.1.68 (still latest,
+requires `^0.9`) and libadb 0.6.0 (libadb 0.9.0 still requires `^0.9`), plus
+the direct `=0.9.10` pin used by `impresario-apple-device` (provisioning and
+key/certificate handling) and `impresario-clients` (Tizen SDB auth and
+signing). The advisory requires a network-observable RSA private-key timing
+oracle; rsa 0.9 is used here for signing/key handling with no RSA decryption
+oracle exposed. Clearing the alert needs the breaking rsa 0.10 migration and
+upstream releases (SEC-R4), not a lockfile bump; `rsa` stays ignored in
+`.github/dependabot.yml` until then.
+
 ## Security and dependency automation (2026-12-11)
 
 I-224 adds the checks that fit this repository: CodeQL for Rust
