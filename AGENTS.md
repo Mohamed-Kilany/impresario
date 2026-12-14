@@ -214,6 +214,24 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   -> Home -> in-session `activate` -> Home, plus `system settings` (TV
   Settings, 98 nodes) and the designed `UNSUPPORTED_ACTION` for
   notifications; evidence in `target/device-setup/appletv-inspector/evidence/`.
+- **tvOS inspector typing (#66, 2026-12-14):** the no-node `type` path in the
+  Apple runner now resolves the keyboard-focused editable (`hasKeyboardFocus`)
+  instead of the tvOS `Keyboard` overlay and returns `NOT_INTERACTABLE` before
+  `typeText` when none exists, so a failed type no longer kills `testServe`.
+  Verified on the Apple TV (`AppleTV6,2`, tvOS 26.6.1 `23L781`,
+  `192.168.93.19`) with the tvOS products from Apple Xcode `49273104785` at
+  `65ae424` (imported as `tvos-65ae424`, signed with the `default` set): the
+  Add-profile keyboard type returned OK in 0.95 s and read back `test66`;
+  pressing the keyboard `done` button closed the keyboard and retained the
+  name; a profile-chooser type returned `NOT_INTERACTABLE` in 1.28 s and
+  screenshots/keys kept working. The same check passed device-first
+  (`app:null`) after opening STC TV from PineBoard with the remote: no-focus
+  type `NOT_INTERACTABLE` in 1.32 s, keyboard type OK in 0.92 s
+  (`test66abc`), done closed the keyboard with the name retained, and
+  `/api/status` stayed `app:null`. Code: `XCUIDriver.swift` only, behind
+  `#if os(tvOS)`; iOS/iPadOS unchanged. Evidence:
+  `target/device-setup/appletv-issue66/` (`fixed/`, `done-test/`,
+  `fixed-device-first/`); PR #67.
 - **Release:** prerelease `master-20261213` ("Master build 2026-12-13
   (da04c5c)") was published from release run `49116815296` at `da04c5c` (all
   six jobs green; the first dispatch `49113995350` failed only the Android
