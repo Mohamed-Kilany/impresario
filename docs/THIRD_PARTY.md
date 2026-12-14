@@ -33,7 +33,7 @@ facts only).
 | `cliclack` | 0.5.6 | MIT | alternative prompt style | candidate — not adopted |
 | `indicatif` | 0.18.6 | MIT | progress bars | candidate — not adopted |
 | `idevice` | 0.1.68 | MIT | iOS/tvOS: usbmuxd client, lockdown, pairing, AFC, install, DDI, DVT, RSD | vendored under `vendor/idevice` with the direct outer-RSD XCUITest patch, upstream MIT text added, and a `rustls-rustcrypto` 0.1.0-pre.0 dependency bump - I-152, I-225 |
-| `apple-codesign` | 0.29.0 | **MPL-2.0** | Mach-O / `.app` / `.ipa` signing, entitlements | chosen, **flagged to the user** (weak copyleft, unmodified dependency) — I-96 |
+| `apple-codesign` | 0.29.0 | **MPL-2.0** | Mach-O / `.app` / `.ipa` signing, entitlements | chosen, **flagged to the user** (weak copyleft; vendored with zip optional, I-233) — I-96 |
 | `app-store-connect` | 0.7.0 | Apache-2.0 OR MIT | App Store Connect API (certs/profiles/devices) | candidate — I-96(b) |
 | `isideload` | 0.5.0 | MIT | free-Apple-ID auth/anisette/developer prior art; the `auth`/`anisette`/`dev`/`util` subset is vendored as `impresario-apple-auth` | vendored - I-151 |
 | `rusbmux` | 0.3.0 | MIT OR Apache-2.0 | pure-Rust usbmuxd over nusb (candidate replacement for Apple's service) | candidate, experimental (190 downloads; needs hardware) |
@@ -50,7 +50,7 @@ facts only).
 | `rcgen` | =0.14.10 | MIT OR Apache-2.0 | generated test certificates for Tizen RSA/ECDSA signing tests (dev-dependency only) | chosen, test-only — I-141 |
 | `mdns-sd` | 0.21.6 | Apache-2.0 OR MIT | discovery of `_adb-tls-pairing` / `_adb-tls-connect` | chosen - I-121 |
 | `ureq` | 2.12.1 | MIT OR Apache-2.0 | managed Chromium HTTPS download (consented, pinned) | chosen - I-123 |
-| `zip` | =7.3.0 | MIT | managed Chromium archive extraction; deterministic Tizen `.wgt` read/write | chosen - I-123/I-141 |
+| `zip` | =9.9.0 | MIT | managed Chromium archive extraction; deterministic Tizen `.wgt` read/write; apple-codesign's optional notarize zip is not enabled | chosen - I-123/I-141 |
 | `png` | =0.18.1 | MIT OR Apache-2.0 | connector screenshot-region coverage for `Showing` probes | chosen - TASK-3 probe |
 | `windows-sys` | 0.61.2 | MIT OR Apache-2.0 | Windows AppContainer ACL grant for the managed browser; daemon `CreateProcess`/standard-handle inheritance and console features (Windows-only) | chosen - I-123/I-126 |
 | `russh` | 0.63.3 | Apache-2.0 | webOS SSH transport (`ring` backend, no NASM/OpenSSL) | chosen — I-99 |
