@@ -222,11 +222,11 @@ remains a Security-tab signal, not a merge gate.
 
 ## Security audit triage (2026-12-14)
 
-The 44 open security findings were triaged after the dependency queue merged.
-35 were CodeQL alerts: 16 were false positives and were dismissed with
-per-alert rationales, 19 were fixed in PR #64, and the remaining 9 are
-Dependabot alerts that stay upstream-blocked (SEC-R2 minimatch/glob, SEC-R4
-`apple-codesign` zip/rsa, SEC-R5 `curve25519-dalek`).
+The 44 open security findings were triaged after the dependency queue merged:
+35 CodeQL alerts and 9 Dependabot alerts. Of the CodeQL alerts, 19 were fixed
+in PR #64 and 16 were false positives and were dismissed with per-alert
+rationales. The 9 Dependabot alerts stay upstream-blocked (SEC-R2
+minimatch/glob, SEC-R4 `apple-codesign` zip/rsa, SEC-R5 `curve25519-dalek`).
 
 Dismissed (Security -> Code scanning -> Closed): 6
 `rust/hard-coded-cryptographic-value` (three test-fixture passwords and three
@@ -244,8 +244,9 @@ declares `permissions: contents: read`, and the 15 unpinned third-party action
 refs in `ci.yml`, `release.yml` and `dependency-audit.yml` are pinned to commit
 SHAs with version comments. CI run `49255078017` passed all jobs plus the
 aggregate and Apple Xcode `49255077931` passed both jobs. The master CodeQL run
-`49258773470` at `3845d8b` closed the 19 fixed alerts: open CodeQL is now 0,
-dismissed 16, closed 36. The 9 Dependabot alerts remain.
+`49258773470` at `3845d8b` closed the 19 fixed alerts and left open CodeQL at
+0: 20 alerts are fixed overall (alert 14 predates this pass) and 16 are
+dismissed. The 9 Dependabot alerts remain.
 
 ## Security and dependency automation (2026-12-11)
 
