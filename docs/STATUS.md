@@ -200,6 +200,26 @@ digest 0.11 no longer implements `LowerHex`. The lock still carries `sha2`
 0.10.9 and `rsa` 0.9.10 transitively through `apple-codesign`, `idevice` and
 `libadb`, so migrating our direct RSA code to 0.10 remains separate work.
 
+## CodeQL leaves pull requests (2026-12-14)
+
+Every PR showed a passing `Code scanning results / CodeQL` check warning
+`1 configuration not found` for `/language:rust`. The JavaScript/TypeScript and
+Actions analyses create the check and finalize it in about three seconds; the
+Rust analysis uploads about ten minutes later and the check never recomputes
+(github/codeql-action#4308). Master and the PR merge ref had identical
+`analysis_key`, category and environment. Deferring all uploads to a final
+publish job cut the window to about two seconds (run `49242097893`), but the
+check still completed between deliveries. A single atomic SARIF upload would
+change the per-language `environment` metadata, and default setup would drop the
+repository's `paths-ignore`.
+
+PR #63 removes the `pull_request` trigger (I-231). At head `a08e8d6` the only
+runs were Dependency review `49244611302`, CI `49244610868` (all jobs plus the
+aggregate) and the advisory audit `49244610877` — no CodeQL workflow. CodeQL
+still runs on `master` pushes, the weekly schedule and manual dispatch with
+`cancel-in-progress: false`, keeping the three configurations current; it
+remains a Security-tab signal, not a merge gate.
+
 ## Security and dependency automation (2026-12-11)
 
 I-224 adds the checks that fit this repository: CodeQL for Rust
