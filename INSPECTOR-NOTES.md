@@ -946,8 +946,32 @@ against the captured bundle, and the revision cache resets when it changes.
 `/api/apps` is also platform-filtered now (and accepts `?platform=`), so the
 SPA refreshes the app picker when the device dropdown changes. Reproduce
 captures are under
-`target/device-setup/appletv-inspector/evidence/repro-navigation/`; hardware
-validation of the fix is pending the CI artifact.
+`target/device-setup/appletv-inspector/evidence/repro-navigation/`.
+
+Hardware validation (2026-12-13, `AppleTV6,2`, tvOS 26.6.1 `23L781`,
+`192.168.93.19`; Windows CLI from CI `49108402073` at `4633e18`, tvOS products
+from Apple Xcode `49108402065` imported as `tvos-4633e18`): the inspector
+attached device-first (`app:null`, 42 nodes, session
+`21bfd7b2-1475-403a-9461-2ccbb9b72904`), focus was moved onto the STC TV Home
+tile with the remote, and only `key ok` was sent - no `/api/app` call. The
+tree went from `PineBoard` (rev 41, 42 nodes) to `stc tv` (rev 44, 43 nodes)
+within 4 s while `/api/status` kept `app:null`, and Home returned it to
+`PineBoard` (rev 49, 42 nodes) within 4 s. `GET /api/apps` returned the two
+tvOS apps (`net.gadm.tv`, `com.netflix.Netflix`) and
+`?platform=androidtv` returned none. An unconfigured app opened the same way
+(Photos) leaves the tree on the PineBoard surface; that is the documented
+limitation (Apple has no public frontmost-bundle API, so only configured
+`app_ids` and the platform Settings bundle are probed). Evidence:
+`target/device-setup/appletv-inspector/evidence/follow-navigation/`
+(`20-select-trace.json`, `20-stc-tv-opened-by-remote-select*`,
+`20-stc-tv-opened-by-remote-select-view.json`, `21-home-after-navigation*`,
+`apps-attached.json`, `apps-tvos.json`, `apps-androidtv.json`).
+
+The fix shipped in prerelease `master-20261213` ("Master build 2026-12-13
+(da04c5c)"), published from release run `49116815296`: the bundle was
+downloaded and every checksum verified, and it carries the same-SHA Windows and
+Android CI archives, the macOS universal CLI and the unsigned iOS/tvOS
+products (`target/release-bundle/master-20261213/`).
 
 ---
 

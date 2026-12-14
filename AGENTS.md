@@ -214,6 +214,17 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   -> Home -> in-session `activate` -> Home, plus `system settings` (TV
   Settings, 98 nodes) and the designed `UNSUPPORTED_ACTION` for
   notifications; evidence in `target/device-setup/appletv-inspector/evidence/`.
+- **Release:** prerelease `master-20261213` ("Master build 2026-12-13
+  (da04c5c)") was published from release run `49116815296` at `da04c5c` (all
+  six jobs green; the first dispatch `49113995350` failed only the Android
+  artifact job, fixed by #55 `6a4443d`). It carries the Windows x64 and macOS
+  universal CLIs, the Android agent APKs, the unsigned iOS/tvOS products and
+  `SHA256SUMS.txt`; the bundle was downloaded to
+  `target/release-bundle/master-20261213/`, every checksum verified, and the
+  macOS binaries confirmed two-architecture fat Mach-O. PR #56 (`bef1fdb`)
+  then held `rsa` in Dependabot (SEC-R4) because its security-update job failed
+  with `dependency_file_not_supported` on the lockfile-less
+  `impresario-apple-auth` member.
 - **Security checks:** `master` is protected and PR-first (I-226); required
   statuses are `all checks`, `Dependency review` and
   `Rust advisories (cargo audit)`. CodeQL, dependency review, Dependabot and
@@ -240,7 +251,8 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `idevice`, `libadb`); moving our direct `rsa` use to 0.10 is a separate
   crypto migration, not a version-bump prerequisite. The burst/version PR
   backlog is cleared; yaml-edit, rustls, setup-swift v3 and @types/vscode stay
-  held back by `.github/dependabot.yml` until SEC-R3 is done.
+  held back by `.github/dependabot.yml` until SEC-R3 is done, and `rsa` is
+  ignored (#56 `bef1fdb`) until the SEC-R4 migration.
 - **Working tree:** only the intentionally untracked `logos/impresario-big.png`.
 - **Open:** SEC-R2/SEC-R3/SEC-R4/SEC-R5, INS-R14 (committed Playwright plus
   SPA stack migration) and INS-R15 (device-first inspector verification).
