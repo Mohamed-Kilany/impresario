@@ -209,23 +209,22 @@ by calling `apple-xcode.yml` as a reusable workflow; it uploads one
 `impresario-release` artifact with `SHA256SUMS.txt`. It has `contents: read`,
 so the GitHub release is published from those artifacts after the run.
 
-The first dispatch (`49113995350` at `9d9becd`) proved the Windows and Apple
-jobs but failed the Android artifact job: it ran `gh run download` before any
-checkout, so git reported `fatal: not a git repository` and no release was
-bundled. #55 (`6a4443d`) added `actions/checkout@v4` to that job and a
-workflow-level `GH_REPO`. Its CI `49115640176` at `da04c5c` passed every job
-plus the aggregate, and release run `49116815296` on `da04c5c` passed all six
-jobs. The `impresario-release` artifact was downloaded to
-`target/release-bundle/master-20261213/`; all four SHA-256 entries verified
-locally and the macOS binaries are fat Mach-O with two architectures
-(arm64 + x86_64). Prerelease
-[`master-20261213`](https://github.com/Mohamed-Kilany/impresario/releases/tag/master-20261213)
-("Master build 2026-12-13 (da04c5c)", tag target `da04c5c`) carries
-`impresario-windows-x64.zip`, `impresario-macos-universal.zip`,
-`impresario-android-agent.zip`, `impresario-apple-unsigned.zip` (both
-`build-ios/` and `build-tvos/` products) and `SHA256SUMS.txt`. Nothing was
-rebuilt outside CI; the release is the same-SHA artifacts plus the packaged
-Apple build.
+The previous prerelease `master-20261213` (release run `49116815296` at
+`da04c5c`) was removed with its tag on 2026-12-14; its first dispatch had
+failed only the Android artifact job for a missing checkout, fixed by #55
+(`6a4443d`). The current prerelease
+[`master-20261214`](https://github.com/Mohamed-Kilany/impresario/releases/tag/master-20261214)
+("Master build 2026-12-14 (1c0d0ab)", tag target `1c0d0ab`) was published
+from release run `49285737404`, whose jobs all passed. The
+`impresario-release` artifact was downloaded to
+`target/release-bundle/master-20261214/`; all four SHA-256 entries verified,
+the Windows CLI ran as `impresario 1.0.0`, both macOS binaries are fat Mach-O
+with two architectures (arm64 + x86_64), and the archives contain the three
+Android APKs plus both `build-ios/` and `build-tvos/` Apple products. The
+published assets were downloaded back from the release and re-verified
+against `SHA256SUMS.txt`. Nothing was rebuilt outside CI; the release is the
+same-SHA artifacts plus the packaged Apple build. This build carries the tvOS
+inspector type fix (#66, PR #67).
 
 ## sha2 0.11 migration (2026-12-13)
 
