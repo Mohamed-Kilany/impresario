@@ -2,10 +2,9 @@ name: Dependency audit
 
 # The Rust baseline is the narrow, commented allowlist in .cargo/audit.toml
 # (SEC-R1). The job runs on PRs, weekly and manually, and fails on any advisory
-# outside that list. The editor dev audit stays advisory for SEC-R2 and does
-# not block. Production npm dependencies are already audited in the main CI
-# editor job. Once both baselines are empty, promote `cargo audit` and the full
-# `npm audit` into ci.yml and delete this workflow.
+# outside that list. The full editor npm audit now blocks in the main CI editor
+# job (I-235). Once the Rust baseline is empty, promote `cargo audit` into
+# ci.yml and delete this workflow.
 # Vulnerability alerts and Dependabot security updates are enabled in the
 # repository (I-225/I-226); security-update PRs use the same gate.
 on:
@@ -48,7 +47,7 @@ jobs:
             echo ""
             echo "- \`cargo audit\` exit: \`$status\`"
             echo "- Baseline advisories are tracked as **SEC-R1** in REMAINING-TASKS.md."
-            echo "- This scheduled audit is advisory; the main CI gate is not blocked."
+            echo "- This audit fails on any advisory outside the commented allowlist."
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status
 
@@ -58,50 +57,5 @@ jobs:
         with:
           name: cargo-audit-report
           path: cargo-audit.json
-          if-no-files-found: warn
-          retention-days: 30
-
-  editor:
-    name: Editor dev advisories (advisory)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@v7
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: editors/vscode/package-lock.json
-
-      - name: Install editor dependencies
-        working-directory: editors/vscode
-        run: npm ci --no-audit --no-fund
-
-      - name: Audit all editor dependencies
-        working-directory: editors/vscode
-        continue-on-error: true
-        run: |
-          set +e
-          npm audit --audit-level=high
-          status=$?
-          npm audit --json > npm-audit.json || true
-          {
-            echo "### Editor advisory audit"
-            echo ""
-            echo "- \`npm audit\` exit: \`$status\`"
-            echo "- Dev-tooling advisories are tracked as **SEC-R2** in REMAINING-TASKS.md."
-            echo "- Production dependencies are clean and are gated in the main CI editor job."
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit $status
-
-      - name: Upload npm-audit report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: npm-audit-report
-          path: editors/vscode/npm-audit.json
           if-no-files-found: warn
           retention-days: 30
