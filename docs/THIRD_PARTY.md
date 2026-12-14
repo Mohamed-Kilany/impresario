@@ -3,8 +3,10 @@
 TASK-2 §1.4: before any crate, tool payload or reference source is used, its
 license is recorded here. Our own crates are `MIT OR Apache-2.0`. Weak-copyleft
 (e.g. MPL-2.0) is acceptable **only** as an unmodified dependency and is flagged
-for the user. Code under GPL/LGPL may be studied for protocol facts but never
-copied.
+for the user. One recorded exception is approved: `vendor/apple-codesign`
+(MPL-2.0, I-233) carries a minimal `Cargo.toml`/feature-gate patch so `zip` 2 is
+not linked; the MPL-2.0 `LICENSE` and `PATCHES.md` stay beside the source.
+Code under GPL/LGPL may be studied for protocol facts but never copied.
 
 Status vocabulary: `candidate` (under evaluation in a phase-0 spike), `chosen`
 (decided, `I-nn` cites it), `rejected` (with the reason), `reference` (read for
@@ -33,7 +35,7 @@ facts only).
 | `cliclack` | 0.5.6 | MIT | alternative prompt style | candidate — not adopted |
 | `indicatif` | 0.18.6 | MIT | progress bars | candidate — not adopted |
 | `idevice` | 0.1.68 | MIT | iOS/tvOS: usbmuxd client, lockdown, pairing, AFC, install, DDI, DVT, RSD | vendored under `vendor/idevice` with the direct outer-RSD XCUITest patch, upstream MIT text added, and a `rustls-rustcrypto` 0.1.0-pre.0 dependency bump - I-152, I-225 |
-| `apple-codesign` | 0.29.0 | **MPL-2.0** | Mach-O / `.app` / `.ipa` signing, entitlements | chosen, **flagged to the user** (weak copyleft; vendored with zip optional, I-233) — I-96 |
+| `apple-codesign` | 0.29.0 | **MPL-2.0** | Mach-O / `.app` / `.ipa` signing, entitlements | chosen, **flagged to and approved by the user** as a recorded weak-copyleft exception (vendored in `vendor/apple-codesign` with zip optional, I-233) — I-96 |
 | `app-store-connect` | 0.7.0 | Apache-2.0 OR MIT | App Store Connect API (certs/profiles/devices) | candidate — I-96(b) |
 | `isideload` | 0.5.0 | MIT | free-Apple-ID auth/anisette/developer prior art; the `auth`/`anisette`/`dev`/`util` subset is vendored as `impresario-apple-auth` | vendored - I-151 |
 | `rusbmux` | 0.3.0 | MIT OR Apache-2.0 | pure-Rust usbmuxd over nusb (candidate replacement for Apple's service) | candidate, experimental (190 downloads; needs hardware) |
