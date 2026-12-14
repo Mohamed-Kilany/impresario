@@ -1,20 +1,21 @@
 name: CodeQL
 
-# Analyze Rust, TypeScript and the GitHub Actions workflows. CodeQL uploads
-# findings to the Security tab; it is not a merge-blocking finding gate. The
-# weekly run catches newly published queries as well as new code.
+# Analyze Rust, TypeScript and the GitHub Actions workflows on master and on a
+# weekly schedule. CodeQL uploads findings to the Security tab; it is not a
+# merge-blocking finding gate — pull requests are covered by the CI gate.
+#
+# Pull request analysis is intentionally disabled. In advanced setup the
+# code-scanning results check finalizes as soon as the fast languages upload
+# and then reports the still-running Rust configuration as missing; the warning
+# never clears even after Rust uploads (github/codeql-action#4308). Deferring
+# the uploads to a final job narrowed the gap from ~10 minutes to ~2 seconds but
+# the check still finalized between deliveries. Default setup would fix the
+# reporting but drops the path ignores that keep vendor trees out of scope, so
+# master and weekly runs remain the source of truth.
 on:
   push:
     branches:
       - master
-  pull_request:
-    branches:
-      - master
-    types:
-      - opened
-      - synchronize
-      - reopened
-      - ready_for_review
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
@@ -28,8 +29,7 @@ concurrency:
   group: codeql-${{ github.workflow }}-${{ github.ref }}
   # Cancelling an analysis uploads an "unsuccessful execution" SARIF, which
   # GitHub reports as a code-scanning configuration error on the language.
-  # Let default-branch analyses finish; only supersede superseded PR runs.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+  cancel-in-progress: false
 
 jobs:
   analyze:

@@ -165,7 +165,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `vendor/idevice/PATCHES.md` before touching them. Builds use the committed
   `Cargo.lock`.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-228). Track open work by ID in `REMAINING-TASKS.md`;
+  (current last id is I-231). Track open work by ID in `REMAINING-TASKS.md`;
   record inspector evidence in `INSPECTOR-NOTES.md`; update `docs/STATUS.md`
   with what was verified and where the evidence lives.
 - `docs/STATUS.md`'s "Current priority and parked work (2026-11-04)" header is
@@ -192,7 +192,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-13)
+## Current state (last updated 2026-12-14)
 
 - **Verified:** the inspector P0 merged through the protected gate: #44
   (`173d0de`, final head `fd33712`) and the Dependabot Gradle group #46
@@ -225,18 +225,30 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   then held `rsa` in Dependabot (SEC-R4) because its security-update job failed
   with `dependency_file_not_supported` on the lockfile-less
   `impresario-apple-auth` member.
+- **Dependency queue (2026-12-14):** #57 (`f567653`, @types/node), #58
+  (`2a85eea`, Gradle wrapper 9.9.4), #60 (`55b0170`,
+  cryptographic-message-syntax 0.28.0) and #62 (`f4fb080`, chrono 0.4.46 and
+  sha2 0.11.3) merged through the protected gate with green CI. Each branch was
+  updated onto the then-current master first because the protected branch
+  requires an up-to-date head; #58 re-ran its full checks after the update. The
+  open Dependabot alert count is unchanged at nine upstream-blocked advisories.
 - **Security checks:** `master` is protected and PR-first (I-226); required
   statuses are `all checks`, `Dependency review` and
   `Rust advisories (cargo audit)`. CodeQL, dependency review, Dependabot and
-  the advisory audit are in `.github/workflows/`; I-224/I-225 and
-  `docs/STATUS.md` hold the evidence. Production editor npm audit is blocking
-  and clean. SEC-R1 is triaged (10 allowlisted entries in `.cargo/audit.toml`);
-  SEC-R2 (editor dev advisories), SEC-R3 (blocked migrations), SEC-R4 (Apple
-  signing-stack advisories) and SEC-R5 (curve25519-dalek 4.x) remain open.
+  the advisory audit are in `.github/workflows/`; I-224/I-225/I-231 and
+  `docs/STATUS.md` hold the evidence. CodeQL is master/weekly only from
+  2026-12-14 (I-231), so pull requests have no CodeQL results check.
+  Production editor npm audit is blocking and clean. SEC-R1 is triaged (10
+  allowlisted entries in `.cargo/audit.toml`); SEC-R2 (editor dev advisories),
+  SEC-R3 (blocked migrations), SEC-R4 (Apple signing-stack advisories) and
+  SEC-R5 (curve25519-dalek 4.x) remain open.
 - **CI hygiene:** `buf-setup-action` gets `github.token` (anonymous API rate
-  limits broke `proto` twice), and CodeQL only cancels PR runs so
-  default-branch analyses finish; the cancelled Rust analyses that previously
-  surfaced as a code-scanning configuration error now report clean.
+  limits broke `proto` twice). CodeQL runs on master pushes and the weekly
+  schedule with `cancel-in-progress: false`, so default-branch analyses always
+  finish; the cancelled Rust analyses that previously surfaced as a
+  code-scanning configuration error report clean, and PR runs were removed
+  (I-231) because their results check warned `1 configuration not found` for
+  the still-running Rust configuration.
 - **Dependabot:** security updates were enabled 2026-12-11 and arrive as PRs.
   Five dependency PRs (#24, #25, #26, #28, #29) merged through the gate with
   #27; alerts fell from 31 to 9. The nine remaining alerts are the five Rust
@@ -246,11 +258,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   2-PR limit after the burst; #46 (`f79844a`) and #47 (`9acf60a`, serde)
   cleared the burst backlog. #48 (`sha2` 0.10→0.11) merged as `716d585` after
   the Tizen signing module was switched to `rsa` 0.9's re-exported digest-0.10
-  SHA-2 and the inspector formatted its SHA-256 revision by hand. The lock
-  still carries `sha2` 0.10.9 / `rsa` 0.9.10 transitively (`apple-codesign`,
+  SHA-2 and the inspector formatted its SHA-256 revision by hand; #62 then
+  moved the direct workspace pin from 0.11.1 to 0.11.3. The lock still carries
+  `sha2` 0.10.9 / `rsa` 0.9.10 transitively (`apple-codesign`,
   `idevice`, `libadb`); moving our direct `rsa` use to 0.10 is a separate
   crypto migration, not a version-bump prerequisite. The burst/version PR
-  backlog is cleared; yaml-edit, rustls, setup-swift v3 and @types/vscode stay
+  backlog cleared before #57/#58/#60/#62 landed on 2026-12-14 (see above);
+  yaml-edit, rustls, setup-swift v3 and @types/vscode stay
   held back by `.github/dependabot.yml` until SEC-R3 is done, and `rsa` is
   ignored (#56 `bef1fdb`) until the SEC-R4 migration.
 - **Working tree:** only the intentionally untracked `logos/impresario-big.png`.
