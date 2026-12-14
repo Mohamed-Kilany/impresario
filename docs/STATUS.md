@@ -262,8 +262,9 @@ remains a Security-tab signal, not a merge gate.
 The 44 open security findings were triaged after the dependency queue merged:
 35 CodeQL alerts and 9 Dependabot alerts. Of the CodeQL alerts, 19 were fixed
 in PR #64 and 16 were false positives and were dismissed with per-alert
-rationales. The 9 Dependabot alerts stay upstream-blocked (SEC-R2
-minimatch/glob, SEC-R4 `apple-codesign` zip/rsa, SEC-R5 `curve25519-dalek`).
+rationales. At triage time the 9 Dependabot alerts were upstream-blocked
+(SEC-R2 minimatch/glob, SEC-R4 `apple-codesign` zip/rsa, SEC-R5
+`curve25519-dalek`); PR #70 later closed 8 of them (see below).
 
 Dismissed (Security -> Code scanning -> Closed): 6
 `rust/hard-coded-cryptographic-value` (three test-fixture passwords and three
@@ -283,7 +284,36 @@ SHAs with version comments. CI run `49255078017` passed all jobs plus the
 aggregate and Apple Xcode `49255077931` passed both jobs. The master CodeQL run
 `49258773470` at `3845d8b` closed the 19 fixed alerts and left open CodeQL at
 0: 20 alerts are fixed overall (alert 14 predates this pass) and 16 are
-dismissed. The 9 Dependabot alerts remain.
+dismissed. The 9 Dependabot alerts remained at triage time.
+
+## Dependabot alert remediation (2026-12-14)
+
+PR #70 (squash-merged as `92ed35d`) closed 8 of the 9 open Dependabot alerts.
+Dependabot re-scanned `master` and left only `rsa` #31 (`Cargo.lock`,
+GHSA-c38w-74pg-36hr, medium); #20/#21/#22 (zip), #32 (rsa manifest), #5/#7
+(glob) and #9/#12 (minimatch) closed at 18:29:57-18:29:58Z.
+
+- zip #20 (critical), #21 (high), #22 (medium): `vendor/apple-codesign` is the
+  published apple-codesign 0.29.0 with `zip` optional and pinned to `=9.9.0`,
+  `dep:zip` on `notarize` and `ZipError` gated on notarize (I-233; the user
+  approved the recorded MPL-2.0 exception). `Cargo.lock` has only zip 9.9.0 and
+  no zip edge from apple-codesign; the six zip RUSTSEC entries left
+  `.cargo/audit.toml` (now 4 entries / 4 IDs).
+- rsa #32: the unused direct `rsa` dependency was removed from
+  `crates/impresario-apple-auth/Cargo.toml`.
+- glob #5/#7/#9/#12 (dev-only): npm overrides in `editors/vscode/package.json`
+  force mocha's glob to ^14.0.6 and mocha/vsce minimatch to ^11.0.13 (I-234);
+  `npm audit` reports 0. The full `npm audit --audit-level=high` now blocks in
+  the main CI editor job, and the separate advisory editor job was removed
+  (I-235; closes SEC-R2).
+- Remaining: rsa #31 via apple-codesign, idevice, libadb and the Tizen/Apple
+  signing code (rsa 0.9.10; RUSTSEC-2023-0071 allowlisted under SEC-R4).
+
+Evidence: PR #70 CI run `49358369647` (all jobs plus the aggregate; the first
+Android attempt failed resolving the Kotlin Gradle plugin and the rerun passed),
+dependency audit run `49358369175`, dependency review `49358369171`; master CI
+`49360877523` and CodeQL `49360877471` at `92ed35d`. No local Rust result is
+claimed; the scoped local checks were hints only.
 
 ## Security and dependency automation (2026-12-11)
 

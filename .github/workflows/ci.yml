@@ -135,11 +135,10 @@ jobs:
       - name: Install
         working-directory: editors/vscode
         run: npm ci
-      - name: Audit production dependencies
+      - name: Audit all editor dependencies
         working-directory: editors/vscode
-        # Dev-tooling advisories are tracked as SEC-R2; production
-        # dependencies are expected to stay clean.
-        run: npm audit --omit=dev --audit-level=high
+        # Production and dev dependencies are gated; SEC-R2 closed 2026-12-14.
+        run: npm audit --audit-level=high
       - name: Build WASM
         working-directory: editors/vscode
         run: npm run build:wasm

@@ -109,9 +109,9 @@ validate`, `impresario fmt --check`, and a dry-run such as
   CRITICAL advisories.
 - Advisory audit: `gh workflow run dependency-audit.yml`; it also runs on PRs
   and weekly. The known SEC-R4/SEC-R5 advisories are a narrow allowlist in
-  `.cargo/audit.toml`; any new advisory fails the Rust job. The editor dev audit
-  is advisory (SEC-R2). Production editor dependencies are gated by
-  `npm audit --omit=dev --audit-level=high` in the main editor job.
+  `.cargo/audit.toml`; any new advisory fails the Rust job. The full editor npm
+  audit (`npm audit --audit-level=high`, production and dev) blocks in the main
+  editor job (I-235).
 - Dependabot security updates are enabled and arrive as PRs through the same
   gate; grouped version updates remain weekly. Groups live in
   `.github/dependabot.yml`. Ignored bumps and their migration work are tracked
@@ -246,13 +246,19 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   back from the release and re-verified. Nothing was rebuilt outside CI; the
   release is the same-SHA CI artifacts plus the packaged Apple build from the
   release run.
-- **Dependency queue (2026-12-14):** #57 (`f567653`, @types/node), #58
-  (`2a85eea`, Gradle wrapper 9.9.4), #60 (`55b0170`,
+- **Dependabot remediation (#70, 2026-12-14):** #57 (`f567653`, @types/node),
+  #58 (`2a85eea`, Gradle wrapper 9.9.4), #60 (`55b0170`,
   cryptographic-message-syntax 0.28.0) and #62 (`f4fb080`, chrono 0.4.46 and
-  sha2 0.11.3) merged through the protected gate with green CI. Each branch was
-  updated onto the then-current master first because the protected branch
-  requires an up-to-date head; #58 re-ran its full checks after the update. The
-  open Dependabot alert count is unchanged at nine upstream-blocked advisories.
+  sha2 0.11.3) merged earlier with green CI. PR #70 (`92ed35d`) then cleared 8
+  of the 9 open alerts: zip #20-#22 via the vendored zip-optional
+  apple-codesign (I-233, user-approved MPL-2.0 exception), rsa #32 (unused
+  direct dependency removed) and glob/minimatch #5/#7/#9/#12 via npm overrides
+  (I-234). The full editor npm audit now blocks in `ci.yml` and the separate
+  advisory editor job is gone (I-235, SEC-R2 closed). PR #70 passed CI
+  `49358369647` (Android rerun after a plugin-resolution outage), audit
+  `49358369175` and dependency review `49358369171`; master CI `49360877523`
+  and CodeQL `49360877471` passed. The only open alert is rsa #31
+  (`Cargo.lock`, SEC-R4).
 - **Security checks:** `master` is protected and PR-first (I-226); required
   statuses are `all checks`, `Dependency review` and
   `Rust advisories (cargo audit)`. CodeQL, dependency review, Dependabot and
@@ -260,12 +266,12 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `docs/STATUS.md` hold the evidence. CodeQL is master/weekly only from
   2026-12-14 (I-231), so pull requests have no CodeQL results check. The
   2026-12-14 audit fixed 19 CodeQL alerts in PR #64 (`3845d8b`) and dismissed
-  16 with per-alert rationales; the CodeQL backlog is clear (open 0), leaving
-  the 9 Dependabot alerts tracked by SEC-R2/SEC-R4/SEC-R5.
-  Production editor npm audit is blocking and clean. SEC-R1 is triaged (10
-  allowlisted entries in `.cargo/audit.toml`); SEC-R2 (editor dev advisories),
-  SEC-R3 (blocked migrations), SEC-R4 (Apple signing-stack advisories) and
-  SEC-R5 (curve25519-dalek 4.x) remain open.
+  16 with per-alert rationales; the CodeQL backlog is clear (open 0). After
+  PR #70 the Dependabot backlog is one rsa #31 (`Cargo.lock`, SEC-R4). Both
+  production and full editor npm audits are blocking and clean. SEC-R1 is
+  triaged (4 allowlisted entries in `.cargo/audit.toml`); SEC-R2 is done;
+  SEC-R3 (blocked migrations), SEC-R4 (Apple signing-stack advisories:
+  ruzstd/rsa/crypto-bigint) and SEC-R5 (curve25519-dalek 4.x) remain open.
 - **CI hygiene:** `buf-setup-action` gets `github.token` (anonymous API rate
   limits broke `proto` twice). CodeQL runs on master pushes and the weekly
   schedule with `cancel-in-progress: false`, so default-branch analyses always
@@ -274,25 +280,19 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   (I-231) because their results check warned `1 configuration not found` for
   the still-running Rust configuration.
 - **Dependabot:** security updates were enabled 2026-12-11 and arrive as PRs.
-  Five dependency PRs (#24, #25, #26, #28, #29) merged through the gate with
-  #27; alerts fell from 31 to 9. The nine remaining alerts are the five Rust
-  SEC-R4/SEC-R5 items (`apple-codesign` zip 2.6.1, rsa 0.9.10,
-  `curve25519-dalek` 4.1.3) and four npm dev SEC-R2 items with no upstream fix.
-  #45 (`15a99a0`) restored the normal Monday 06:00 UTC weekly schedule and
-  2-PR limit after the burst; #46 (`f79844a`) and #47 (`9acf60a`, serde)
-  cleared the burst backlog. #48 (`sha2` 0.10→0.11) merged as `716d585` after
-  the Tizen signing module was switched to `rsa` 0.9's re-exported digest-0.10
-  SHA-2 and the inspector formatted its SHA-256 revision by hand; #62 then
-  moved the direct workspace pin from 0.11.1 to 0.11.3. The lock still carries
-  `sha2` 0.10.9 / `rsa` 0.9.10 transitively (`apple-codesign`,
-  `idevice`, `libadb`); moving our direct `rsa` use to 0.10 is a separate
-  crypto migration, not a version-bump prerequisite. The burst/version PR
-  backlog cleared before #57/#58/#60/#62 landed on 2026-12-14 (see above);
-  yaml-edit, rustls, setup-swift v3 and @types/vscode stay
-  held back by `.github/dependabot.yml` until SEC-R3 is done, and `rsa` is
-  ignored (#56 `bef1fdb`) until the SEC-R4 migration.
+  Alerts fell from 31 to 9 with #24-#29, and PR #70 then closed 8 of the last
+  9. The one remaining alert is rsa #31 (`Cargo.lock`, RUSTSEC-2023-0071 via
+  apple-codesign, idevice and libadb). #45 (`15a99a0`) keeps the normal Monday
+  06:00 UTC weekly schedule and 2-PR limit; #46 (`f79844a`) and #47 (`9acf60a`,
+  serde) cleared the burst backlog. #48 (`sha2` 0.10→0.11) moved the Tizen
+  signing module to `rsa` 0.9's re-exported digest-0.10 SHA-2 and hand-formatted
+  the inspector SHA-256 revision; #62 moved the direct pin to 0.11.3. The lock
+  still carries `sha2` 0.10.9 / `rsa` 0.9.10 transitively; rsa 0.10 is the
+  SEC-R4 migration. yaml-edit, rustls, setup-swift v3 and @types/vscode stay
+  held back by `.github/dependabot.yml` until SEC-R3, and `rsa` is ignored
+  (#56 `bef1fdb`) until SEC-R4.
 - **Working tree:** only the intentionally untracked `logos/impresario-big.png`.
-- **Open:** SEC-R2/SEC-R3/SEC-R4/SEC-R5, INS-R14 (committed Playwright plus
+- **Open:** SEC-R3/SEC-R4/SEC-R5, INS-R14 (committed Playwright plus
   SPA stack migration) and INS-R15 (device-first inspector verification).
   INS-R15 now has the Android TV pass (switching/activate) and the Apple TV
   pass (PineBoard switching/activate, Settings, notifications refusal); it
@@ -302,6 +302,6 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile and screenshot gaps above still apply.
 - **Next:** run the remaining INS-R15 checks (iOS/SpringBoard, webOS/Tizen
-  re-attach, web switch, Android system panels); clear the SEC-R2/SEC-R3
-  migrations and the SEC-R4/SEC-R5 upstream blockers before removing any
-  Dependabot ignore or audit allowlist entry.
+  re-attach, web switch, Android system panels); clear the SEC-R3 migrations
+  and the SEC-R4/SEC-R5 upstream blockers (including rsa #31) before removing
+  any Dependabot ignore or audit allowlist entry.
