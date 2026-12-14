@@ -118,7 +118,7 @@ idevice = { version = "=0.1.68", default-features = false }
 apple-codesign = { version = "=0.29.0", default-features = false }
 cryptographic-message-syntax = "=0.28.0"
 x509-certificate = "=0.24.0"
-roxmltree = "=0.21.2"
+roxmltree = "=0.21.3"
 keyring = "=4.2.0"
 
 # reporting and OS notifications
