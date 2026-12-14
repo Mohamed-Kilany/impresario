@@ -164,6 +164,44 @@ none. An unconfigured app (Photos) opened the same way keeps the OS surface;
 only configured apps and platform Settings are probed. Evidence:
 `target/device-setup/appletv-inspector/evidence/follow-navigation/`.
 
+## tvOS inspector typing fix (2026-12-14, issue #66)
+
+The inspector `type` action without a node/ref selected the `hasFocus == 1`
+element; on tvOS that is the full-screen `Keyboard` overlay, while the text
+field that receives the characters only carries the keyboard-focus trait.
+Calling `typeText` on the Keyboard recorded a fatal XCUITest failure and
+`continueAfterFailure = false` ended `testServe`, so screenshots and key input
+timed out until the inspector restarted; `/api/view` kept serving the cached
+last tree. Reproduced on `AppleTV6,2` (tvOS 26.6.1 `23L781`, `192.168.93.19`)
+with the `master-20261213` Windows CLI: `type` returned `DEVICE_ERROR input
+action timed out` after 20.65 s and the runner logged `Neither element nor any
+descendant has keyboard focus`; re-attaching the same inspector did not recover,
+while restarting it did (`target/device-setup/appletv-issue66/`).
+
+The fix is in the Apple runner only (`XCUIDriver.swift`, behind `#if os(tvOS)`):
+resolve the editable element with `hasKeyboardFocus == true` first, throw
+`NOT_INTERACTABLE` before `typeText` when none is reachable, keep the D-pad
+focus + Select path for a field whose keyboard is not open, and leave
+node-targeted typing and iOS/iPadOS untouched. Apple Xcode `49273104785` at
+`65ae424` built the products; they were imported as `tvos-65ae424` and signed
+with the `default` set (`impresario apple signing verify`). On the same Apple TV,
+the profile-chooser `type` returned `NOT_INTERACTABLE` in 1.28 s and
+screenshot/key input kept working; the Add-profile keyboard `type` returned OK
+in 0.95 s and the textbox value read back as `test66`; moving to the keyboard
+`done` button (third Down) and pressing it closed the keyboard and retained the
+name. Evidence: `target/device-setup/appletv-issue66/fixed/` and
+`done-test/`; PR #67.
+
+Device-first (`app:null`) confirmation followed: STC TV was opened from the
+PineBoard Home row with the remote only (no `/api/app` target), the
+profile-name screen's no-focus `type` returned `NOT_INTERACTABLE` in 1.32 s
+with the runner alive, the keyboard `type` returned OK in 0.92 s and the
+textbox read `test66abc`, and the keyboard `done` closed the keyboard with the
+name retained. `/api/status` stayed `app:null`, the session id was unchanged,
+the screenshot/key path kept working, and the profile chooser still showed the
+same two profiles plus the add cell, so no profile was created. Evidence:
+`target/device-setup/appletv-issue66/fixed-device-first/`.
+
 Release packaging: `.github/workflows/release.yml` (workflow_dispatch on
 master) assembles a Windows zip from the same-SHA CI artifact, a macOS
 universal zip, the Android agent APKs from CI, and the unsigned Apple products

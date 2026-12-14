@@ -973,6 +973,45 @@ downloaded and every checksum verified, and it carries the same-SHA Windows and
 Android CI archives, the macOS universal CLI and the unsigned iOS/tvOS
 products (`target/release-bundle/master-20261213/`).
 
+Issue #66 - tvOS inspector keyboard type (2026-12-14). The no-node `type`
+action selected the tvOS focus-engine element, which is the full-screen
+`Keyboard` overlay; the text field that receives the characters only carries
+the keyboard-focus trait. `typeText` on the Keyboard raised the fatal XCTest
+failure "Neither element nor any descendant has keyboard focus", and
+`continueAfterFailure = false` ended `testServe`; screenshots and key input
+then timed out, while `/api/view` kept returning the cached rev-21 tree. The
+original failure was reproduced on the Apple TV with the `master-20261213`
+Windows CLI (Add profile -> profile name -> keyboard): `type` returned
+`DEVICE_ERROR input action timed out` after 20.65 s, the runner logged
+`method="testServe" status=failed`, re-attach kept the same session id and the
+timeouts, and an inspector restart recovered. The fix resolves the
+keyboard-focused editable (`hasKeyboardFocus == true`) instead of the Keyboard,
+fails with `NOT_INTERACTABLE` before synthesize when none exists, and keeps
+the D-pad focus + Select path for a field whose keyboard is not open; it is
+compiled behind `#if os(tvOS)` so iOS/iPadOS is unchanged.
+
+Verified with products from Apple Xcode `49273104785` at `65ae424` (imported
+as `tvos-65ae424`, signed by `impresario apple signing verify` with the
+`default` set) on `AppleTV6,2` (tvOS 26.6.1 `23L781`, `192.168.93.19`). The
+profile-chooser `type` returned `NOT_INTERACTABLE` in 1.28 s and the following
+screenshot/key still worked; the Add-profile keyboard `type` returned OK in
+0.95 s and `/api/node` read the textbox value as `test66`; three Down presses
+put D-pad focus on the keyboard `button "done"`, Select closed the keyboard,
+and the Add-profile row still showed `text "test66"`. Evidence:
+`target/device-setup/appletv-issue66/` (`REPRO-issue66.md`, `fixed/`,
+`done-test/`); PR #67.
+
+The same check passed device-first (`app:null`): with no `/api/app` target, STC
+TV was opened from the PineBoard Home row using only remote keys (down, down,
+right x4, Select), and `/api/status` kept `app:null`. On the profile-name
+editor, `type` with no keyboard focus returned `NOT_INTERACTABLE` in 1.32 s
+and the runner stayed alive; opening the keyboard and typing `abc` returned OK
+in 0.92 s with the textbox value `test66abc`; three Down presses focused the
+keyboard `button "done"`, Select closed the keyboard, and the Add-profile row
+showed `text "test66abc"`. Back returned to the same chooser (two profiles plus
+the add cell), so no profile was created. Evidence:
+`target/device-setup/appletv-issue66/fixed-device-first/`.
+
 ---
 
 ## 8. Deviations and risks
