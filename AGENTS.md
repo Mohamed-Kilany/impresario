@@ -231,18 +231,21 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `/api/status` stayed `app:null`. Code: `XCUIDriver.swift` only, behind
   `#if os(tvOS)`; iOS/iPadOS unchanged. Evidence:
   `target/device-setup/appletv-issue66/` (`fixed/`, `done-test/`,
-  `fixed-device-first/`); PR #67.
-- **Release:** prerelease `master-20261213` ("Master build 2026-12-13
-  (da04c5c)") was published from release run `49116815296` at `da04c5c` (all
-  six jobs green; the first dispatch `49113995350` failed only the Android
-  artifact job, fixed by #55 `6a4443d`). It carries the Windows x64 and macOS
-  universal CLIs, the Android agent APKs, the unsigned iOS/tvOS products and
-  `SHA256SUMS.txt`; the bundle was downloaded to
-  `target/release-bundle/master-20261213/`, every checksum verified, and the
-  macOS binaries confirmed two-architecture fat Mach-O. PR #56 (`bef1fdb`)
-  then held `rsa` in Dependabot (SEC-R4) because its security-update job failed
-  with `dependency_file_not_supported` on the lockfile-less
-  `impresario-apple-auth` member.
+  `fixed-device-first/`). PR #67 merged as `1c0d0ab`; its first Android CI
+  attempt failed only on a transient Kotlin plugin download and passed on
+  rerun, then master CI `49282745197`, Apple Xcode `49282744971` and CodeQL
+  `49282745093` all passed.
+- **Release:** prerelease `master-20261214` ("Master build 2026-12-14
+  (1c0d0ab)") was published from release run `49285737404` at `1c0d0ab`
+  (all jobs green) and supersedes `master-20261213`, which was removed with
+  its tag. It carries the Windows x64 and macOS universal CLIs, the Android
+  agent APKs, the unsigned iOS/tvOS products and `SHA256SUMS.txt`; the bundle
+  was downloaded to `target/release-bundle/master-20261214/`, every checksum
+  verified, the Windows CLI ran as `impresario 1.0.0`, both macOS binaries
+  were two-architecture fat Mach-O, and the published assets were downloaded
+  back from the release and re-verified. Nothing was rebuilt outside CI; the
+  release is the same-SHA CI artifacts plus the packaged Apple build from the
+  release run.
 - **Dependency queue (2026-12-14):** #57 (`f567653`, @types/node), #58
   (`2a85eea`, Gradle wrapper 9.9.4), #60 (`55b0170`,
   cryptographic-message-syntax 0.28.0) and #62 (`f4fb080`, chrono 0.4.46 and

@@ -967,11 +967,18 @@ limitation (Apple has no public frontmost-bundle API, so only configured
 `20-stc-tv-opened-by-remote-select-view.json`, `21-home-after-navigation*`,
 `apps-attached.json`, `apps-tvos.json`, `apps-androidtv.json`).
 
-The fix shipped in prerelease `master-20261213` ("Master build 2026-12-13
-(da04c5c)"), published from release run `49116815296`: the bundle was
-downloaded and every checksum verified, and it carries the same-SHA Windows and
-Android CI archives, the macOS universal CLI and the unsigned iOS/tvOS
-products (`target/release-bundle/master-20261213/`).
+The navigation-follow fix first shipped in prerelease `master-20261213`
+("Master build 2026-12-13 (da04c5c)"), published from release run
+`49116815296`; the bundle was downloaded and every checksum verified, and it
+carried the same-SHA Windows and Android CI archives, the macOS universal CLI
+and the unsigned iOS/tvOS products
+(`target/release-bundle/master-20261213/`). That prerelease was removed on
+2026-12-14 and replaced by `master-20261214` ("Master build 2026-12-14
+(1c0d0ab)") from release run `49285737404`, which also carries the tvOS
+inspector type fix (#66, PR #67). Its bundle is in
+`target/release-bundle/master-20261214/`; all checksums verified, the Windows
+CLI ran as `impresario 1.0.0`, both macOS binaries are two-architecture fat
+Mach-O, and the published assets were downloaded back and re-verified.
 
 Issue #66 - tvOS inspector keyboard type (2026-12-14). The no-node `type`
 action selected the tvOS focus-engine element, which is the full-screen
