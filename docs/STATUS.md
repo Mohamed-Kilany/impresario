@@ -143,6 +143,52 @@ compact tree and a screenshot (6-17 MB) in
 `system-actions-summary.json`). Apple has no independent foreground-package
 probe like `adb dumpsys`; the XCUITest tree and screenshots are the evidence.
 
+## Apple TV navigation follow and per-platform app picker (2026-12-13)
+
+I-230 fixes the inspector following an app opened by TV navigation instead of
+`POST /api/app`. The master sends the configured bundle ids for the attached
+platform in the additive `InspectorSnapshotRequest.app_ids` (field 10); the
+XCUITest driver probes `XCUIApplication.state` for those ids plus the platform
+Settings bundle and snapshots the frontmost one, resolving node handles against
+the captured bundle. `/api/apps` is filtered by the attached platform (and
+accepts `?platform=`), and the SPA reloads the picker when the device changes.
+
+Hardware check: the `4633e18` Windows CLI artifact (CI `49108402073`) and tvOS
+products from Apple Xcode `49108402065` (`tvos-4633e18`) on the Apple TV
+(`AppleTV6,2`, tvOS 26.6.1 `23L781`, `192.168.93.19`). Device-first attach
+(`app:null`, 42 nodes); with focus on the STC TV tile, a remote-only `key ok`
+took the tree from `PineBoard` (rev 41) to `stc tv` (rev 44, 43 nodes) in 4 s
+with `app:null`, and Home restored `PineBoard` (rev 49) in 4 s. `GET /api/apps`
+returned `net.gadm.tv`/`com.netflix.Netflix`; `?platform=androidtv` returned
+none. An unconfigured app (Photos) opened the same way keeps the OS surface;
+only configured apps and platform Settings are probed. Evidence:
+`target/device-setup/appletv-inspector/evidence/follow-navigation/`.
+
+Release packaging: `.github/workflows/release.yml` (workflow_dispatch on
+master) assembles a Windows zip from the same-SHA CI artifact, a macOS
+universal zip, the Android agent APKs from CI, and the unsigned Apple products
+by calling `apple-xcode.yml` as a reusable workflow; it uploads one
+`impresario-release` artifact with `SHA256SUMS.txt`. It has `contents: read`,
+so the GitHub release is published from those artifacts after the run.
+
+The first dispatch (`49113995350` at `9d9becd`) proved the Windows and Apple
+jobs but failed the Android artifact job: it ran `gh run download` before any
+checkout, so git reported `fatal: not a git repository` and no release was
+bundled. #55 (`6a4443d`) added `actions/checkout@v4` to that job and a
+workflow-level `GH_REPO`. Its CI `49115640176` at `da04c5c` passed every job
+plus the aggregate, and release run `49116815296` on `da04c5c` passed all six
+jobs. The `impresario-release` artifact was downloaded to
+`target/release-bundle/master-20261213/`; all four SHA-256 entries verified
+locally and the macOS binaries are fat Mach-O with two architectures
+(arm64 + x86_64). Prerelease
+[`master-20261213`](https://github.com/Mohamed-Kilany/impresario/releases/tag/master-20261213)
+("Master build 2026-12-13 (da04c5c)", tag target `da04c5c`) carries
+`impresario-windows-x64.zip`, `impresario-macos-universal.zip`,
+`impresario-android-agent.zip`, `impresario-apple-unsigned.zip` (both
+`build-ios/` and `build-tvos/` products) and `SHA256SUMS.txt`. Nothing was
+rebuilt outside CI; the release is the same-SHA artifacts plus the packaged
+Apple build.
+
 ## sha2 0.11 migration (2026-12-13)
 
 #48 bumped the workspace `sha2` to 0.11.1 and merged as `716d585` after CI
