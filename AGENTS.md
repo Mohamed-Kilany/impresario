@@ -237,7 +237,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `Rust advisories (cargo audit)`. CodeQL, dependency review, Dependabot and
   the advisory audit are in `.github/workflows/`; I-224/I-225/I-231 and
   `docs/STATUS.md` hold the evidence. CodeQL is master/weekly only from
-  2026-12-14 (I-231), so pull requests have no CodeQL results check.
+  2026-12-14 (I-231), so pull requests have no CodeQL results check. The
+  2026-12-14 audit fixed 19 CodeQL alerts in PR #64 (`3845d8b`) and dismissed
+  16 with per-alert rationales; the CodeQL backlog is clear (open 0), leaving
+  the 9 Dependabot alerts tracked by SEC-R2/SEC-R4/SEC-R5.
   Production editor npm audit is blocking and clean. SEC-R1 is triaged (10
   allowlisted entries in `.cargo/audit.toml`); SEC-R2 (editor dev advisories),
   SEC-R3 (blocked migrations), SEC-R4 (Apple signing-stack advisories) and
