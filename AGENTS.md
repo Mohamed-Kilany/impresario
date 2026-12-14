@@ -257,8 +257,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   advisory editor job is gone (I-235, SEC-R2 closed). PR #70 passed CI
   `49358369647` (Android rerun after a plugin-resolution outage), audit
   `49358369175` and dependency review `49358369171`; master CI `49360877523`
-  and CodeQL `49360877471` passed. The only open alert is rsa #31
-  (`Cargo.lock`, SEC-R4).
+  and CodeQL `49360877471` passed. Follow-up version PRs #71 (`48a1b62`,
+  setup-android v4.0.4), #72 (`982a65d`, roxmltree 0.21.3) and #73 (`cbb74bb`,
+  `md-5` 0.10.6 -> 0.11.0) then merged green; master CI `49370754505` and
+  CodeQL `49370754677` passed at `982a65d`. The only open alert is rsa #31
+  (`Cargo.lock`, medium, GHSA-c38w-74pg-36hr/CVE-2023-49092, SEC-R4): patched
+  only in rsa 0.10.0, while apple-codesign 0.29.0, idevice 0.1.68, libadb
+  (even 0.9.0) and our direct signing code still use 0.9.
 - **Security checks:** `master` is protected and PR-first (I-226); required
   statuses are `all checks`, `Dependency review` and
   `Rust advisories (cargo audit)`. CodeQL, dependency review, Dependabot and
@@ -281,9 +286,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   the still-running Rust configuration.
 - **Dependabot:** security updates were enabled 2026-12-11 and arrive as PRs.
   Alerts fell from 31 to 9 with #24-#29, and PR #70 then closed 8 of the last
-  9. The one remaining alert is rsa #31 (`Cargo.lock`, RUSTSEC-2023-0071 via
-  apple-codesign, idevice and libadb). #45 (`15a99a0`) keeps the normal Monday
-  06:00 UTC weekly schedule and 2-PR limit; #46 (`f79844a`) and #47 (`9acf60a`,
+  9. Follow-up version PRs #71 (setup-android v4.0.4), #72 (roxmltree 0.21.3)
+  and #73 (`md-5` 0.10.6 -> 0.11.0) merged on 2026-12-14; no Dependabot PR
+  remains open. The one remaining alert is rsa #31 (`Cargo.lock`,
+  RUSTSEC-2023-0071 via apple-codesign, idevice, libadb and our direct 0.9
+  pin; alert re-checked 2026-12-14, medium, patched in 0.10.0). #45
+  (`15a99a0`) keeps the normal Monday 06:00 UTC weekly schedule and 2-PR
+  limit; #46 (`f79844a`) and #47 (`9acf60a`,
   serde) cleared the burst backlog. #48 (`sha2` 0.10→0.11) moved the Tizen
   signing module to `rsa` 0.9's re-exported digest-0.10 SHA-2 and hand-formatted
   the inspector SHA-256 revision; #62 moved the direct pin to 0.11.3. The lock
