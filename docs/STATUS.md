@@ -220,6 +220,34 @@ still runs on `master` pushes, the weekly schedule and manual dispatch with
 `cancel-in-progress: false`, keeping the three configurations current; it
 remains a Security-tab signal, not a merge gate.
 
+## Security audit triage (2026-12-14)
+
+The 44 open security findings were triaged after the dependency queue merged:
+35 CodeQL alerts and 9 Dependabot alerts. Of the CodeQL alerts, 19 were fixed
+in PR #64 and 16 were false positives and were dismissed with per-alert
+rationales. The 9 Dependabot alerts stay upstream-blocked (SEC-R2
+minimatch/glob, SEC-R4 `apple-codesign` zip/rsa, SEC-R5 `curve25519-dalek`).
+
+Dismissed (Security -> Code scanning -> Closed): 6
+`rust/hard-coded-cryptographic-value` (three test-fixture passwords and three
+zero-initialized buffers filled from the keyring/RNG), 8
+`rust/cleartext-logging` (certificate/profile metadata, status flags and error
+text; no secret is logged at any of the eight sites), 1
+`rust/weak-sensitive-data-hashing` (SHA-256 is the protocol-defined SRP-6a
+input, not password storage) and 1 `rust/log-injection` (test-only panic
+message).
+
+PR #64 (merged as `3845d8b`) fixed the 19 real alerts:
+`js/incomplete-sanitization` at `editors/vscode/src/extension.ts:1176` now uses
+host-shell quoting in `src/shell.ts` with Node unit tests, `apple-xcode.yml`
+declares `permissions: contents: read`, and the 15 unpinned third-party action
+refs in `ci.yml`, `release.yml` and `dependency-audit.yml` are pinned to commit
+SHAs with version comments. CI run `49255078017` passed all jobs plus the
+aggregate and Apple Xcode `49255077931` passed both jobs. The master CodeQL run
+`49258773470` at `3845d8b` closed the 19 fixed alerts and left open CodeQL at
+0: 20 alerts are fixed overall (alert 14 predates this pass) and 16 are
+dismissed. The 9 Dependabot alerts remain.
+
 ## Security and dependency automation (2026-12-11)
 
 I-224 adds the checks that fit this repository: CodeQL for Rust
