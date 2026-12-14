@@ -3,6 +3,15 @@ name: CodeQL
 # Analyze Rust, TypeScript and the GitHub Actions workflows. CodeQL uploads
 # findings to the Security tab; it is not a merge-blocking finding gate. The
 # weekly run catches newly published queries as well as new code.
+#
+# The analysis jobs produce SARIF but do not upload it. A final job publishes
+# all three languages back-to-back so the code-scanning results check sees
+# every configuration in one window. Uploading as each language finished made
+# the check finalize after the fast languages and warn that the ~10-minute
+# Rust configuration was missing (github/codeql-action#4308). The publishing
+# job keeps the id `analyze` and the per-language `matrix`/`category` inputs,
+# so the analysis key `.github/workflows/codeql.yml:analyze`, the categories
+# and the recorded environments stay identical to the previous setup.
 on:
   push:
     branches:
@@ -32,7 +41,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
-  analyze:
+  build:
     name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -61,7 +70,61 @@ jobs:
           queries: ${{ matrix.queries }}
           config-file: ./.github/codeql/codeql-config.yml
 
+      # `upload: never` still writes the SARIF to `output`; the publishing job
+      # uploads it with the language's original category and matrix below.
       - name: Analyze
         uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
+          output: codeql-results
+          upload: never
+
+      - name: Upload SARIF artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: codeql-sarif-${{ matrix.language }}
+          path: codeql-results/*.sarif
+          retention-days: 1
+          if-no-files-found: error
+
+  analyze:
+    name: CodeQL (publish)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Download SARIF artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: codeql-sarif-*
+          merge-multiple: true
+          path: codeql-sarif
+
+      # Uploads are fired without waiting so all three configurations reach
+      # code scanning together; processing continues asynchronously.
+      - name: Publish Rust results
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: codeql-sarif/rust.sarif
+          category: /language:rust
+          matrix: '{"build-mode":"none","language":"rust","queries":"security-extended"}'
+          wait-for-processing: false
+
+      - name: Publish JavaScript/TypeScript results
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: codeql-sarif/javascript.sarif
+          category: /language:javascript-typescript
+          matrix: '{"build-mode":"none","language":"javascript-typescript","queries":"security-and-quality"}'
+          wait-for-processing: false
+
+      - name: Publish Actions results
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: codeql-sarif/actions.sarif
+          category: /language:actions
+          matrix: '{"build-mode":"none","language":"actions","queries":"security-and-quality"}'
+          wait-for-processing: false
