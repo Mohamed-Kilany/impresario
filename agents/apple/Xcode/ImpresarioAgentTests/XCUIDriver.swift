@@ -1401,6 +1401,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             // Select and handles the chooser.
             if !typedIntoField,
                !tvKeyboardVisible(in: app),
+               tvFocusedCell(in: app) == nil,
                !tvHistoryChooserLikely(in: app, target: element) {
                 guard let handle = inspectorHandles[nodeId] else {
                     throw AgentError.elementNotFound("the inspector node no longer exists")
@@ -1793,6 +1794,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                 target: element
             ),
             fieldFocused: (try? element.snapshot())?.hasFocus == true,
+            listFocused: tvFocusedCell(in: app) != nil,
             sessionProven: typedIntoField,
             fieldKeyboardFocused: keyboardFocusedEditable(in: app) != nil
         )

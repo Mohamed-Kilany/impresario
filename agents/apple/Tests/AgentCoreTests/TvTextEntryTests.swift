@@ -11,6 +11,7 @@ final class TvTextEntryTests: XCTestCase {
             keyboardVisible: true,
             historyChooserVisible: true,
             fieldFocused: false,
+            listFocused: false,
             sessionProven: false,
             fieldKeyboardFocused: false
         ))
@@ -22,6 +23,7 @@ final class TvTextEntryTests: XCTestCase {
             keyboardVisible: false,
             historyChooserVisible: true,
             fieldFocused: true,
+            listFocused: true,
             sessionProven: false,
             fieldKeyboardFocused: true
         ))
@@ -36,6 +38,7 @@ final class TvTextEntryTests: XCTestCase {
             keyboardVisible: false,
             historyChooserVisible: false,
             fieldFocused: true,
+            listFocused: false,
             sessionProven: false,
             fieldKeyboardFocused: true
         ))
@@ -49,10 +52,30 @@ final class TvTextEntryTests: XCTestCase {
             keyboardVisible: false,
             historyChooserVisible: false,
             fieldFocused: false,
+            listFocused: false,
             sessionProven: true,
             fieldKeyboardFocused: true
         ))
         XCTAssertEqual(step, .typeNow)
+    }
+
+    func testFocusedListBlocksAProvenSession() {
+        // The history chooser covers the field, but tvOS keeps the field's
+        // keyboard-focus trait. A focused cell must win over the proven
+        // session; typing into the covered field is the fatal #66 failure.
+        let step = tvTextEntryStep(TvTextEntryState(
+            keyboardVisible: false,
+            historyChooserVisible: false,
+            fieldFocused: false,
+            listFocused: true,
+            sessionProven: true,
+            fieldKeyboardFocused: true
+        ))
+        guard case .unavailable(let message) = step else {
+            XCTFail("expected a clean unavailable step, got \(step)")
+            return
+        }
+        XCTAssertTrue(message.contains("list"), message)
     }
 
     func testKeyboardFocusAloneDoesNotProveASession() {
@@ -63,6 +86,7 @@ final class TvTextEntryTests: XCTestCase {
             keyboardVisible: false,
             historyChooserVisible: false,
             fieldFocused: false,
+            listFocused: false,
             sessionProven: false,
             fieldKeyboardFocused: true
         ))
@@ -78,6 +102,7 @@ final class TvTextEntryTests: XCTestCase {
             keyboardVisible: false,
             historyChooserVisible: false,
             fieldFocused: false,
+            listFocused: false,
             sessionProven: false,
             fieldKeyboardFocused: false
         ))

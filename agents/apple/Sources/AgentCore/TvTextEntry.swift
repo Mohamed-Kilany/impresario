@@ -34,6 +34,10 @@ public struct TvTextEntryState: Equatable, Sendable {
     /// The target field owns D-pad focus (`hasFocus`). Select on it opens the
     /// editing session, which may be the history chooser.
     public var fieldFocused: Bool
+    /// A cell owns D-pad focus. The history chooser is such a list; an app
+    /// list is too. Typing is never safe while a cell is focused, even if a
+    /// covered field still advertises keyboard focus.
+    public var listFocused: Bool
     /// A previous text entry in this session succeeded (`typedIntoField`).
     /// Only then does the keyboard-focus trait prove a live session: the login
     /// field advertises that trait before any keyboard exists.
@@ -45,12 +49,14 @@ public struct TvTextEntryState: Equatable, Sendable {
         keyboardVisible: Bool,
         historyChooserVisible: Bool,
         fieldFocused: Bool,
+        listFocused: Bool,
         sessionProven: Bool,
         fieldKeyboardFocused: Bool
     ) {
         self.keyboardVisible = keyboardVisible
         self.historyChooserVisible = historyChooserVisible
         self.fieldFocused = fieldFocused
+        self.listFocused = listFocused
         self.sessionProven = sessionProven
         self.fieldKeyboardFocused = fieldKeyboardFocused
     }
@@ -62,7 +68,9 @@ public struct TvTextEntryState: Equatable, Sendable {
 /// reports keyboard focus before any keyboard is open, so keyboard focus alone
 /// is not evidence of a session while the field still owns D-pad focus.
 /// Conversely, the chooser can be up while the field still reports keyboard
-/// focus, so it must be handled before any typing.
+/// focus, so it must be handled before any typing. A focused cell always
+/// blocks typing: that is either the chooser or another list, and handing a
+/// covered field to `typeText` is the fatal #66 failure.
 public func tvTextEntryStep(_ state: TvTextEntryState) -> TvTextEntryStep {
     if state.keyboardVisible {
         return .typeNow
@@ -72,6 +80,9 @@ public func tvTextEntryStep(_ state: TvTextEntryState) -> TvTextEntryStep {
     }
     if state.fieldFocused {
         return .pressSelect
+    }
+    if state.listFocused {
+        return .unavailable("a tvOS list owns focus; select the text field again")
     }
     if state.sessionProven, state.fieldKeyboardFocused {
         return .typeNow
