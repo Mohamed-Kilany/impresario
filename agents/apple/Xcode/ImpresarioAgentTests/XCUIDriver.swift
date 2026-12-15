@@ -1036,13 +1036,15 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     private static let inspectorFocusSettle: TimeInterval = 0.15
     /// Bounds for the tvOS "Previously-Used Emails" chooser (issue #66
     /// follow-up): at most 32 stored addresses, 3 s for the session UI to
-    /// animate in after Select, and 5 s for the chooser to close after
-    /// "Enter New..." is selected. The sum stays inside the master's 20 s
-    /// input timeout even when every bound is reached.
+    /// animate in after Select, 10 s for the focus walk, and 5 s for the
+    /// chooser to close after "Enter New..." is selected. The walk deadline
+    /// stops the driver leaving the chooser on a short list and keeps the
+    /// preparation inside the master's 20 s input timeout.
     private static let tvHistoryChooserSteps = 32
     private static let tvSessionUISettle: TimeInterval = 3
     private static let tvKeyboardWait: TimeInterval = 5
     private static let tvChooserStepSettle: TimeInterval = 0.2
+    private static let tvChooserWalkBudget: TimeInterval = 10
     /// A Select just sent to open a text-entry session may still be animating
     /// its chooser in; inside this window the driver waits instead of pressing
     /// Select twice and landing on a stored address.
@@ -1544,25 +1546,20 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
 
     /// The cell that owns D-pad focus, if any. The history chooser and an app
     /// list both focus a cell; `tvHistoryChooserLikely` tells them apart.
-    /// The query is scoped to cells because an unscoped `firstMatch` can
-    /// return a focused ancestor instead of the focused cell. The snapshot
-    /// fallback mirrors the inspector's `[focused]` marker.
+    /// The predicate is the numeric form proven in the reporter's tvOS dump
+    /// (`hasFocus == 1`); the boolean form matched no cell on tvOS 26.6.1 and
+    /// caused the chooser to be missed. There is deliberately no snapshot
+    /// fallback: walking every cell snapshot while the chooser covers the app
+    /// was unbounded and wedged the input queue past the master's 20 s budget.
     private func tvFocusedCell(in app: XCUIApplication) -> XCUIElement? {
-        let focused = app.cells
-            .matching(NSPredicate(format: "hasFocus == true"))
+        let focused = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasFocus == 1"))
             .firstMatch
-        if focused.exists, !focused.frame.isEmpty {
-            return focused
+        guard focused.exists, focused.elementType == .cell,
+              !focused.frame.isEmpty else {
+            return nil
         }
-        for cell in app.cells.allElementsBoundByIndex {
-            guard let snapshot = try? cell.snapshot(), snapshot.hasFocus else {
-                continue
-            }
-            if !snapshot.frame.isEmpty {
-                return cell
-            }
-        }
-        return nil
+        return focused
     }
 
     /// True when tvOS is showing its system "Previously-Used Emails" chooser.
@@ -1634,7 +1631,14 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     /// for a history list and keeps the input inside the master's 20 s budget.
     private func tvChooseEnterNew(in app: XCUIApplication) throws {
         let enterNew = NSPredicate(format: "label BEGINSWITH[c] 'Enter New'")
+        // Never press Down past the chooser's own list: tvOS 26.6.1 clamps on
+        // the last cell, but a shorter list can move focus out of the table
+        // and dismiss the chooser. The frame check below stops at the last
+        // cell first, and the deadline keeps the walk inside the master's
+        // 20 s input budget even if focus stops moving.
+        let deadline = Date().addingTimeInterval(Self.tvChooserWalkBudget)
         for _ in 0..<Self.tvHistoryChooserSteps {
+            guard Date() < deadline else { break }
             let focused = tvFocusedCell(in: app)
             if let focused {
                 if focused.label.lowercased().hasPrefix("enter new")
