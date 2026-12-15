@@ -359,10 +359,12 @@ Open items first; completed items are kept as one-line evidence records.
   `NOT_INTERACTABLE` in 0.57 s; the TV was left on the login form. The #66
   Add-profile checks were not rerun (TV signed out, no credentials). Evidence:
   `target/device-setup/appletv-login-history/`; PR #78 merged as `afef856`.
-- **Release:** `master-20261214` from release run `49285737404` at `1c0d0ab`
+- **Release:** `master-20261215` from release run `49547239042` at `2613e64`
   carries the Windows/macOS CLI, Android APKs, unsigned iOS/tvOS products and
-  checksums; bundle verified in `target/release-bundle/master-20261214/`.
-  Nothing was rebuilt outside CI for that release.
+  checksums; bundle verified in `target/release-bundle/master-20261215/`, and
+  the published assets re-verified. It supersedes `master-20261214` and
+  `master-20261125`, removed with their tags. Nothing was rebuilt outside CI
+  for that release.
 
 ## 9. Verification
 
