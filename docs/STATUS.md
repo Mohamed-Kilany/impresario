@@ -287,7 +287,10 @@ keyboard-open typing above exercised those guards instead. The inspector
 still cannot recover automatically after any fatal XCUITest failure; that is
 a separate residual defect, not fixed here. Evidence:
 `target/device-setup/appletv-login-history/` (`fixed-8ef4b84/`,
-`guards-8ef4b84/`, scripts, logs); PR #78.
+`guards-8ef4b84/`, scripts, logs); PR #78 merged as `afef856` on
+2026-12-15. PR CI `49536255230` and Apple Xcode `49536255321` passed at
+`3eb46d4`; master CI `49541061424` and CodeQL `49541061506` passed at
+`afef856`.
 
 ## sha2 0.11 migration (2026-12-13)
 
