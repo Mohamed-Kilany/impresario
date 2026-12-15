@@ -1035,16 +1035,15 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     private static let inspectorFocusSteps = 12
     private static let inspectorFocusSettle: TimeInterval = 0.15
     /// Bounds for the tvOS "Previously-Used Emails" chooser (issue #66
-    /// follow-up): at most 32 stored addresses, 3 s for the session UI to
-    /// animate in after Select, 10 s for the focus walk, and 5 s for the
-    /// chooser to close after "Enter New..." is selected. The walk deadline
-    /// stops the driver leaving the chooser on a short list and keeps the
-    /// preparation inside the master's 20 s input timeout.
-    private static let tvHistoryChooserSteps = 32
+    /// follow-up): 3 s for the session UI to animate in after Select, 0.8 s
+    /// between D-pad presses (the tvOS focus engine drops faster presses),
+    /// 12 s for the focus walk, and 5 s for the chooser to close after
+    /// "Enter New..." is selected. The walk deadline keeps the preparation
+    /// inside the master's 20 s input timeout.
     private static let tvSessionUISettle: TimeInterval = 3
     private static let tvKeyboardWait: TimeInterval = 5
-    private static let tvChooserStepSettle: TimeInterval = 0.2
-    private static let tvChooserWalkBudget: TimeInterval = 10
+    private static let tvChooserStepSettle: TimeInterval = 0.8
+    private static let tvChooserWalkBudget: TimeInterval = 12
     /// A Select just sent to open a text-entry session may still be animating
     /// its chooser in; inside this window the driver waits instead of pressing
     /// Select twice and landing on a stored address.
@@ -1404,7 +1403,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             if !typedIntoField,
                !tvKeyboardVisible(in: app),
                tvFocusedCell(in: app) == nil,
-               !tvHistoryChooserLikely(in: app, target: element) {
+               !tvHistoryChooserVisible(in: app) {
                 guard let handle = inspectorHandles[nodeId] else {
                     throw AgentError.elementNotFound("the inspector node no longer exists")
                 }
@@ -1545,7 +1544,8 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     }
 
     /// The cell that owns D-pad focus, if any. The history chooser and an app
-    /// list both focus a cell; `tvHistoryChooserLikely` tells them apart.
+    /// list both focus a cell; the text-entry state machine's keyboard and
+    /// field flags tell them apart.
     /// The predicate is the numeric form proven in the reporter's tvOS dump
     /// (`hasFocus == 1`); the boolean form matched no cell on tvOS 26.6.1 and
     /// caused the chooser to be missed. There is deliberately no snapshot
@@ -1560,33 +1560,6 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             return nil
         }
         return focused
-    }
-
-    /// True when tvOS is showing its system "Previously-Used Emails" chooser.
-    /// The English system labels are a fast path; the structural path works
-    /// for any locale: a cell has D-pad focus, no keyboard is up, and the
-    /// target field is gone or unfocused. A cell-focused app list with a live
-    /// target field is not the chooser, which keeps the #66 no-focus case.
-    /// This strict form is used before the driver presses Select; once Select
-    /// has been sent to a text field the system can only open a keyboard or
-    /// the history chooser, so `tvHistoryChooserAfterSelectLikely` is used.
-    private func tvHistoryChooserLikely(
-        in app: XCUIApplication,
-        target: XCUIElement?
-    ) -> Bool {
-        if tvHistoryChooserVisible(in: app) {
-            return true
-        }
-        guard !tvKeyboardVisible(in: app), tvFocusedCell(in: app) != nil else {
-            return false
-        }
-        if keyboardFocusedEditable(in: app) != nil {
-            return false
-        }
-        guard let target else { return true }
-        // The chooser replaces the form, so the field handle no longer
-        // resolves. An app list next to a live field is not the chooser.
-        return (try? target.snapshot()) == nil
     }
 
     /// True when the history chooser is up after the driver pressed Select on
@@ -1605,10 +1578,10 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         return tvFocusedCell(in: app) != nil
     }
 
-    /// True when tvOS is showing its system "Previously-Used Emails" chooser.
-    /// The chooser is a table whose title is "Previously-Used Emails" and
-    /// whose last cell offers "Enter New..."; both labels are required so an
-    /// unrelated "Enter New" control cannot be mistaken for the chooser.
+    /// English-label fast path for the system "Previously-Used Emails"
+    /// chooser. The structural check is a focused cell with no keyboard
+    /// (`tvHistoryChooserAfterSelectLikely`); this label probe only shortens
+    /// the common English case, so localized systems still work.
     private func tvHistoryChooserVisible(in app: XCUIApplication) -> Bool {
         let enterNew = app.staticTexts.matching(
             NSPredicate(format: "label BEGINSWITH[c] 'Enter New'")
@@ -1631,38 +1604,70 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     /// for a history list and keeps the input inside the master's 20 s budget.
     private func tvChooseEnterNew(in app: XCUIApplication) throws {
         let enterNew = NSPredicate(format: "label BEGINSWITH[c] 'Enter New'")
-        // Never press Down past the chooser's own list: tvOS 26.6.1 clamps on
-        // the last cell, but a shorter list can move focus out of the table
-        // and dismiss the chooser. The frame check below stops at the last
-        // cell first, and the deadline keeps the walk inside the master's
-        // 20 s input budget even if focus stops moving.
+        // The chooser animates in with its first cell focused. Read the cell
+        // list once and count the Downs instead of querying focus after every
+        // press: tvOS needs about a second between D-pad presses to move the
+        // focus ring, and per-step XCUITest queries pushed the walk past the
+        // master's budget. The frame check still stops on the last cell, so no
+        // stored address is selected and RTL needs no special case.
+        var focused: XCUIElement?
+        for _ in 0..<6 {
+            focused = tvFocusedCell(in: app)
+            if focused != nil { break }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        guard let start = focused else {
+            throw AgentError.notInteractable(
+                "the tvOS Previously-Used Emails chooser did not focus a cell"
+            )
+        }
+        if start.label.lowercased().hasPrefix("enter new")
+            || start.staticTexts.matching(enterNew).firstMatch.exists {
+            try pressRemote(.select)
+            return
+        }
+        let cells = tvChooserCells(in: app, focused: start)
+        guard !cells.isEmpty, let last = cells.last else {
+            throw AgentError.notInteractable(
+                "the tvOS Previously-Used Emails chooser did not expose its cells"
+            )
+        }
+        guard let index = cells.firstIndex(where: { tvSameCell($0, start) }) else {
+            throw AgentError.notInteractable(
+                "the tvOS Previously-Used Emails chooser did not resolve its "
+                    + "focused cell"
+            )
+        }
         let deadline = Date().addingTimeInterval(Self.tvChooserWalkBudget)
-        for _ in 0..<Self.tvHistoryChooserSteps {
+        for _ in 0..<(cells.count - 1 - index) {
             guard Date() < deadline else { break }
-            let focused = tvFocusedCell(in: app)
-            if let focused {
-                if focused.label.lowercased().hasPrefix("enter new")
-                    || focused.staticTexts.matching(enterNew).firstMatch.exists {
-                    try pressRemote(.select)
-                    return
-                }
-                let cells = tvChooserCells(in: app, focused: focused)
-                if let last = cells.last, tvSameCell(focused, last) {
-                    try pressRemote(.select)
-                    return
-                }
-            }
             try pressRemote(.down)
             Thread.sleep(forTimeInterval: Self.tvChooserStepSettle)
         }
-        throw AgentError.notInteractable(
-            "the tvOS Previously-Used Emails chooser did not expose a "
-                + "reachable 'Enter New' cell"
-        )
+        // Only select after the last cell demonstrably owns focus; a stuck or
+        // dropped press must fail cleanly instead of picking an address.
+        var reached = false
+        for _ in 0..<4 {
+            if let final = tvFocusedCell(in: app), tvSameCell(final, last) {
+                reached = true
+                break
+            }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        guard reached else {
+            throw AgentError.notInteractable(
+                "the tvOS Previously-Used Emails chooser did not reach its "
+                    + "'Enter New' cell"
+            )
+        }
+        try pressRemote(.select)
     }
 
-    /// The chooser's cells, scoped to the list that contains the focused cell
-    /// so an app's underlying list cannot be mistaken for the chooser.
+    /// The chooser's cells, scoped to a table/collection view that actually
+    /// contains the focused cell. The contains check rejects the app's
+    /// full-screen image slider, and there is no global-cell fallback: a wrong
+    /// list must fail cleanly rather than let the walk select a stored
+    /// address by mistake.
     private func tvChooserCells(
         in app: XCUIApplication,
         focused: XCUIElement
@@ -1670,17 +1675,16 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         let frame = focused.frame
         let containers = app.tables.allElementsBoundByIndex
             + app.collectionViews.allElementsBoundByIndex
-        if let list = containers.first(where: {
-            !$0.frame.isEmpty && $0.frame.contains(frame)
-        }) {
+        for list in containers
+        where !list.frame.isEmpty && list.frame.contains(frame) {
             let cells = list.cells.allElementsBoundByIndex.filter {
                 !$0.frame.isEmpty
             }
-            if !cells.isEmpty {
+            if cells.contains(where: { tvSameCell($0, focused) }) {
                 return cells
             }
         }
-        return app.cells.allElementsBoundByIndex.filter { !$0.frame.isEmpty }
+        return []
     }
 
     /// Whether two cells occupy the same spot. The frame comparison lets the
@@ -1795,10 +1799,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         }
         let state = TvTextEntryState(
             keyboardVisible: tvKeyboardVisible(in: app),
-            historyChooserVisible: tvHistoryChooserLikely(
-                in: app,
-                target: element
-            ),
+            historyChooserVisible: tvHistoryChooserVisible(in: app),
             fieldFocused: (try? element.snapshot())?.hasFocus == true,
             listFocused: tvFocusedCell(in: app) != nil,
             sessionProven: typedIntoField,
