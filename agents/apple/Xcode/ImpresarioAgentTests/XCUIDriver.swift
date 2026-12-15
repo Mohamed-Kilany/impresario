@@ -1556,6 +1556,9 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     /// for any locale: a cell has D-pad focus, no keyboard is up, and the
     /// target field is gone or unfocused. A cell-focused app list with a live
     /// target field is not the chooser, which keeps the #66 no-focus case.
+    /// This strict form is used before the driver presses Select; once Select
+    /// has been sent to a text field the system can only open a keyboard or
+    /// the history chooser, so `tvHistoryChooserAfterSelectLikely` is used.
     private func tvHistoryChooserLikely(
         in app: XCUIApplication,
         target: XCUIElement?
@@ -1573,6 +1576,30 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         // The chooser replaces the form, so the field handle no longer
         // resolves. An app list next to a live field is not the chooser.
         return (try? target.snapshot()) == nil
+    }
+
+    /// True when the history chooser is up after the driver pressed Select on
+    /// a text field. tvOS keeps the field's `hasKeyboardFocus` trait while the
+    /// chooser covers it (verified on tvOS 26.6.1), so keyboard focus alone
+    /// must not reject the chooser here. A cell owning D-pad focus, with no
+    /// keyboard up and the target field not D-pad focused, is the structural
+    /// signature; the English labels remain only a fast path.
+    private func tvHistoryChooserAfterSelectLikely(
+        in app: XCUIApplication,
+        target: XCUIElement?
+    ) -> Bool {
+        if tvHistoryChooserVisible(in: app) {
+            return true
+        }
+        guard !tvKeyboardVisible(in: app), tvFocusedCell(in: app) != nil else {
+            return false
+        }
+        if let target, (try? target.snapshot())?.hasFocus == true {
+            return false
+        }
+        // Select on a text field opens only the keyboard or this chooser; a
+        // cell list with the field no longer D-pad focused is the chooser.
+        return true
     }
 
     /// True when tvOS is showing its system "Previously-Used Emails" chooser.
@@ -1673,7 +1700,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             if tvKeyboardVisible(in: app) {
                 return .keyboard
             }
-            if tvHistoryChooserLikely(in: app, target: target) {
+            if tvHistoryChooserAfterSelectLikely(in: app, target: target) {
                 return .chooser
             }
             Thread.sleep(forTimeInterval: 0.1)
@@ -1690,7 +1717,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     ) -> Bool {
         let deadline = Date().addingTimeInterval(Self.tvKeyboardWait)
         repeat {
-            if !tvHistoryChooserLikely(in: app, target: target) {
+            if !tvHistoryChooserAfterSelectLikely(in: app, target: target) {
                 return true
             }
             Thread.sleep(forTimeInterval: 0.1)
@@ -1699,7 +1726,9 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     }
 
     /// Opens the "Enter New..." cell of the history chooser and returns the
-    /// editable to type into.
+    /// editable to type into. The field that was resolved before the chooser
+    /// can be replaced while the form is rebuilt, so re-resolve the
+    /// keyboard-focused editable after the chooser closes.
     private func tvOpenNewEntryKeyboard(
         in app: XCUIApplication,
         fallback: XCUIElement
@@ -1710,7 +1739,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                 "the tvOS Previously-Used Emails chooser did not open a keyboard"
             )
         }
-        return fallback
+        return keyboardFocusedEditable(in: app) ?? fallback
     }
 
     /// Opens "Enter New..." when the chooser hides the form and resolves the
