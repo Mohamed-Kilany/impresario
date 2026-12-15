@@ -1,0 +1,451 @@
+# INSPECTOR.md — Impresario Element Inspector
+
+Single source of truth for the inspector: product design, architecture, feature
+status, backlog, verification and decisions. Last updated **2026-12-15**.
+
+This document replaces `TASK-INSPECTOR.md`, `INSPECTOR-NOTES.md` and the
+Element Inspector section of `REMAINING-TASKS.md`. Those files are retired (see
+§10); non-inspector work remains in `REMAINING-TASKS.md`.
+
+## 0. How to use this document
+
+- **One source of truth.** Product, UX, contracts, status and open work for the
+  inspector live here. Do not create another inspector notes or task file.
+- **Sequencing gate.** The workstreams in §7 are picked up **after**
+  `REMAINING-TASKS.md` is complete, or when `REMAINING-TASKS.md` is blocked on
+  something outside this repo (hardware, credentials, owner input). An item in
+  `REMAINING-TASKS.md` that is actionable now comes first. The user-directed
+  2026-12-14 redesign and documentation consolidation are recorded as done
+  below; they did not consume a future slot.
+- **Evidence honesty is a product rule.** Report only what actually ran. Do not
+  present a dry run, fixture, mock agent or `impresario mock-agent` as device
+  acceptance. Device validation uses the CI Windows artifact, never a local
+  build (see `AGENTS.md`).
+- **Additive by default.** Protobuf is append-only; scene cells, locator syntax
+  and existing CLI/MCP surfaces stay compatible. A deliberate break is an `I-nn`
+  row in `docs/DECISIONS.md`.
+
+## 1. Product definition
+
+**What it is:** a portable, embedded web workspace for inspecting a live device
+screen, resolving locators, and authoring `.scene` rows, backed by the same
+locator engine the test runner uses. It ships inside the `impresario` binary on
+a dedicated port (default `7311`), needs no build step or external assets, and
+provides an MCP front end over the same loopback API.
+
+**Design target:** enterprise-grade density and clarity — a calm, precise tool
+that is faster and easier than Appium Inspector's desktop app while staying
+portable in any browser. The screen, the selected element and the next action
+are always the visual priority.
+
+**Non-goals:** a TUI inspector, recording/replaying flows, visual regression,
+replacing Appium for general use, jailbreak/root or device modification,
+shipping a cloud service.
+
+## 2. Design language
+
+### 2.1 Principles
+
+1. **Screen first.** The live device surface owns the center column. Chrome and
+   diagnostics never compete with it.
+2. **One primary task per panel.** Elements, Locators, Scenes and Session are
+   four panels, not one scrolling dump. Scene authoring gets the full panel
+   instead of a cramped bottom dock.
+3. **Progressive disclosure.** Primary surfaces show what answers “what is this
+   and what can I do?”: device, platform, app, node count, settle state,
+   selection, ranked locators. Workspace paths, server URL, session id,
+   revision, acquisition time, raw JSON and full capability lists live in the
+   **Session** tab.
+4. **Selection is shared.** Tree, screenshot overlay and details stay in sync;
+   stale/offscreen selections are explained with recovery actions, never
+   silently cleared.
+5. **Every write is previewed.** Scene edits use the dialog-free
+   preview → commit → verify → undo path. No browser `prompt()`/`confirm()`.
+6. **Keyboard is a first-class path.** Command palette, search, tree movement,
+   remote keys and overlays work without the mouse.
+7. **Quiet visuals.** Neutral surfaces, one accent, semantic colour only for
+   state (live, frozen, match, selected, warning, error). No decorative
+   gradients or debug badges in primary surfaces.
+
+### 2.2 Layout (implemented 2026-12-14)
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ App bar: brand · session pill · device/app/rev · Commands · theme · help ·  │
+│          Freeze · Refresh                                                    │
+├──────────────┬───────────────────────────────────────────┬───────────────────┤
+│ Left rail    │ Stage column                              │ Inspector panel   │
+│ Connection   │  stage toolbar (live dot, device/app,     │  Elements │       │
+│  device/app  │  resolution, centre)                      │  Locators │       │
+│  actions     │  device viewport + screenshot + overlay   │  Scenes   │       │
+│  status card │  banners (lease, Flutter, visual)         │  Session          │
+│ Remote D-pad │  control deck (Tap, Region, scroll, type) │  panel body       │
+│ Shortcuts    │                                           │                   │
+├──────────────┴───────────────────────────────────────────┴───────────────────┤
+│ Status bar: connection dot · device · nodes · state · sync · Session details │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Left rail (272 px):** Connection card (device picker, Attach/Detach,
+  application picker, Launch/Activate/Terminate/Home/Notifications/Settings,
+  compact device status), Remote D-pad and key sender, shortcut reference.
+  Collapsible; becomes a drawer below 1120 px.
+- **Stage column:** device title and logical resolution, screenshot with overlay
+  (selection, matches, focus ring, scroll hints, region rectangle), banners,
+  control deck. The screenshot is centered on a dotted work surface.
+- **Inspector panel (430 px):** four tabs.
+  - **Elements:** search (substring or locator), expand/collapse, virtualized
+    tree, selection details with Overview / Attributes / Raw tabs and actions
+    (Add to scene, Copy locator, Copy ref, Copy JSON).
+  - **Locators:** grammar hint, resolve/verify/clear, structured result chips
+    and clickable match list, ranked candidates with stability scores and copy.
+  - **Scenes:** searchable scene picker with datalist, inline new-scene form,
+    scene metadata, three-step composer (Element → Row → Column), diff preview,
+    commit/discard, inline replacement/conflict prompts, scene table, validate
+    and undo.
+  - **Session:** connection, acquisition, capability chips, workspace/version
+    info, diagnostic summary with copy-snapshot/copy-status.
+- **Status bar (28 px):** connection indicator, device summary, live/frozen
+  sync, and a `Session details` shortcut.
+- **Overlays:** command palette (`Ctrl+K`), keyboard-shortcut dialog,
+  toast. Clicking outside closes them; `Esc` closes the palette/shortcut dialog.
+
+### 2.3 Visual system
+
+- Tokens in `assets/app.css`: `--bg`, `--surface*`, `--line*`, `--text*`,
+  `--accent*`, `--good`, `--warn`, `--bad`, `--focus`, `--match`.
+- Dark default and light theme; system preference is followed until the user
+  toggles the theme, which persists in `localStorage`.
+- Type: system UI stack (Segoe UI Variable/Segoe UI/system-ui); monospace for
+  refs, geometry, code and diagnostics. Base 13 px, metadata 10–12 px.
+- Radius 6/8/12 px; borders separate regions instead of heavy shadows.
+- The tree row height is 26 px (`--row`), matching `ROW_HEIGHT` in `app.js`.
+- `prefers-reduced-motion` disables transitions; all controls have visible
+  `:focus-visible` rings; Arabic/RTL labels are preserved with `unicode-bidi:
+  plaintext` on node names and details values.
+- `[hidden]` is enforced globally (`display: none !important`) so controls
+  shown/hidden by state (commit/discard, system actions, banners) never leak.
+
+### 2.4 Keyboard map
+
+| Action | Shortcut |
+|---|---|
+| Command palette | `Ctrl+K` |
+| Search elements | `/` |
+| Clear element search | `Shift+Esc` |
+| Freeze / unfreeze | `F` |
+| Move selection | `↑` / `↓` |
+| Expand/collapse selected tree node | `Enter` |
+| Back key | `Esc` |
+| OK / Select | `Ctrl+Enter` |
+| D-pad keys | `Ctrl` + arrows |
+| Keyboard shortcuts dialog | `?` or the help button |
+| Toggle theme | Command palette or toolbar button |
+
+### 2.5 Declutter rule (what is “nonsense debugging data”)
+
+Primary surfaces must not show server internals. The following moved to the
+Session tab: workspace path, server URL, bind address, version, uptime, token
+requirement, session id, revision, acquisition milliseconds, poll interval,
+partial-snapshot flag, degraded count and raw snapshot summary. The top bar
+keeps only a compact revision token; the left card keeps device, platform, app,
+settle state, node count and lease mode.
+
+## 3. Feature surface and status
+
+| Area | Capability | Status |
+|---|---|---|
+| Shell | App bar, left rail, stage column, tabbed inspector, status bar, responsive breakpoints | **Done** 2026-12-14 (vanilla embedded assets) |
+| Elements | Virtualized tree, substring/locator search, clear/search count, expand/collapse, selection sync with overlay, hover, match/focus/scroll highlights, stale/offscreen recovery | **Done** |
+| Details | Overview/Attributes/Raw tabs, breadcrumb, state chips, Flutter widget metadata, copy ref/JSON/best locator, Add to scene | **Done** |
+| Locators | `/api/locator/resolve`, verify, structured result chips, match navigation, ranked candidates with stability and copy, shared grammar hint | **Done** |
+| Scenes | Searchable picker, inline create, three-step composer, auto-column, ambiguous/missing column handling, inline replace confirmation, diff, commit, verify-after-commit, undo, rename/remove, external change watch | **Done** |
+| Session | Connection, acquisition, capability chips, workspace info, diagnostics and copy buttons | **Done** 2026-12-14 |
+| Remote/input | D-pad, key select/send, type, scroll buttons, tap selected, region fallback + swipe, scroll-to-reveal, wheel scroll | **Done** |
+| Device/app switching | Device-first attach, launch/activate/background/terminate, Home, system notifications/settings, platform-filtered app list | **Done** (device acceptance status in §8 INS-R15) |
+| Chrome | Command palette, shortcuts dialog, dark/light theme, sidebar collapse, centre stage | **Done** 2026-12-14 |
+| Accessibility | Focus rings, ARIA tabs/roles, reduced motion, RTL-safe text | **Baseline done**; full audit remains RD-8 |
+| Tests | Headless-Chrome mock smoke (ignored `target/` harness), ID cross-check, syntax check | **Done locally**; committed Playwright remains RD-6 |
+| Stack | Embedded vanilla JS/CSS, no build step, CSP-safe, no external assets | **Current deliberate choice** (I-223); Preact/Solid/Vite migration deferred (RD-6) |
+
+## 4. Architecture (actual, not the original spec)
+
+The inspector is a dedicated `impresario inspector` process; it does not run
+inside a resident gRPC master because no such service exists in this repo.
+
+- `crates/impresario-inspector-core` — pure snapshot model, pruning geometry,
+  delta/diff/apply, selection re-resolution, compact snapshot, scene column
+  resolution, mock harness.
+- `crates/impresario-locator` — shared locator model, parser/printer, matcher,
+  synthesis and stability scoring. Used by the inspector, connector run path,
+  master-native `NODE_REF` rewrite, LSP and MCP. **One implementation only.**
+- `crates/impresario-master/src/inspector/` — inspector server, HTTP API, SSE,
+  leases, scene watch/edit, Flutter host adapter, visual region fallback,
+  embedded assets (`assets/index.html`, `app.css`, `app.js`, `favicon.svg`).
+- `crates/impresario-core/src/scene_edit.rs` — byte-preserving `.scene` edit
+  API used for every inspector write.
+- Executor-side `Inspector` RPCs are additive in the shared protobuf contract
+  (append-only; CI runs `buf lint` and `buf breaking`).
+
+### 4.1 Transport and contract
+
+- Dedicated loopback HTTP port (default `7311`); `--listen` on LAN requires a
+  token. The SPA is served from embedded assets.
+- **JSON + Server-Sent Events**, not protobuf-over-WebSocket (v1 deviation).
+  `/api/events` pushes `hello`, `snapshot`, and `update` (full/delta/status/scene).
+- Thin SPA: acquisition, pruning, locator resolution, verification and writes
+  stay server-side.
+- Freeze is client-side: the server keeps tracking; the client drops live
+  updates and fetches one full snapshot on unfreeze.
+
+### 4.2 HTTP API (inspector server)
+
+`GET`: `/api/status`, `/api/devices`, `/api/apps?platform=`, `/api/snapshot`,
+`/api/view`, `/api/node?id=`, `/api/node/suggest?id=`, `/api/screenshot`,
+`/api/wait`, `/api/locator/resolve`, `/api/locator/verify`, `/api/scenes`,
+`/api/scenes/open?path=`, `/api/audit`, `/api/config`, `/api/events`,
+`/healthz`.
+
+`POST`: `/api/attach`, `/api/app`, `/api/system`, `/api/detach`, `/api/input`,
+`/api/freeze`, `/api/locator/resolve`, `/api/locator/verify`,
+`/api/visual/region`, `/api/scenes/create`, `/api/scenes/preview`,
+`/api/scenes/validate`, `/api/scenes/commit`, `/api/scenes/undo`.
+
+Scene errors are structured (`SCENE_CONFLICT`, `SCENE_CONFIRM_REQUIRED`,
+`SCENE_UNKNOWN_COLUMN`, `AMBIGUOUS_COLUMN`, etc.). Do not bypass
+`scene_edit` with direct file writes.
+
+### 4.3 MCP
+
+`impresario mcp` exposes the inspector tools (devices, attach/detach, compact
+view, wait-for-change, screenshot, find, describe, suggest, verify, input,
+scene list/create/add/fill/replace/validate, visual region). The live view is
+also the subscribable MCP resource `impresario://inspector/{device}/view`.
+Errors are structured for agent recovery (`AMBIGUOUS_COLUMN`, `STALE_REF`,
+`NOT_INSPECTABLE`, `FLUTTER_SEMANTICS_OFF`, `CONFLICT`, `DEVICE_BUSY_READONLY`).
+
+### 4.4 Flutter
+
+- Layer A: accessibility semantics with detection, `FLUTTER_SEMANTICS_OFF`
+  diagnosis and web placeholder activation.
+- Layer B: opt-in `sdk/flutter/impresario_flutter` package
+  (`ensureSemantics`, `ImpresarioTag`, `ext.impresario.snapshot`, loopback
+  bridge); host adapter prefers the bridge and falls back to Layer A with
+  backoff. Android bridge port forwarding is wired; iOS/desktop use
+  `IMPRESARIO_FLUTTER_BRIDGE`; web stays Layer A only.
+- Widget enrichment (`widget_type`, `widget_key`, `source_location`) is
+  in-package, opt-in (`include_widgets`), debug/profile-only; source locations
+  are debug-only.
+- Visual fallback: `POST /api/visual/region` and MCP `inspector_region_locator`
+  normalize a logical-pixel rectangle to a fragile `region=` locator. No OCR or
+  template hash is implemented or claimed.
+
+### 4.5 Leases and conflicts
+
+File leases coordinate runs and the inspector without a resident broker:
+the inspector holds `jobs/leases/inspector.<device>.json`; runs keep
+`<device>.json`. `inspector.run_conflict`:
+
+- `readonly` (default): inspection stays live, input is rejected with
+  `LEASE_READONLY` (HTTP 409) and the SPA shows a read-only banner.
+- `exclusive`: the inspector detaches on its next tick.
+- `block_run`: `lease::available` is false and runs cannot acquire the device.
+
+Both sides still open their own device connection; shared sessions/resident
+scheduler remain out of scope.
+
+## 5. Platform support matrix
+
+| Platform | Acquisition | Events | Input | Evidence |
+|---|---|---|---|---|
+| web / webOS / Tizen | Connector CDP viewport script; same-origin iframe nesting; cross-origin opaque | `Runtime.addBinding` push via `MutationObserver` and listeners; polling fallback | Tap/type/scroll/key/swipe, JS keys, hide keyboard | Fixture suites + LG webOS TV 2026-12-01/02, Samsung Tizen STC TV 2026-12-08 (Tizen `/api/screenshot` returns `NO_SCREENSHOT`) |
+| Android / Android TV | UiAutomator viewport capture; `resource-id` → testid; Compose `testTagsAsResourceId` | Poll at `inspector.fps` | Tap/type/scroll/focus/Select/keyboard hide; D-pad | Galaxy A51 and Android TV 2026-11-15/16; Layer B A51 2026-12-02; switching Android TV 2026-12-13 |
+| iOS / tvOS | XCUITest runner viewport snapshot; device-first OS target (SpringBoard/PineBoard) | Fingerprint polling | D-pad/focus/Select, type (tvOS keyboard-focus fix #66), scroll, Home/System Settings | iPhone/tvOS 2026-11-15/16; Apple TV switching/settings 2026-12-13 |
+| Flutter | Layer A semantics / Layer B bridge / widget enrichment / visual fallback | Same as host platform | Same as host platform | Android A51 harness 2026-12-02; iOS/web pending (INS-R1) |
+
+Known platform limits: Android WebView and Apple WKWebView devtools DOM bridges
+are not implemented (content appears only through the platform accessibility
+tree); cross-origin web frames stay opaque; Apple has no push events.
+
+## 6. Open decisions and constraints
+
+- **v1 deviations** (still in force): dedicated inspector process instead of a
+  resident master service; JSON+SSE instead of protobuf-over-WebSocket; unary
+  `Snapshot`/`Input`/`Watch` RPCs instead of bidi `Session`; hand-written
+  embedded SPA instead of Preact/Vite (I-223); file leases instead of shared
+  device sessions; Flutter layered support.
+- **Locator extension** is additive (`role=`, `testid=`, `within(...)`, `>>`),
+  implemented under the “implement” directive; existing `prefix:value` scene
+  cells and legacy selectors remain parseable and byte-preserving.
+- **Column keys are platforms**, not actors; duplicate platform columns are a
+  parser error. Same-platform devices return `AMBIGUOUS_COLUMN` instead of
+  guessing; actor-qualified columns remain an owner decision if ever needed.
+- **Run-vs-inspector default** is `readonly`.
+- **Scene authoring stack** stays embedded vanilla JS for this pass; framework
+  migration and committed Playwright are deferred together (RD-6 / INS-R14).
+- **Visual fallback** is template-only and fragile; no OCR/template hash.
+- **Android/Apple scenes**: canonical `LOCATOR` cells execute through the shared
+  matcher (connector rewrites to unique CSS handle; native runs rewrite to
+  `NODE_REF` with revision validation and bounded re-resolution).
+
+## 7. Workstreams (gated after `REMAINING-TASKS.md`)
+
+| ID | Workstream | Status | Notes / acceptance |
+|---|---|---|---|
+| RD-1 | Shell and design system redesign (app bar, rails, stage, tabbed panel, status bar, tokens, dark/light, responsive) | **Done 2026-12-14** | Replaced the single scrolling column layout; verified by local syntax/ID checks and headless-Chrome smoke/captures |
+| RD-2 | Declutter primary surfaces; move diagnostics to Session tab | **Done 2026-12-14** | Workspace/URL/session/rev/acquisition/raw moved to Session; left card shows device state only |
+| RD-3 | Command palette, shortcuts dialog, theme toggle, details tabs, tabbed inspector | **Done 2026-12-14** | `Ctrl+K`/`?`/`F`/`/` and tab switching covered by local smoke |
+| RD-4 | Locator lab and scene studio presentation | **Done 2026-12-14** | Structured results, ranked candidate cards, full-panel scene composer; scene flow smoke still green |
+| RD-5 | Documentation consolidation into `INSPECTOR.md`; retire old inspector docs | **Done 2026-12-14** | `TASK-INSPECTOR.md` and `INSPECTOR-NOTES.md` deleted; `REMAINING-TASKS.md` §1 moved here with non-inspector sections preserved |
+| RD-6 | Committed Playwright suite against the mock server + SPA stack migration (TypeScript/Preact-or-Solid/Vite) | **Open** | Same as INS-R14. Promote the local smoke (scene flow + shell/commands/tabs) and finish the stack decision; do not claim Playwright acceptance before it is in CI |
+| RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Open** | Re-run the device-first/attach/input checks below on the redesigned assets; record evidence paths; belongs with INS-R15 |
+| RD-8 | Accessibility audit (keyboard traps, focus order, screen-reader labels, RTL labels in details/tree) | **Open** | Baseline ARIA/focus/reduced-motion present; audit not yet performed |
+| RD-9 | Visual-regression snapshots for the mock UI (dark/light, elements/locators/scenes/session, mobile) | **Open** | Local captures exist only in ignored `target/inspector-smoke/`; commit stable fixtures with RD-6 |
+
+## 8. Inspector backlog (migrated from `REMAINING-TASKS.md` §1)
+
+Open items first; completed items are kept as one-line evidence records.
+
+| ID | Item | Status / next action |
+|---|---|---|
+| INS-R1 | Flutter acquisition: package, semantics, host adapter, enrichment, visual fallback | **Partial**: Layer A/B, widget enrichment and visual fallback are implemented; Android A51 Layer B + visual acceptance passed 2026-12-02. Remaining: iOS/web Layer B acceptance (release-only Doo build cannot be rebuilt; needs a QA build/harness) |
+| INS-R7 | Android WebView bridge and Apple WKWebView bridge | **Partial**: same-origin web iframe traversal is CI-verified; Android/Apple WebView content is only in the platform accessibility tree. Bridges not implemented |
+| INS-R11 | Appium Inspector baseline and full device benchmark | **Deferred**: no Appium/device baseline available; only the mock core benchmark exists. Run on real hardware when available |
+| INS-R13 | Owner review of `CLI.md`, `WEB.md`, `MCP.md`, `INSPECTOR.md` | **Deferred**: owner review |
+| INS-R14 | Committed Playwright suite + SPA stack migration | **Open** = RD-6. Local headless-Chrome smoke is the current regression (16 checks incl. shell, palette, tabs, scene authoring); it lives in ignored `target/` and is not committed |
+| INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV and Apple TV passes 2026-12-13 (device-first attach, switching/activate, Home, Settings, Apple notifications `UNSUPPORTED_ACTION`, navigation follow I-230, tvOS type #66). Remaining: iOS/SpringBoard attach + switch + Settings/notifications, webOS/Tizen `APP_SWITCH_REQUIRES_ATTACH` re-attach check, web live URL switch, Android phone device-first attach and Android notifications/settings, then re-run the redesigned shell on the CI artifact |
+| INS-R2 | Shared sessions, leases, scheduler preemption | **Done** for file leases: `readonly`/`exclusive`/`block_run`, HTTP 409 `LEASE_READONLY`, status/SPA surfacing. Shared device sessions/resident scheduler out of scope |
+| INS-R3 | In-page push binding instead of polling | **Done**: ES5 `MutationObserver` + listeners → `Runtime.addBinding`; connector `Watch` long-poll; polling fallback |
+| INS-R4 | Runner execution of canonical `LOCATOR` cells | **Done**: web/webOS/Tizen connector rewrite to unique CSS; Android/Apple master-side snapshot + `NODE_REF` with revision validation; hardware-accepted Android, tvOS execution awaits profile renewal |
+| INS-R5 | MCP view resource/subscription | **Done**: `impresario://inspector/{device}/view` list/read/subscribe/unsubscribe |
+| INS-R6 | Post-commit locator verification and scene file watching | **Done**: commit verifies written cells; open scenes poll SHA-256 and emit SSE scene updates; stale revisions refused |
+| INS-R8 | Android helper/Compose specifics and TV D-pad | **Done in code + A51 validation**: APKs built in CI; `resource-id`→testid mapping; TV focus model; D-pad in SPA |
+| INS-R9 | Android inspector hardware acceptance | **Done** 2026-11-15 (phone and TV) |
+| INS-R10 | tvOS inspector hardware acceptance | **Done** 2026-11-15/16 (snapshot, screenshot, focus/input, type, keyboard hide) |
+| INS-R12 | Anti-breakage gates | **Done**: `buf lint`/`buf breaking` CI job; 2,000-node p95 run-path latency gate; old/new handshake matrix; locator completion/hover in LSP and TS front end |
+
+### 8.1 Device evidence kept for acceptance
+
+- **Android/Apple inspector baseline:** 2026-11-15/16 phone/TV runs recorded in
+  `docs/STATUS.md` and `REMAINING-TASKS.md` session log.
+- **Tizen real app:** 2026-12-08 STC TV app (`aMu5lvXNXE.JawwyTV`, Tizen 9.0),
+  cold attach 421 ms / 53 nodes, viewport 96–132 nodes after Home; prepare
+  hang fixed in `04aa928`; run `20261208-083542-f176` 11/11. `/api/screenshot`
+  returns `NO_SCREENSHOT`; signing/install/uninstall blocked by `IMP-SIGN-002`.
+- **Flutter A51:** 2026-12-02 Layer B harness 11 nodes, `testid=counter.increment`
+  unique+visible, tap-by-ref changed count, enrichment `ElevatedButton` /
+  `main.dart:44:22`, visual `region=0.0243,0.0923,0.7292,0.6927` fragile.
+- **Android TV device-first:** 2026-12-13 `G03_4K_GB` Android 11
+  (`192.168.93.22`), CI `49016306338` at `eefb004`: device-first attach 86
+  nodes/31 ms, app switching STC TV → launcher → Netflix → launcher → STC TV →
+  launcher confirmed by `dumpsys`; evidence under
+  `target/device-setup/androidtv-inspector/evidence/`.
+- **Apple TV device-first:** 2026-12-13 `AppleTV6,2` tvOS 26.6.1 (`23L781`,
+  `192.168.93.19`), same artifact + tvOS products from `49008279372`:
+  PineBoard attach 42 nodes/346 ms, app switching confirmed, Settings 98 nodes,
+  notifications `UNSUPPORTED_ACTION`; navigation follow confirmed (PineBoard
+  rev 41 → stc tv rev 44 in 4 s, Home back to PineBoard rev 49); evidence under
+  `target/device-setup/appletv-inspector/evidence/`. tvOS type fix #66
+  verified 2026-12-14 with products `49273104785` at `65ae424` (imported as
+  `tvos-65ae424`): Add-profile keyboard type OK 0.95 s, read-back `test66`,
+  no-focus type `NOT_INTERACTABLE` 1.28 s; evidence under
+  `target/device-setup/appletv-issue66/`.
+- **Release:** `master-20261214` from release run `49285737404` at `1c0d0ab`
+  carries the Windows/macOS CLI, Android APKs, unsigned iOS/tvOS products and
+  checksums; bundle verified in `target/release-bundle/master-20261214/`.
+  Nothing was rebuilt outside CI for that release.
+
+## 9. Verification
+
+### 9.1 Static checks (run 2026-12-14, local)
+
+- `node --check crates/impresario-master/src/inspector/assets/app.js` — pass.
+- `node target/inspector-smoke/check-ids.js` — 110 `byId` refs, 115 HTML ids,
+  no missing ids, no duplicates.
+- `node target/inspector-smoke/check-assets.js` — the locally reconstructed
+  pin list from `assets.rs` (D-pad markup/keys/bindings, Flutter banner,
+  widget metadata, visual-region markup/logic/style) is preserved.
+- `app.css` token/dark/light and `[hidden]` behavior reviewed via captures.
+
+### 9.2 Headless-Chrome smoke (mock API, local, ignored harness)
+
+`node target/inspector-smoke/smoke.js` — **16 checks pass**: SPA boot, command
+palette open/filter/run (theme toggle), tab switching without losing state,
+Scenes panel placement, scene open, selection fills locator/row/column, new-row
+preview → commit → verify, empty-cell fill, occupied-cell inline confirmation,
+row rename, row remove, undo, new scene form, missing column → add, ambiguous
+column choice, zero `prompt()`/`confirm()` and zero runtime/console/browser
+errors.
+
+Visual captures were produced with `node target/inspector-smoke/capture.js`
+against the same mock API for elements/locators/scenes/session and both themes
+(`target/inspector-smoke/capture-*.png`, ignored). This is **mock UI evidence**,
+not device acceptance and not committed Playwright coverage.
+
+### 9.3 CI gate
+
+No CI run has been recorded for the 2026-12-14 redesign yet; the change is
+committed on branch `inspector-redesign-20261215`, based on `master` at
+`ca1a74b`. CI (`rustfmt`, `clippy`, workspace tests,
+Windows release build, editor, proto, Android, Apple, aggregate) is the only
+Rust gate; asset tests in `crates/impresario-master/src/inspector/assets.rs`
+still pin the D-pad, Flutter banner, visual fallback and widget metadata
+strings (kept intact). Run CI through the pull request.
+
+### 9.4 Commands to reproduce
+
+```sh
+node --check crates/impresario-master/src/inspector/assets/app.js
+node target/inspector-smoke/check-ids.js
+node target/inspector-smoke/check-assets.js
+node target/inspector-smoke/smoke.js
+node target/inspector-smoke/capture.js
+```
+
+(If `target/inspector-smoke` is missing, it is an ignored local harness; the
+committed replacement is RD-6 / INS-R14.)
+
+## 10. Retired documents and mapping
+
+| Retired | Disposition |
+|---|---|
+| `TASK-INSPECTOR.md` | Deleted. Product/UX/architecture/contracts/backlog live in §§1–9. Detailed phase notes and old requirements are in git history at the commit that retired it |
+| `INSPECTOR-NOTES.md` | Deleted. Decisions/evidence summarized in §§4–8; full historical log in git history |
+| `REMAINING-TASKS.md` §1 | Removed from that file and migrated to §8. All non-inspector sections (§§2–8) remain in `REMAINING-TASKS.md` |
+
+Source comments that still cite `TASK-INSPECTOR` section numbers (for example
+`§4` contracts, `§5` acquisition, `§6` live updates, `§9.3/§9.4` scene flow,
+`§10` web UI, `§12.1` master changes, `§13.1/§13.5` robustness/visual
+fallback) map to the architecture and feature sections of this document; they
+are historical references, not a second spec.
+
+## 11. Current state (last updated 2026-12-15)
+
+- **Redesign committed on a branch:** the app shell, design tokens/Dark+Light,
+  tabbed inspector (Elements/Locators/Scenes/Session), details tabs, command
+  palette, shortcuts dialog, session diagnostics, responsive/collapsed sidebar,
+  `[hidden]` enforcement, and refreshed component styles are committed on
+  `inspector-redesign-20261215`, based on the updated `master` at `ca1a74b`.
+  Existing behavior and asset-test strings are preserved.
+- **Docs consolidated:** `INSPECTOR.md` is the only inspector spec/status file;
+  `TASK-INSPECTOR.md` and `INSPECTOR-NOTES.md` are retired; `REMAINING-TASKS.md`
+  no longer carries the inspector section; `AGENTS.md` and status references
+  point here.
+- **Verified locally:** syntax check, ID cross-check (110/115, no missing or
+  duplicates), asset-contract pin check and 16-check headless-Chrome smoke,
+  visual captures for both themes. Mock-API evidence only; no device or CI run
+  yet for this branch.
+- **Sequencing:** finish or reach a block on `REMAINING-TASKS.md` next; then
+  pick up RD-6/RD-7/RD-8/RD-9 and INS-R1/R7/R11/R13/R14/R15 from §§7–8.
+
+## 12. Change log
+
+- **2026-12-15:** branch `inspector-redesign-20261215` created from updated
+  `master` (`ca1a74b`, including Dependabot #71–#73 and the security status
+  update #75); local syntax, ID, asset-contract and 16-check smoke re-run
+  green. No CI run yet.
+- **2026-12-14:** Full UI redesign (shell, tokens, tabs, palette, theme,
+  session diagnostics, scene panel), docs consolidation into this file,
+  retirement of `TASK-INSPECTOR.md` / `INSPECTOR-NOTES.md`, inspector section
+  migration from `REMAINING-TASKS.md`, local smoke expanded to 16 checks.
+  Recorded as `docs/DECISIONS.md` I-236.

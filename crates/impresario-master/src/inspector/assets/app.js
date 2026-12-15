@@ -14,8 +14,11 @@
  */
 
 const TOKEN = new URLSearchParams(window.location.search).get('token') || '';
-const ROW_HEIGHT = 24;
+const ROW_HEIGHT = 26;
 const FILTER_DEBOUNCE_MS = 180;
+const THEME_KEY = 'impresario.inspector.theme';
+const PANEL_KEY = 'impresario.inspector.panel';
+const DETAILS_TAB_KEY = 'impresario.inspector.details-tab';
 
 const FALLBACK_KEYS = [
   'ok', 'enter', 'back', 'up', 'down', 'left', 'right', 'home', 'menu',
@@ -102,6 +105,15 @@ const state = {
   drag: null,
   wheelAt: 0,
   statusTimer: 0,
+  devices: [],
+  ui: {
+    panel: 'elements',
+    detailsTab: 'overview',
+    paletteOpen: false,
+    paletteIndex: 0,
+    paletteItems: [],
+    shortcutsOpen: false,
+  },
 };
 
 function byId(id) {
@@ -341,37 +353,38 @@ function frameToneOf(image) {
 
 function renderStatus() {
   const status = state.status;
-  const meta = state.meta;
   const attached = Boolean(status && status.attached);
   const lease = status && status.lease ? status.lease : null;
   const readonly = Boolean(lease && lease.mode === 'readonly');
   const pill = byId('attach-status');
-  pill.textContent = attached ? (readonly ? 'attached · read-only' : 'attached') : 'disconnected';
-  pill.classList.toggle('on', attached);
-  pill.classList.toggle('error', Boolean(status && status.error));
+  pill.textContent = attached ? (readonly ? 'Attached · read-only' : 'Attached') : 'Disconnected';
+  pill.classList.toggle('on', attached && !readonly);
+  pill.classList.toggle('warn', attached && readonly);
+  pill.classList.toggle('error', Boolean(attached && status && status.error));
   byId('rev').textContent = status && status.rev ? 'rev ' + status.rev : '';
+
+  document.body.classList.toggle('is-live', attached && !state.frozen);
+  document.body.classList.toggle('is-frozen', attached && Boolean(state.frozen));
+  document.body.classList.toggle('is-readonly', readonly);
+  document.body.classList.toggle('has-error', Boolean(attached && status && status.error));
+
+  byId('topbar-device').textContent = attached ? (status.device || 'Device') : 'No device';
+  byId('topbar-app').textContent = attached ? (status.app || 'Device surface') : '';
+  byId('stage-device-title').textContent = attached
+    ? (status.device || 'Device') + ' · ' + (status.platform || 'unknown')
+    : 'No device attached';
+  byId('stage-app-title').textContent = attached ? (status.app || 'device surface') : '';
+  const screen = state.snapshot && state.snapshot.screen ? state.snapshot.screen : null;
+  byId('frame-meta').textContent = screen && screen.logical_w
+    ? Math.round(screen.logical_w) + ' × ' + Math.round(screen.logical_h)
+    : '';
 
   let note = state.frozen ? 'frozen' : (state.eventsOk ? 'live · ' + state.pollMs + ' ms' : 'reconnecting…');
   if (state.frameNote) note += ' · ' + state.frameNote;
   byId('fps').textContent = note;
 
-  const lines = [];
-  if (meta) {
-    lines.push('workspace: ' + meta.workspace);
-    lines.push('url: ' + meta.url);
-  }
-  if (attached) {
-    lines.push('device: ' + (status.device || '?') + ' (' + (status.platform || '?') + ')');
-    if (status.session_id) lines.push('session: ' + status.session_id);
-    if (lease) lines.push('lease: ' + lease.mode + (lease.owner ? ' (run ' + lease.owner + ')' : ''));
-    lines.push('nodes: ' + (status.nodes || 0) + '  settled: ' + Boolean(status.settled));
-    lines.push('acquisition: ' + (status.acquisition_ms || 0) + ' ms');
-    if (status.truncated) lines.push('snapshot is partial (node or depth budget)');
-  } else {
-    lines.push('No device attached.');
-  }
-  if (status && status.error) lines.push('error: ' + status.error);
-  byId('device-meta').textContent = lines.join('\n');
+  renderDeviceCard(attached, status, lease, readonly);
+  renderSessionPanel(attached, status, lease, readonly);
 
   const banner = byId('lease-banner');
   if (readonly) {
@@ -404,15 +417,15 @@ function renderStatus() {
 
   const summary = [];
   if (attached) {
-    summary.push((status.device || 'device') + ' (' + (status.platform || '?') + ')');
-    if (status.app) summary.push('app ' + status.app);
-    summary.push('rev ' + (status.rev || 0));
+    summary.push((status.device || 'device') + ' · ' + (status.platform || '?'));
+    if (status.app) summary.push(status.app);
     summary.push((status.nodes || 0) + ' nodes');
     summary.push(status.settled ? 'settled' : 'updating');
     if (readonly) summary.push('read-only');
+    if (state.frozen) summary.push('frozen');
     if (state.selectionStale) summary.push('selection stale');
     else if (state.selectionOffscreen) summary.push('selection offscreen');
-    if (status.error) summary.push('error: ' + status.error);
+    if (status.error) summary.push(status.error);
   } else {
     summary.push('No device attached');
   }
@@ -451,6 +464,153 @@ function renderStatus() {
   for (const button of document.querySelectorAll('.dpad button[data-key]')) {
     button.disabled = !enabled;
   }
+}
+
+function addDefinition(list, label, value, options) {
+  if (value === undefined || value === null || value === '') return;
+  const term = document.createElement('dt');
+  term.textContent = label;
+  const definition = document.createElement('dd');
+  definition.textContent = String(value);
+  if (options && options.mono) definition.className = 'mono';
+  list.appendChild(term);
+  list.appendChild(definition);
+}
+
+function renderDeviceCard(attached, status, lease, readonly) {
+  const container = byId('device-meta');
+  clear(container);
+  if (!attached) {
+    container.textContent = 'Attach a device to start an inspection session.';
+    return;
+  }
+  const card = document.createElement('div');
+  card.className = 'device-card';
+  const title = document.createElement('div');
+  title.className = 'device-card-title';
+  const name = document.createElement('span');
+  name.textContent = status.device || 'Device';
+  title.appendChild(name);
+  const platform = document.createElement('span');
+  platform.className = 'platform-chip';
+  platform.textContent = status.platform || 'unknown';
+  title.appendChild(platform);
+  card.appendChild(title);
+
+  const sub = document.createElement('div');
+  sub.className = 'device-card-sub';
+  sub.textContent = status.app ? 'Application · ' + status.app : 'Device surface';
+  card.appendChild(sub);
+
+  const grid = document.createElement('dl');
+  grid.className = 'device-card-grid';
+  addDefinition(grid, 'State', status.settled ? 'Settled' : 'Updating');
+  addDefinition(grid, 'Nodes', String(status.nodes || 0));
+  addDefinition(grid, 'Lease', readonly ? 'read-only' : 'interactive');
+  if (lease && lease.owner) addDefinition(grid, 'Owner', lease.owner);
+  if (status.layer) addDefinition(grid, 'Layer', status.layer === 'b' ? 'Flutter bridge' : 'Accessibility');
+  if (status.error) addDefinition(grid, 'Error', status.error);
+  card.appendChild(grid);
+  container.appendChild(card);
+}
+
+function renderSessionPanel(attached, status, lease, readonly) {
+  const connection = byId('session-status');
+  const acquisition = byId('session-acquisition');
+  const capabilities = byId('session-caps');
+  const meta = byId('session-meta');
+  const raw = byId('session-raw');
+  if (!connection || !acquisition || !capabilities || !meta || !raw) return;
+  clear(connection);
+  clear(acquisition);
+  clear(capabilities);
+  clear(meta);
+
+  addDefinition(connection, 'State', attached ? 'Attached' : 'Detached');
+  if (attached) {
+    addDefinition(connection, 'Device', status.device || '—', { mono: true });
+    addDefinition(connection, 'Platform', status.platform || '—');
+    addDefinition(connection, 'Application', status.app || 'device surface');
+    addDefinition(connection, 'Session', status.session_id || '—', { mono: true });
+    addDefinition(connection, 'Lease', readonly ? 'read-only' : 'interactive');
+    if (lease && lease.owner) addDefinition(connection, 'Lease owner', lease.owner);
+    if (status.layer) addDefinition(connection, 'Acquisition layer', status.layer === 'b' ? 'B · Flutter bridge' : 'A · accessibility');
+    if (status.error) addDefinition(connection, 'Error', status.error);
+  } else {
+    addDefinition(connection, 'Device', 'No device attached');
+  }
+
+  if (attached) {
+    addDefinition(acquisition, 'Revision', String(status.rev || 0), { mono: true });
+    addDefinition(acquisition, 'Nodes', String(status.nodes || 0));
+    addDefinition(acquisition, 'Settled', status.settled ? 'yes' : 'no');
+    addDefinition(acquisition, 'Acquisition', (status.acquisition_ms || 0) + ' ms');
+    addDefinition(acquisition, 'Sync', state.frozen ? 'frozen' : (state.eventsOk ? 'live' : 'reconnecting'));
+    if (state.meta && state.meta.poll_interval_ms) addDefinition(acquisition, 'Poll interval', state.meta.poll_interval_ms + ' ms');
+    if (status.truncated) addDefinition(acquisition, 'Partial', 'node or depth budget reached');
+  } else {
+    addDefinition(acquisition, 'Status', 'No active acquisition');
+  }
+
+  const capabilitiesList = [];
+  if (attached) {
+    capabilitiesList.push(['Inspector', 'active']);
+    capabilitiesList.push(['Input', readonly ? 'read-only' : 'interactive']);
+    if (status.layer) capabilitiesList.push(['Layer', status.layer === 'b' ? 'Flutter bridge' : 'Accessibility']);
+    for (const action of status.system_actions || []) capabilitiesList.push(['System', action]);
+    if (state.snapshot && state.snapshot.degraded && state.snapshot.degraded.length) {
+      capabilitiesList.push(['Degraded', String(state.snapshot.degraded.length)]);
+    }
+  }
+  if (!capabilitiesList.length) {
+    const empty = document.createElement('span');
+    empty.className = 'muted';
+    empty.textContent = 'Attach a device to inspect capabilities.';
+    capabilities.appendChild(empty);
+  } else {
+    for (const [label, value] of capabilitiesList) {
+      const chip = document.createElement('span');
+      chip.className = 'chip ' + (value === 'read-only' ? 'warn' : 'good');
+      chip.textContent = label + ' · ' + value;
+      capabilities.appendChild(chip);
+    }
+  }
+
+  if (state.meta) {
+    const metaRows = [];
+    const addMeta = (label, value, options) => {
+      if (value === undefined || value === null || value === '') return;
+      addDefinition(meta, label, value, options);
+      metaRows.push(label);
+    };
+    addMeta('Workspace', state.meta.workspace, { mono: true });
+    addMeta('URL', state.meta.url, { mono: true });
+    addMeta('Version', state.meta.version);
+    if (state.meta.uptime_ms !== undefined) addMeta('Uptime', formatDuration(state.meta.uptime_ms));
+    addMeta('Bind', state.meta.bind, { mono: true });
+    addMeta('Token', state.meta.token_required === undefined ? '' : (state.meta.token_required ? 'required' : 'loopback only'));
+    if (!metaRows.length) addDefinition(meta, 'Workspace', 'Not reported by this server');
+  } else {
+    addDefinition(meta, 'Workspace', 'Loading…');
+  }
+
+  const diagnostic = {
+    rev: status && status.rev || 0,
+    settled: Boolean(status && status.settled),
+    screen: state.snapshot && state.snapshot.screen ? state.snapshot.screen : null,
+    node_count: state.snapshot && Array.isArray(state.snapshot.nodes) ? state.snapshot.nodes.length : 0,
+    degraded: state.snapshot && state.snapshot.degraded ? state.snapshot.degraded : [],
+  };
+  raw.textContent = JSON.stringify(diagnostic, null, 2);
+}
+
+function formatDuration(milliseconds) {
+  const seconds = Math.max(0, Math.floor(milliseconds / 1000));
+  if (seconds < 60) return seconds + ' s';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return minutes + ' min ' + (seconds % 60) + ' s';
+  const hours = Math.floor(minutes / 60);
+  return hours + ' h ' + (minutes % 60) + ' min';
 }
 
 async function refreshStatus() {
@@ -659,9 +819,13 @@ function clearSnapshot() {
   byId('region-toggle').setAttribute('aria-pressed', 'false');
   byId('stage').classList.remove('region-select');
   byId('screenshot').removeAttribute('src');
-  byId('details').textContent = 'Nothing selected.';
+  byId('details').textContent = 'Select an element in the tree or on the screenshot.';
+  byId('details-breadcrumb').textContent = '';
   clear(byId('suggestions'));
   clear(byId('locator-result'));
+  byId('tree-filter').value = '';
+  state.filter = '';
+  syncTreeFilterClear();
   cancelComposerWork();
   state.composer.selectionId = 0;
   state.composer.selectionKey = '';
@@ -911,8 +1075,12 @@ function renderTree() {
   if (!state.rows.length) {
     clear(tree);
     tree.dataset.ready = '';
-    if (state.locatorFilter) tree.textContent = 'No nodes match this locator.';
-    else if (state.filter.trim()) tree.textContent = 'No nodes match this search.';
+    const empty = document.createElement('div');
+    empty.className = 'tree-empty';
+    if (state.locatorFilter) empty.textContent = 'No nodes match this locator.';
+    else if (state.filter.trim()) empty.textContent = 'No elements match this search.';
+    else empty.textContent = 'No accessible elements in the current view.';
+    tree.appendChild(empty);
     updateTreeCount();
     return;
   }
@@ -996,19 +1164,21 @@ function rowElement(row) {
   label.title = name;
   element.appendChild(label);
 
-  const badges = [];
-  if (node.state && node.state.focused) badges.push('focused');
-  if (node.state && node.state.selected) badges.push('selected');
-  if (node.state && node.state.checked === true) badges.push('checked');
-  if (node.state && node.state.disabled) badges.push('disabled');
-  if (node.secure) badges.push('secure');
-  if (node.children_hidden_count) badges.push('+' + node.children_hidden_count);
-  if (badges.length) {
+  const badges = document.createElement('span');
+  badges.className = 'badges';
+  const addBadge = (text, tone) => {
     const badge = document.createElement('span');
-    badge.className = 'muted';
-    badge.textContent = '[' + badges.join(' ') + ']';
-    element.appendChild(badge);
-  }
+    badge.className = 'badge' + (tone ? ' ' + tone : '');
+    badge.textContent = text;
+    badges.appendChild(badge);
+  };
+  if (node.state && node.state.focused) addBadge('focus', 'focused');
+  if (node.state && node.state.selected) addBadge('selected', 'selected');
+  if (node.state && node.state.checked === true) addBadge('checked');
+  if (node.state && node.state.disabled) addBadge('disabled', 'disabled');
+  if (node.secure) addBadge('secure');
+  if (node.children_hidden_count) addBadge('+' + node.children_hidden_count);
+  if (badges.children.length) element.appendChild(badges);
 
   const reference = document.createElement('span');
   reference.className = 'ref';
@@ -1144,10 +1314,10 @@ async function loadDetails(id, key) {
       renderDetails(node, { stale: true });
       return;
     }
+    if (suggestions) state.suggestions = suggestions.suggestions || [];
     state.detailsStale = false;
     renderDetails(node, { stale: false });
     if (suggestions) {
-      state.suggestions = suggestions.suggestions || [];
       renderSuggestions(suggestions);
       applyComposerSuggestions(state.suggestions);
     }
@@ -1162,12 +1332,16 @@ async function loadDetails(id, key) {
 
 function renderDetails(node, options) {
   const details = byId('details');
+  const breadcrumb = byId('details-breadcrumb');
   clear(details);
+  if (breadcrumb) breadcrumb.textContent = '';
   if (!node) {
-    details.textContent = 'Nothing selected.';
+    details.textContent = 'Select an element in the tree or on the screenshot.';
     return;
   }
   const settings = options || {};
+  if (breadcrumb) breadcrumb.textContent = breadcrumbOf(node);
+
   if (settings.stale) {
     const banner = document.createElement('div');
     banner.className = 'banner warn';
@@ -1176,11 +1350,11 @@ function renderDetails(node, options) {
       : 'The selected node is no longer in the current snapshot. Showing the last known state.';
     details.appendChild(banner);
     const actions = document.createElement('div');
-    actions.className = 'row';
+    actions.className = 'button-row';
     if (state.selectionOffscreen || node.bounds) {
-      actions.appendChild(makeButton('Scroll to reveal', scrollToReveal, 'secondary'));
+      actions.appendChild(makeButton('Scroll to reveal', scrollToReveal, 'button button-secondary'));
     }
-    actions.appendChild(makeButton('Refresh snapshot', refreshSnapshot, 'secondary'));
+    actions.appendChild(makeButton('Refresh snapshot', refreshSnapshot, 'button button-secondary'));
     details.appendChild(actions);
     if (settings.error) {
       const error = document.createElement('div');
@@ -1190,58 +1364,167 @@ function renderDetails(node, options) {
     }
   }
 
-  const list = document.createElement('dl');
-  const bounds = node.bounds
-    ? Math.round(node.bounds.x) + ',' + Math.round(node.bounds.y) + ' ' +
-      Math.round(node.bounds.w) + '×' + Math.round(node.bounds.h)
-    : '';
-  const fields = [
-    ['Ref', node.ref || ('e' + node.id)],
-    ['Role', node.role],
-    ['Name', node.name],
-    ['Text', node.text],
-    ['Value', node.secure ? '***' : node.value],
-    ['Test id', node.test_id],
-    ['Native id', node.native_id],
-    ['Widget', node.widget_type],
-    ['Widget key', node.widget_key],
-    ['Source', node.source_location],
-    ['Bounds', bounds],
-    ['Visible', node.visible_fraction === undefined ? '' : Math.round(node.visible_fraction * 100) + '%'],
-    ['State', stateSummary(node.state)],
-    ['Scroll', scrollSummary(node.scroll)],
-    ['CSS', node.css_selector],
-    ['XPath', node.xpath],
-    ['Children', node.children === undefined ? '' : String(node.children)],
-    ['Hidden children', node.children_hidden_count ? String(node.children_hidden_count) : ''],
-    ['Secure', node.secure ? 'yes (value masked)' : ''],
+  const header = document.createElement('div');
+  header.className = 'details-header';
+  const glyph = document.createElement('div');
+  glyph.className = 'details-glyph';
+  glyph.textContent = (node.role || 'node').slice(0, 2).toUpperCase();
+  header.appendChild(glyph);
+  const title = document.createElement('div');
+  title.className = 'details-title';
+  const role = document.createElement('div');
+  role.className = 'details-role';
+  role.textContent = node.role || 'generic';
+  title.appendChild(role);
+  const name = document.createElement('div');
+  name.className = 'details-name';
+  name.textContent = node.name || node.text || node.value || node.test_id || 'Unnamed element';
+  title.appendChild(name);
+  const ref = document.createElement('div');
+  ref.className = 'details-ref';
+  ref.textContent = node.ref || ('e' + node.id);
+  title.appendChild(ref);
+  header.appendChild(title);
+  details.appendChild(header);
+
+  const badges = document.createElement('div');
+  badges.className = 'details-badges';
+  const addBadge = (text, tone) => {
+    if (!text) return;
+    const badge = document.createElement('span');
+    badge.className = 'badge' + (tone ? ' ' + tone : '');
+    badge.textContent = text;
+    badges.appendChild(badge);
+  };
+  if (node.visible_fraction === 0) addBadge('offscreen', 'warn');
+  if (node.state && node.state.focused) addBadge('focused', 'good');
+  if (node.state && node.state.selected) addBadge('selected', 'good');
+  if (node.state && node.state.checked === true) addBadge('checked');
+  if (node.state && node.state.disabled) addBadge('disabled', 'warn');
+  if (node.secure) addBadge('secure value', 'warn');
+  if (node.children_hidden_count) addBadge('+' + node.children_hidden_count + ' hidden');
+  if (node.test_id) addBadge('testid');
+  if (node.widget_type) addBadge('Flutter widget');
+  if (badges.children.length) details.appendChild(badges);
+
+  const tabs = document.createElement('div');
+  tabs.className = 'details-tabs';
+  const tabDefinitions = [
+    ['overview', 'Overview'],
+    ['attributes', 'Attributes'],
+    ['raw', 'Raw'],
   ];
-  for (const [label, value] of fields) {
-    if (value === undefined || value === null || value === '') continue;
-    const term = document.createElement('dt');
-    term.textContent = label;
-    const definition = document.createElement('dd');
-    definition.textContent = String(value);
-    list.appendChild(term);
-    list.appendChild(definition);
+  let activeTab = state.ui.detailsTab || 'overview';
+  if (activeTab === 'raw' && !node.raw) activeTab = 'overview';
+  const content = document.createElement('div');
+  content.className = 'details-content';
+  for (const [key, label] of tabDefinitions) {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'details-tab' + (key === activeTab ? ' is-active' : '');
+    tab.textContent = label;
+    tab.setAttribute('aria-pressed', key === activeTab ? 'true' : 'false');
+    tab.addEventListener('click', () => {
+      state.ui.detailsTab = key;
+      try { localStorage.setItem(DETAILS_TAB_KEY, key); } catch (error) { /* private mode */ }
+      renderDetails(state.selectedNode || node, { stale: state.detailsStale });
+    });
+    tabs.appendChild(tab);
   }
-  details.appendChild(list);
+  details.appendChild(tabs);
+
+  const bounds = node.bounds
+    ? Math.round(node.bounds.x) + ', ' + Math.round(node.bounds.y) + '  ·  ' +
+      Math.round(node.bounds.w) + ' × ' + Math.round(node.bounds.h)
+    : '';
+  const visible = node.visible_fraction === undefined
+    ? ''
+    : Math.round(node.visible_fraction * 100) + '%';
+
+  if (activeTab === 'raw') {
+    const pre = document.createElement('pre');
+    pre.textContent = JSON.stringify(node.raw || {}, null, 2);
+    content.appendChild(pre);
+  } else {
+    const list = document.createElement('dl');
+    const fields = activeTab === 'overview'
+      ? [
+        ['Role', node.role],
+        ['Name', node.name],
+        ['Text', node.text],
+        ['Value', node.secure ? '***' : node.value],
+        ['Test id', node.test_id],
+        ['Native id', node.native_id],
+        ['Bounds', bounds],
+        ['Visible', visible],
+        ['State', stateSummary(node.state)],
+        ['Scroll', scrollSummary(node.scroll)],
+        ['Widget', node.widget_type],
+        ['Source', node.source_location],
+        ['Children', node.children === undefined ? '' : String(node.children)],
+      ]
+      : [
+        ['Ref', node.ref || ('e' + node.id)],
+        ['Role', node.role],
+        ['Name', node.name],
+        ['Text', node.text],
+        ['Value', node.secure ? '***' : node.value],
+        ['Test id', node.test_id],
+        ['Native id', node.native_id],
+        ['Widget', node.widget_type],
+        ['Widget key', node.widget_key],
+        ['Source', node.source_location],
+        ['Bounds', bounds],
+        ['Visible', visible],
+        ['State', stateSummary(node.state)],
+        ['Scroll', scrollSummary(node.scroll)],
+        ['CSS', node.css_selector],
+        ['XPath', node.xpath],
+        ['Children', node.children === undefined ? '' : String(node.children)],
+        ['Hidden children', node.children_hidden_count ? String(node.children_hidden_count) : ''],
+        ['Secure', node.secure ? 'yes · value masked' : ''],
+      ];
+    for (const [label, value] of fields) {
+      if (value === undefined || value === null || value === '') continue;
+      const term = document.createElement('dt');
+      term.textContent = label;
+      const definition = document.createElement('dd');
+      definition.textContent = String(value);
+      if (['Ref', 'Native id', 'Test id', 'Widget key', 'Source', 'CSS', 'XPath', 'Bounds'].includes(label)) {
+        definition.className = 'mono';
+      }
+      list.appendChild(term);
+      list.appendChild(definition);
+    }
+    content.appendChild(list);
+  }
+  details.appendChild(content);
 
   const actions = document.createElement('div');
-  actions.className = 'row copy-row';
-  actions.appendChild(makeButton('Add to scene', focusComposer, 'primary'));
-  actions.appendChild(makeButton('Copy ref', () => copyText(node.ref || ('e' + node.id), 'Ref'), 'secondary copy'));
-  actions.appendChild(makeButton('Copy JSON', () => copyText(JSON.stringify(node, null, 2), 'Node JSON'), 'secondary copy'));
-  if (state.suggestions.length) {
-    actions.appendChild(makeButton('Copy best locator', () => copyText(state.suggestions[0].locator, 'Locator'), 'secondary copy'));
-  }
+  actions.className = 'details-actions';
+  actions.appendChild(makeButton('Add to scene', focusComposer, 'button button-primary small'));
+  const best = state.suggestions.length ? state.suggestions[0].locator : '';
+  actions.appendChild(makeButton('Copy locator', () => copyText(best, 'Locator'),
+    'button button-secondary small'));
+  actions.appendChild(makeButton('Copy ref', () => copyText(node.ref || ('e' + node.id), 'Ref'),
+    'button button-secondary small'));
+  actions.appendChild(makeButton('Copy JSON', () => copyText(JSON.stringify(node, null, 2), 'Node JSON'),
+    'button button-secondary small'));
   details.appendChild(actions);
+}
 
-  if (node.raw && Object.keys(node.raw).length) {
-    const pre = document.createElement('pre');
-    pre.textContent = JSON.stringify(node.raw, null, 2);
-    details.appendChild(pre);
+function breadcrumbOf(node) {
+  const parts = [];
+  let current = node;
+  let guard = 0;
+  while (current && guard < 8) {
+    const label = (current.role || 'node') +
+      (current.name || current.text ? ' "' + (current.name || current.text).slice(0, 24) + '"' : '');
+    parts.unshift(label);
+    current = current.parent_id ? state.nodeIndex.get(current.parent_id) : null;
+    guard += 1;
   }
+  return parts.join(' › ');
 }
 
 function stateSummary(nodeState) {
@@ -1282,22 +1565,28 @@ function renderSuggestions(data) {
   clear(container);
   const suggestions = (data && data.suggestions) || [];
   if (!suggestions.length) {
-    container.textContent = 'No locator candidates.';
+    container.textContent = state.selectedId
+      ? 'No ranked locator candidates for this element.'
+      : 'Select an element to rank locator candidates.';
     return;
   }
-  for (const suggestion of suggestions) {
+  suggestions.forEach((suggestion, index) => {
     const row = document.createElement('div');
     row.className = 'suggestion-row';
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'suggestion';
     button.title = (suggestion.notes || []).join('; ');
+    const rank = document.createElement('span');
+    rank.className = 'score';
+    rank.textContent = String(index + 1).padStart(2, '0');
+    button.appendChild(rank);
     const code = document.createElement('code');
     code.textContent = suggestion.locator;
     button.appendChild(code);
     const score = document.createElement('span');
-    score.className = 'score';
-    score.textContent = suggestion.score + (suggestion.stable ? ' ★' : '');
+    score.className = 'score ' + (suggestion.stable ? 'stable' : 'fragile');
+    score.textContent = suggestion.score + ' · ' + (suggestion.stable ? 'stable' : 'fragile');
     button.appendChild(score);
     button.addEventListener('click', () => {
       byId('locator-input').value = suggestion.locator;
@@ -1305,9 +1594,10 @@ function renderSuggestions(data) {
       resolveLocator(suggestion.locator, { reveal: true });
     });
     row.appendChild(button);
-    row.appendChild(makeButton('Copy', () => copyText(suggestion.locator, 'Locator'), 'secondary copy'));
+    row.appendChild(makeButton('Copy', () => copyText(suggestion.locator, 'Locator'),
+      'button button-secondary small copy'));
     container.appendChild(row);
-  }
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1745,32 +2035,76 @@ async function verifyLocator() {
     applyMatches(data);
     renderTree();
     drawOverlay();
-    const result = byId('locator-result');
-    result.className = 'result ' + (data.stable ? 'ok' : 'error');
-    result.textContent = 'count: ' + data.count + '\nunique: ' + data.unique +
-      '\nvisible: ' + data.visible + '\nstable: ' + data.stable;
+    renderVerifyResult(data);
   } catch (error) {
     byId('locator-result').className = 'result error';
     byId('locator-result').textContent = error.message;
   }
 }
 
-function renderLocatorResult(data) {
-  const result = byId('locator-result');
-  result.className = 'result ' + (data.unique ? 'ok' : '');
-  clear(result);
+function renderResultSummary(container, chips) {
   const summary = document.createElement('div');
-  summary.textContent = 'count: ' + data.count + '  unique: ' + data.unique;
-  result.appendChild(summary);
-  for (const match of data.matches || []) {
+  summary.className = 'result-summary';
+  for (const [label, tone] of chips) {
+    const chip = document.createElement('span');
+    chip.className = 'result-chip' + (tone ? ' ' + tone : '');
+    chip.textContent = label;
+    summary.appendChild(chip);
+  }
+  container.appendChild(summary);
+}
+
+function renderMatchList(container, matches) {
+  if (!matches || !matches.length) return;
+  const list = document.createElement('div');
+  list.className = 'match-list';
+  for (const match of matches || []) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'match-link';
-    button.textContent = match.id + '  ' + match.role + '  ' + (match.name || '') +
-      (match.visible ? '' : '  (offscreen)');
+    const ref = document.createElement('span');
+    ref.className = 'ref';
+    const rawRef = String(match.id);
+    ref.textContent = rawRef.startsWith('e') ? rawRef : 'e' + rawRef;
+    button.appendChild(ref);
+    const role = document.createElement('span');
+    role.className = 'role';
+    role.textContent = match.role || 'node';
+    button.appendChild(role);
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = (match.name || '') + (match.visible ? '' : ' · offscreen');
+    button.appendChild(name);
     button.addEventListener('click', () => selectNode(parseRef(match.id), { reveal: true }));
-    result.appendChild(button);
+    list.appendChild(button);
   }
+  container.appendChild(list);
+}
+
+function renderLocatorResult(data) {
+  const result = byId('locator-result');
+  const count = data.count || 0;
+  result.className = 'result ' + (data.unique ? 'ok' : (count ? 'warn' : 'error'));
+  clear(result);
+  renderResultSummary(result, [
+    [count + (count === 1 ? ' match' : ' matches'), count ? '' : 'warn'],
+    [data.unique ? 'unique' : 'not unique', data.unique ? 'good' : 'warn'],
+  ]);
+  renderMatchList(result, data.matches);
+}
+
+function renderVerifyResult(data) {
+  const result = byId('locator-result');
+  const tone = data.stable ? 'ok' : (data.count ? 'warn' : 'error');
+  result.className = 'result ' + tone;
+  clear(result);
+  renderResultSummary(result, [
+    ['count ' + data.count, ''],
+    [data.unique ? 'unique' : 'not unique', data.unique ? 'good' : 'warn'],
+    [data.visible ? 'visible' : 'hidden', data.visible ? 'good' : 'warn'],
+    [data.stable ? 'stable' : 'unstable', data.stable ? 'good' : 'warn'],
+  ]);
+  renderMatchList(result, data.matches);
 }
 
 // ---------------------------------------------------------------------------
@@ -1779,8 +2113,28 @@ function renderLocatorResult(data) {
 
 function onFilterInput(event) {
   state.filter = event.target.value;
+  syncTreeFilterClear();
   clearTimeout(state.filterTimer);
   state.filterTimer = setTimeout(runFilter, FILTER_DEBOUNCE_MS);
+}
+
+function syncTreeFilterClear() {
+  const button = byId('tree-filter-clear');
+  if (button) button.hidden = !byId('tree-filter').value;
+}
+
+function clearTreeFilter() {
+  byId('tree-filter').value = '';
+  state.filter = '';
+  state.locatorFilter = null;
+  if (state.matchSource === 'tree') {
+    state.matchIds.clear();
+    state.matchSource = '';
+  }
+  syncTreeFilterClear();
+  buildRows();
+  renderTree();
+  drawOverlay();
 }
 
 async function runFilter() {
@@ -1834,6 +2188,7 @@ function clearMatches() {
   byId('locator-result').textContent = '';
   byId('tree-filter').value = '';
   state.filter = '';
+  syncTreeFilterClear();
   buildRows();
   renderTree();
   drawOverlay();
@@ -2331,7 +2686,7 @@ function renderComposerColumns() {
   if (platform && !matches.length) {
     const add = document.createElement('button');
     add.type = 'button';
-    add.className = 'secondary';
+    add.className = 'button button-secondary small';
     add.textContent = 'Add ' + platform + ' column';
     add.addEventListener('click', () => previewScene({ kind: 'add_column', platform }));
     container.appendChild(add);
@@ -2444,27 +2799,27 @@ function renderComposerMessage() {
     row.appendChild(makeButton('Preview replacement', () => {
       composer.prompt = null;
       previewScene(Object.assign({}, prompt.op, { confirm: true }));
-    }, 'primary'));
+    }, 'button button-primary'));
     row.appendChild(makeButton('Cancel', () => {
       composer.prompt = null;
       composer.message = '';
       composer.messageTone = '';
       renderComposer();
-    }, 'secondary'));
+    }, 'button button-secondary'));
   } else if (prompt.kind === 'reload') {
-    row.appendChild(makeButton('Reload scene', () => openScene(state.scene.path), 'primary'));
+    row.appendChild(makeButton('Reload scene', () => openScene(state.scene.path), 'button button-primary'));
   } else if (prompt.kind === 'add_column') {
     row.appendChild(makeButton('Add ' + prompt.suggested + ' column', () => {
       state.pendingOp = { op: prompt.op };
       composer.prompt = null;
       previewScene({ kind: 'add_column', platform: prompt.platform });
-    }, 'primary'));
+    }, 'button button-primary'));
     row.appendChild(makeButton('Cancel', () => {
       composer.prompt = null;
       composer.message = '';
       composer.messageTone = '';
       renderComposer();
-    }, 'secondary'));
+    }, 'button button-secondary'));
   } else if (prompt.kind === 'ambiguous') {
     for (const candidate of prompt.candidates || []) {
       row.appendChild(makeButton(candidate, () => {
@@ -2472,7 +2827,7 @@ function renderComposerMessage() {
         composer.columnTouched = true;
         composer.prompt = null;
         previewScene(Object.assign({}, prompt.op, { column: candidate }));
-      }, 'secondary'));
+      }, 'button button-secondary'));
     }
   }
   element.appendChild(row);
@@ -2517,6 +2872,7 @@ function renderComposer() {
 }
 
 function focusComposer() {
+  activatePanel('scenes');
   if (!state.scene) {
     toast('Open or create a scene first.', true);
     byId('scene-search').focus();
@@ -2691,7 +3047,7 @@ function renderSceneMeta() {
   if (verification) lines.push(verification);
   meta.textContent = lines.join('\n');
   status.hidden = false;
-  status.className = 'pill';
+  status.className = 'status-pill';
   if (state.sceneStale) {
     status.textContent = 'stale';
     status.classList.add('error');
@@ -2775,11 +3131,11 @@ function renderSceneTable() {
         }
       });
       nameCell.appendChild(input);
-      nameCell.appendChild(makeButton('Save', () => commitRename(piece.name, input.value), 'primary row-action'));
+      nameCell.appendChild(makeButton('Save', () => commitRename(piece.name, input.value), 'button button-primary small row-action'));
       nameCell.appendChild(makeButton('Cancel', () => {
         state.renamingRow = null;
         renderSceneTable();
-      }, 'secondary row-action'));
+      }, 'button button-secondary small row-action'));
     } else {
       const code = document.createElement('code');
       code.textContent = piece.name;
@@ -2807,8 +3163,8 @@ function renderSceneTable() {
     actions.appendChild(makeButton('Rename', () => {
       state.renamingRow = piece.name;
       renderSceneTable();
-    }, 'secondary row-action'));
-    actions.appendChild(makeButton('Remove', () => removeSceneRow(piece.name), 'secondary row-action danger-text'));
+    }, 'button button-secondary small row-action'));
+    actions.appendChild(makeButton('Remove', () => removeSceneRow(piece.name), 'button button-secondary small row-action danger-text'));
     tr.appendChild(actions);
     tbody.appendChild(tr);
   }
@@ -2849,8 +3205,8 @@ function renderSceneActions() {
   if (!actions) return;
   clear(actions);
   if (!state.scene) return;
-  actions.appendChild(makeButton('Validate scene', validateScene, 'secondary'));
-  actions.appendChild(makeButton('Undo last inspector edit', undoScene, 'secondary'));
+  actions.appendChild(makeButton('Validate scene', validateScene, 'button button-secondary small'));
+  actions.appendChild(makeButton('Undo last inspector edit', undoScene, 'button button-secondary small'));
 }
 
 function renderScene() {
@@ -3240,7 +3596,248 @@ function applyDelta(delta) {
   return true;
 }
 
+// ---------------------------------------------------------------------------
+// Workspace chrome: tabs, theme, command palette and overlays
+// ---------------------------------------------------------------------------
+
+function storePreference(key, value) {
+  try { localStorage.setItem(key, value); } catch (error) { /* private mode */ }
+}
+
+function loadPreference(key, fallback) {
+  try { return localStorage.getItem(key) || fallback; } catch (error) { return fallback; }
+}
+
+function applyTheme(theme) {
+  const resolved = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = resolved;
+  const button = byId('theme-toggle');
+  if (button) {
+    button.title = resolved === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+    button.setAttribute('aria-pressed', resolved === 'light' ? 'true' : 'false');
+  }
+}
+
+function initTheme() {
+  const stored = loadPreference(THEME_KEY, '');
+  if (stored === 'light' || stored === 'dark') {
+    applyTheme(stored);
+    return;
+  }
+  const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+  applyTheme(prefersLight ? 'light' : 'dark');
+}
+
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  applyTheme(next);
+  storePreference(THEME_KEY, next);
+}
+
+function activatePanel(name, options) {
+  const valid = ['elements', 'locators', 'scenes', 'session'];
+  const target = valid.includes(name) ? name : 'elements';
+  state.ui.panel = target;
+  for (const tab of document.querySelectorAll('[data-panel-tab]')) {
+    const active = tab.dataset.panelTab === target;
+    tab.classList.toggle('is-active', active);
+    tab.setAttribute('aria-selected', active ? 'true' : 'false');
+  }
+  for (const pane of document.querySelectorAll('[data-panel]')) {
+    pane.classList.toggle('is-active', pane.dataset.panel === target);
+  }
+  if (!(options && options.silent)) storePreference(PANEL_KEY, target);
+  if (target === 'session') renderStatus();
+}
+
+function openShortcuts() {
+  state.ui.shortcutsOpen = true;
+  byId('shortcuts').hidden = false;
+  byId('shortcuts-close').focus();
+}
+
+function closeShortcuts() {
+  state.ui.shortcutsOpen = false;
+  byId('shortcuts').hidden = true;
+}
+
+function paletteCommands() {
+  const attached = Boolean(state.status && state.status.attached);
+  const selection = state.selectedId && !state.selectionStale;
+  const readonly = Boolean(state.status && state.status.lease && state.status.lease.mode === 'readonly');
+  const interactive = attached && !state.frozen && !readonly;
+  const commands = [
+    { label: 'Refresh snapshot and screenshot', group: 'Session', glyph: 'RF', run: refreshAll },
+    { label: state.frozen ? 'Unfreeze live updates' : 'Freeze live updates', group: 'Session', glyph: 'FZ', when: attached, run: () => { byId('freeze').checked = !state.frozen; toggleFreeze(); } },
+    { label: 'Attach selected device', group: 'Session', glyph: 'AT', when: !attached, run: attachDevice },
+    { label: 'Detach device', group: 'Session', glyph: 'DT', when: attached, run: detachDevice },
+    { label: 'Open session details', group: 'Session', glyph: 'SD', run: () => activatePanel('session') },
+    { label: 'Search elements', group: 'Navigate', glyph: 'SE', run: () => { activatePanel('elements'); byId('tree-filter').focus(); } },
+    { label: 'Open locator lab', group: 'Navigate', glyph: 'LL', run: () => { activatePanel('locators'); byId('locator-input').focus(); } },
+    { label: 'Open scene authoring', group: 'Navigate', glyph: 'SC', run: () => activatePanel('scenes') },
+    { label: 'New scene…', group: 'Scenes', glyph: 'NS', run: () => { activatePanel('scenes'); if (byId('scene-create').hidden) toggleSceneCreate(true); } },
+    { label: 'Open scene…', group: 'Scenes', glyph: 'OS', run: () => { activatePanel('scenes'); byId('scene-search').focus(); } },
+    { label: 'Expand all elements', group: 'Elements', glyph: 'EX', run: expandAll },
+    { label: 'Collapse all elements', group: 'Elements', glyph: 'CO', run: collapseAll },
+    { label: 'Copy selected node JSON', group: 'Clipboard', glyph: 'CJ', when: Boolean(state.selectedNode), run: () => copyText(JSON.stringify(state.selectedNode, null, 2), 'Node JSON') },
+    { label: 'Copy best locator for selection', group: 'Clipboard', glyph: 'CL', when: state.suggestions.length > 0, run: () => copyText(state.suggestions[0].locator, 'Locator') },
+    { label: 'Copy snapshot JSON', group: 'Clipboard', glyph: 'CS', when: attached, run: () => copyText(JSON.stringify(state.snapshot || {}, null, 2), 'Snapshot JSON') },
+    { label: 'Copy session status', group: 'Clipboard', glyph: 'CT', run: () => copyText(JSON.stringify(state.meta || state.status || {}, null, 2), 'Status JSON') },
+    { label: state.visualMode ? 'Turn region selection off' : 'Turn region selection on', group: 'Input', glyph: 'RG', when: attached, run: () => setVisualMode(!state.visualMode) },
+    { label: 'Tap selected element', group: 'Input', glyph: 'TP', when: interactive && selection, run: tapSelected },
+    { label: 'Send Back key', group: 'Input', glyph: 'BK', when: interactive, run: () => sendKey('back') },
+    { label: 'Send Home key', group: 'Input', glyph: 'HM', when: interactive, run: () => sendKey('home') },
+    { label: 'Send OK key', group: 'Input', glyph: 'OK', when: interactive, run: () => sendKey('ok') },
+    { label: 'Scroll down', group: 'Input', glyph: 'DN', when: interactive, run: () => sendScroll('down', 1) },
+    { label: 'Scroll up', group: 'Input', glyph: 'UP', when: interactive, run: () => sendScroll('up', 1) },
+    { label: 'Toggle colour theme', group: 'Workspace', glyph: 'TH', run: toggleTheme },
+    { label: 'Keyboard shortcuts', group: 'Workspace', glyph: 'KB', run: openShortcuts },
+  ];
+  return commands.filter((command) => command.when !== false);
+}
+
+function closePalette() {
+  state.ui.paletteOpen = false;
+  byId('palette').hidden = true;
+}
+
+function renderPalette() {
+  const input = byId('palette-input');
+  const list = byId('palette-list');
+  const query = input.value.trim().toLowerCase();
+  const all = paletteCommands();
+  const items = query
+    ? all.filter((command) => (command.label + ' ' + command.group).toLowerCase().includes(query))
+    : all;
+  state.ui.paletteItems = items;
+  if (state.ui.paletteIndex >= items.length) state.ui.paletteIndex = Math.max(0, items.length - 1);
+  clear(list);
+  if (!items.length) {
+    const empty = document.createElement('div');
+    empty.className = 'palette-empty';
+    empty.textContent = 'No commands match “' + input.value.trim() + '”.';
+    list.appendChild(empty);
+    return;
+  }
+  items.forEach((command, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'palette-item' + (index === state.ui.paletteIndex ? ' is-active' : '');
+    button.setAttribute('role', 'option');
+    button.setAttribute('aria-selected', index === state.ui.paletteIndex ? 'true' : 'false');
+    const glyph = document.createElement('span');
+    glyph.className = 'glyph';
+    glyph.textContent = command.glyph || '•';
+    button.appendChild(glyph);
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = command.label;
+    button.appendChild(label);
+    const group = document.createElement('span');
+    group.className = 'group';
+    group.textContent = command.group;
+    button.appendChild(group);
+    button.addEventListener('click', () => runPaletteCommand(index));
+    list.appendChild(button);
+  });
+}
+
+function runPaletteCommand(index) {
+  const command = state.ui.paletteItems[index];
+  if (!command) return;
+  closePalette();
+  try {
+    command.run();
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+function openPalette() {
+  state.ui.paletteOpen = true;
+  state.ui.paletteIndex = 0;
+  const input = byId('palette-input');
+  input.value = '';
+  byId('palette').hidden = false;
+  renderPalette();
+  input.focus();
+}
+
+function handlePaletteKey(event) {
+  if (!state.ui.paletteOpen) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closePalette();
+  } else if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    if (state.ui.paletteItems.length) {
+      state.ui.paletteIndex = (state.ui.paletteIndex + 1) % state.ui.paletteItems.length;
+      renderPalette();
+    }
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (state.ui.paletteItems.length) {
+      state.ui.paletteIndex = (state.ui.paletteIndex - 1 + state.ui.paletteItems.length) % state.ui.paletteItems.length;
+      renderPalette();
+    }
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    runPaletteCommand(state.ui.paletteIndex);
+  }
+}
+
+async function refreshAll() {
+  await refreshStatus();
+  await refreshSnapshot();
+  loadScreenshot();
+}
+
+function initUi() {
+  initTheme();
+  const storedPanel = loadPreference(PANEL_KEY, 'elements');
+  activatePanel(storedPanel, { silent: true });
+  const storedDetails = loadPreference(DETAILS_TAB_KEY, 'overview');
+  if (['overview', 'attributes', 'raw'].includes(storedDetails)) state.ui.detailsTab = storedDetails;
+
+  for (const tab of document.querySelectorAll('[data-panel-tab]')) {
+    tab.addEventListener('click', () => activatePanel(tab.dataset.panelTab));
+  }
+  byId('theme-toggle').addEventListener('click', toggleTheme);
+  byId('palette-open').addEventListener('click', openPalette);
+  byId('palette-input').addEventListener('input', () => {
+    state.ui.paletteIndex = 0;
+    renderPalette();
+  });
+  byId('palette-input').addEventListener('keydown', handlePaletteKey);
+  byId('palette').addEventListener('mousedown', (event) => {
+    if (event.target === byId('palette')) closePalette();
+  });
+  byId('shortcuts-open').addEventListener('click', openShortcuts);
+  byId('shortcuts-close').addEventListener('click', closeShortcuts);
+  byId('shortcuts').addEventListener('mousedown', (event) => {
+    if (event.target === byId('shortcuts')) closeShortcuts();
+  });
+  byId('sidebar-toggle').addEventListener('click', () => {
+    document.body.classList.toggle('sidebar-collapsed');
+    window.dispatchEvent(new Event('resize'));
+  });
+  byId('tree-filter-clear').addEventListener('click', clearTreeFilter);
+  byId('stage-center').addEventListener('click', () => {
+    const viewport = byId('stage-viewport');
+    const stage = byId('stage');
+    if (viewport && stage) stage.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+  });
+  byId('footer-session').addEventListener('click', () => activatePanel('session'));
+  byId('session-copy-snapshot').addEventListener('click', () => {
+    copyText(JSON.stringify(state.snapshot || {}, null, 2), 'Snapshot JSON');
+  });
+  byId('session-copy-status').addEventListener('click', () => {
+    copyText(JSON.stringify(state.meta || state.status || {}, null, 2), 'Status JSON');
+  });
+}
+
 function bindUi() {
+  initUi();
   byId('attach').addEventListener('click', attachDevice);
   byId('device-select').addEventListener('change', refreshSelectedDeviceApps);
   byId('detach').addEventListener('click', detachDevice);
@@ -3251,11 +3848,7 @@ function bindUi() {
   byId('system-notifications').addEventListener('click', () => openSystem('notifications'));
   byId('system-settings').addEventListener('click', () => openSystem('settings'));
   byId('freeze').addEventListener('change', toggleFreeze);
-  byId('refresh').addEventListener('click', async () => {
-    await refreshStatus();
-    await refreshSnapshot();
-    loadScreenshot();
-  });
+  byId('refresh').addEventListener('click', refreshAll);
   byId('expand-all').addEventListener('click', expandAll);
   byId('collapse-all').addEventListener('click', collapseAll);
   byId('tree-filter').addEventListener('input', onFilterInput);
@@ -3394,28 +3987,44 @@ function bindUi() {
     observer.observe(byId('stage'));
   }
   document.addEventListener('keydown', (event) => {
+    if (state.ui.paletteOpen || state.ui.shortcutsOpen) return;
+    const key = event.key;
+    if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === 'k') {
+      event.preventDefault();
+      openPalette();
+      return;
+    }
+    if (key === '?') {
+      event.preventDefault();
+      openShortcuts();
+      return;
+    }
     const tag = (event.target && event.target.tagName || '').toLowerCase();
     const typing = tag === 'input' || tag === 'select' || tag === 'textarea' ||
       tag === 'button' || tag === 'a';
     if (typing) return;
-    if (event.key === '/') {
+    if (key === '/') {
       event.preventDefault();
+      activatePanel('elements');
       byId('tree-filter').focus();
-    } else if (event.key === 'f') {
+    } else if (key === 'f' || key === 'F') {
       byId('freeze').click();
-    } else if (event.key === 'Escape') {
+    } else if (key === 'Escape' && event.shiftKey) {
+      event.preventDefault();
+      clearTreeFilter();
+    } else if (key === 'Escape') {
       event.preventDefault();
       sendKey('back');
-    } else if (event.ctrlKey && event.key === 'Enter') {
+    } else if (event.ctrlKey && key === 'Enter') {
       event.preventDefault();
       sendKey('ok');
-    } else if (event.ctrlKey && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    } else if (event.ctrlKey && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(key)) {
       event.preventDefault();
       sendKey(event.key.slice(5).toLowerCase());
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    } else if (key === 'ArrowDown' || key === 'ArrowUp') {
       event.preventDefault();
-      moveSelection(event.key === 'ArrowDown' ? 1 : -1);
-    } else if (event.key === 'Enter' && state.selectedId) {
+      moveSelection(key === 'ArrowDown' ? 1 : -1);
+    } else if (key === 'Enter' && state.selectedId) {
       event.preventDefault();
       toggleCollapsed(state.selectedId);
     }

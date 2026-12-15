@@ -303,16 +303,16 @@ curl -s -X POST http://127.0.0.1:7810/api/actions/run \
 `impresario inspector` is a second, separate Web UI on its own port (default
 `http://127.0.0.1:7311/`). It is not the console and does not spawn CLI
 actions: it owns an interactive device lease, acquires viewport-only snapshots
-through the connector's `Inspector` RPCs, and serves an embedded SPA plus a
-JSON/SSE API. The page shows the live screenshot, the pruned element tree, node
-details, ranked locator candidates, a locator playground, a screenshot view and
-a scene dock at the right bottom. The dock searches scenes by name/path and can
-create one inline; selecting an element fills a three-step composer (locator,
-new or existing row, auto-resolved column), then previews the exact `.scene`
-diff, commits it, verifies the written cell and supports undo. Missing columns
-offer an add action, ambiguous columns require an explicit choice, and
-replacing an occupied cell requires inline confirmation; the flow uses no
-browser dialogs.
+through the executor `Inspector` RPCs, and serves an embedded SPA plus a
+JSON/SSE API. The 2026-12-14 redesign is a three-region workspace: a connection
+and remote rail, the live device stage, and a tabbed inspector (Elements,
+Locators, Scenes, Session). Scene authoring lives in its own full-height panel:
+search or create a scene, select an element, confirm the ranked locator and
+new/existing row, write to an auto-resolved column, preview the exact `.scene`
+diff, commit, verify the written cell and undo. Missing columns offer an add
+action, ambiguous columns require an explicit choice, and replacing an occupied
+cell requires inline confirmation; the flow uses no browser dialogs. See
+`INSPECTOR.md` for the design, feature status, platform matrix and backlog.
 
 The UI and the `inspector_*` MCP tools share one HTTP API and one snapshot
 revision; both discover the process through `~/.impresario/inspector.json`.
@@ -324,10 +324,10 @@ screenshot drag becomes a fragile normalized `region=` locator through
 explicitly. There is no OCR or template hash, and a black or nearly uniform
 frame is flagged as a possible protected-DRM/canvas/loading surface with a
 pointer to TASK-3. `--listen` beyond loopback requires `--token`;
-mutations require a matching `Origin`/`Host` and JSON content type. The v1
-acquisition path covers web/webOS/Tizen; other platforms return a structured
-`NOT_SUPPORTED` diagnosis. See `docs/CLI.md` for the commands and
-`docs/MCP.md` for the agent tools.
+mutations require a matching `Origin`/`Host` and JSON content type. Web,
+webOS, Tizen, Android, Android TV, iOS, tvOS and Flutter acquisition are
+supported as documented in `INSPECTOR.md` §5. See `docs/CLI.md` for the
+commands and `docs/MCP.md` for the agent tools.
 
 ## For AI agents
 

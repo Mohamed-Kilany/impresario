@@ -1,9 +1,10 @@
 # AGENTS.md
 
 Orientation for OpenCode sessions in this repo. Read `IMPRESARIO.md` for the
-short architecture tour, `README.md` for usage, `TASK.md` / `TASK-*.md` for the
-normative specs, and `docs/STATUS.md` for verified state. The task and inspector
-notes are large; search headings instead of reading them whole.
+short architecture tour, `README.md` for usage, `TASK.md` / `TASK-1..3.md` for
+the normative specs, `INSPECTOR.md` for the Element Inspector (single source of
+truth), and `docs/STATUS.md` for verified state. The task and inspector files
+are large; search headings instead of reading them whole.
 
 **Keep the "Current state" section at the end current. Rewrite stale bullets at
 the end of every task; do not append indefinitely.**
@@ -165,9 +166,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `vendor/idevice/PATCHES.md` before touching them. Builds use the committed
   `Cargo.lock`.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-231). Track open work by ID in `REMAINING-TASKS.md`;
-  record inspector evidence in `INSPECTOR-NOTES.md`; update `docs/STATUS.md`
-  with what was verified and where the evidence lives.
+  (current last id is I-236). Track open non-inspector work by ID in
+  `REMAINING-TASKS.md`; record all inspector design, status, backlog and
+  evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
+  and where the evidence lives.
 - `docs/STATUS.md`'s "Current priority and parked work (2026-11-04)" header is
   old; newer dated sections and git history are more current. `IMPRESARIO.md`'s
   "no GitHub remote / CI" note is stale: origin is GitHub and CI is active.
@@ -192,7 +194,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-14)
+## Current state (last updated 2026-12-15)
 
 - **Verified:** the inspector P0 merged through the protected gate: #44
   (`173d0de`, final head `fd33712`) and the Dependabot Gradle group #46
@@ -300,13 +302,30 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   SEC-R4 migration. yaml-edit, rustls, setup-swift v3 and @types/vscode stay
   held back by `.github/dependabot.yml` until SEC-R3, and `rsa` is ignored
   (#56 `bef1fdb`) until SEC-R4.
-- **Working tree:** only the intentionally untracked `logos/impresario-big.png`.
-- **Open:** SEC-R3/SEC-R4/SEC-R5, INS-R14 (committed Playwright plus
-  SPA stack migration) and INS-R15 (device-first inspector verification).
-  INS-R15 now has the Android TV pass (switching/activate) and the Apple TV
-  pass (PineBoard switching/activate, Settings, notifications refusal); it
-  still needs the iOS/SpringBoard check, webOS/Tizen re-attach, the web
-  switch, and Android notifications/settings.
+- **Inspector redesign (2026-12-14):** the embedded SPA was rebuilt as an
+  enterprise workspace: app bar, connection/remote rail, live stage, tabbed
+  inspector (Elements, Locators, Scenes, Session), details tabs, command
+  palette, shortcuts dialog, dark/light themes, responsive drawer and a status
+  bar. Server internals (workspace, URL, session id, rev, acquisition timing,
+  raw JSON) moved out of primary surfaces into the Session tab. The scene
+  authoring flow and its safety rules are unchanged. `INSPECTOR.md` is now the
+  single inspector source of truth; `TASK-INSPECTOR.md` and
+  `INSPECTOR-NOTES.md` are retired and the inspector section of
+  `REMAINING-TASKS.md` was migrated there. Verified locally only: `node --check`,
+  the ID cross-check (110 refs / 115 ids, no missing/duplicates), an
+  asset-contract pin check, and a 16-check headless-Chrome smoke against the
+  mock API, plus dark/light captures in the ignored `target/inspector-smoke/`.
+  No CI or device run yet; committed Playwright and the SPA stack migration
+  remain INS-R14/RD-6, and the redesigned shell still needs a CI-artifact device
+  pass (RD-7).
+- **Working tree:** the 2026-12-14 inspector redesign and doc consolidation are
+  committed on branch `inspector-redesign-20261215`, based on the updated
+  `master` at `ca1a74b`; the only intentionally untracked file remains
+  `logos/impresario-big.png`. PR/CI is pending.
+- **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
+  `INSPECTOR.md` (INS-R1/R7/R11/R13/R14/R15 and RD-6..RD-9). INS-R15 still needs
+  the iOS/SpringBoard check, webOS/Tizen re-attach, the web switch, Android
+  notifications/settings, and a device pass on the redesigned shell.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile and screenshot gaps above still apply.

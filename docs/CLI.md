@@ -916,12 +916,13 @@ impresario inspector status --json         # URL, device, revision of the runnin
 impresario inspector bench --scenario modal --json
 ```
 
-The embedded SPA shows the live viewport snapshot, a filterable tree, the
-selected node's role/name/geometry/state/attributes, ranked locator candidates,
-a locator playground, the current screenshot and a scene editor. Edits are
-byte-preserving previews with a diff; commit is revision-checked and undo
-restores the previous source. The same JSON API is used by the `inspector_*`
-MCP tools (see `docs/MCP.md`), and the running instance is discovered through
+The embedded SPA is a three-region inspection workspace: a connection and
+remote rail, the live device stage, and a tabbed inspector for Elements,
+Locators, Scenes and Session. Edits are byte-preserving previews with a diff;
+commit is revision-checked, verifies the written locator cell and undo restores
+the previous source. See `INSPECTOR.md` for the design, feature status and
+platform support. The same JSON API is used by the `inspector_*` MCP tools (see
+`docs/MCP.md`), and the running instance is discovered through
 `~/.impresario/inspector.json`.
 
 Safety and limits:
@@ -934,9 +935,11 @@ Safety and limits:
   snapshot crosses the wire; the focused element and its ancestors are always
   kept. `inspector.min_visible_percent` (default `0` = any non-zero
   intersection) and `inspector.fps` (1-30, default 4) tune acquisition.
-- v1 acquires web, webOS and Tizen pages through the existing CDP connector.
-  Android, Apple and Flutter acquisition are not implemented and return a
-  structured `NOT_SUPPORTED` diagnosis; there is no jailbreak/root path.
+- Acquisition covers web, webOS and Tizen through the CDP connector, Android
+  and Android TV through UiAutomator, iOS and tvOS through XCUITest, and
+  Flutter through Layer A semantics or the opt-in Layer B bridge. Unsupported
+  surfaces return a structured degradation; there is no jailbreak/root path.
+  The per-platform matrix and limits are in `INSPECTOR.md` §5.
 - `inspector.enabled` is reserved for resident auto-start; v1 starts the
   inspector explicitly. Real-device latency acceptance is deferred with the
   other hardware checks; `inspector bench` measures the hardware-free core
