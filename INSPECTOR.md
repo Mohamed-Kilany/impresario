@@ -349,7 +349,16 @@ Open items first; completed items are kept as one-line evidence records.
   verified 2026-12-14 with products `49273104785` at `65ae424` (imported as
   `tvos-65ae424`): Add-profile keyboard type OK 0.95 s, read-back `test66`,
   no-focus type `NOT_INTERACTABLE` 1.28 s; evidence under
-  `target/device-setup/appletv-issue66/`.
+  `target/device-setup/appletv-issue66/`. The 2026-12-15 #66 follow-up fix for
+  the STC TV login history chooser was verified on the same Apple TV with the
+  Arabic system UI and products from Apple Xcode `49530038950` at `8ef4b84`
+  (imported as `tvos-8ef4b84`): no-ref login `type "zz"` OK in 11.13 s with
+  the value read back as `zz` and the runner healthy in the same session;
+  keyboard-open type OK in 1.32 s; chooser-open type refused with
+  `NOT_INTERACTABLE` in 2.98 s; PineBoard no-focus type refused with
+  `NOT_INTERACTABLE` in 0.57 s; the TV was left on the login form. The #66
+  Add-profile checks were not rerun (TV signed out, no credentials). Evidence:
+  `target/device-setup/appletv-login-history/`; PR #78.
 - **Release:** `master-20261214` from release run `49285737404` at `1c0d0ab`
   carries the Windows/macOS CLI, Android APKs, unsigned iOS/tvOS products and
   checksums; bundle verified in `target/release-bundle/master-20261214/`.
