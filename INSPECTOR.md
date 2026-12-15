@@ -384,13 +384,13 @@ not device acceptance and not committed Playwright coverage.
 
 ### 9.3 CI gate
 
-No CI run has been recorded for the 2026-12-14 redesign yet; the change is
-committed on branch `inspector-redesign-20261215`, based on `master` at
-`ca1a74b`. CI (`rustfmt`, `clippy`, workspace tests,
-Windows release build, editor, proto, Android, Apple, aggregate) is the only
-Rust gate; asset tests in `crates/impresario-master/src/inspector/assets.rs`
-still pin the D-pad, Flutter banner, visual fallback and widget metadata
-strings (kept intact). Run CI through the pull request.
+CI run `49482297437` at `d39f001` passed all jobs (rustfmt, clippy, workspace
+tests, Windows release build, editor, proto, Android, Apple, Flutter,
+actionlint) and the aggregate gate. Dependency review `49482297489` and Rust
+advisories `49482297737` passed. PR #76 merged as `9d5a288` on 2026-12-15.
+Asset tests in `crates/impresario-master/src/inspector/assets.rs` still pin the
+D-pad, Flutter banner, visual fallback and widget metadata strings (kept
+intact). No device run is claimed; RD-7 remains.
 
 ### 9.4 Commands to reproduce
 
@@ -421,20 +421,21 @@ are historical references, not a second spec.
 
 ## 11. Current state (last updated 2026-12-15)
 
-- **Redesign committed on a branch:** the app shell, design tokens/Dark+Light,
-  tabbed inspector (Elements/Locators/Scenes/Session), details tabs, command
-  palette, shortcuts dialog, session diagnostics, responsive/collapsed sidebar,
-  `[hidden]` enforcement, and refreshed component styles are committed on
-  `inspector-redesign-20261215`, based on the updated `master` at `ca1a74b`.
-  Existing behavior and asset-test strings are preserved.
+- **Redesign merged:** the app shell, design tokens/Dark+Light, tabbed
+  inspector (Elements/Locators/Scenes/Session), details tabs, command palette,
+  shortcuts dialog, session diagnostics, responsive/collapsed sidebar,
+  `[hidden]` enforcement, and refreshed component styles are merged on `master`
+  as PR #76 (`9d5a288`, 2026-12-15). Existing behavior and asset-test strings
+  are preserved.
 - **Docs consolidated:** `INSPECTOR.md` is the only inspector spec/status file;
   `TASK-INSPECTOR.md` and `INSPECTOR-NOTES.md` are retired; `REMAINING-TASKS.md`
   no longer carries the inspector section; `AGENTS.md` and status references
   point here.
 - **Verified locally:** syntax check, ID cross-check (110/115, no missing or
   duplicates), asset-contract pin check and 16-check headless-Chrome smoke,
-  visual captures for both themes. Mock-API evidence only; no device or CI run
-  yet for this branch.
+  visual captures for both themes. **CI:** run `49482297437` at `d39f001`
+  passed all jobs and the aggregate gate; dependency review `49482297489` and
+  Rust advisories `49482297737` passed. No device run yet; RD-7 remains.
 - **Sequencing:** finish or reach a block on `REMAINING-TASKS.md` next; then
   pick up RD-6/RD-7/RD-8/RD-9 and INS-R1/R7/R11/R13/R14/R15 from §§7–8.
 
@@ -443,7 +444,8 @@ are historical references, not a second spec.
 - **2026-12-15:** branch `inspector-redesign-20261215` created from updated
   `master` (`ca1a74b`, including Dependabot #71–#73 and the security status
   update #75); local syntax, ID, asset-contract and 16-check smoke re-run
-  green. No CI run yet.
+  green. CI run `49482297437` at `d39f001` passed all jobs and the aggregate;
+  PR #76 merged as `9d5a288`. No device run yet.
 - **2026-12-14:** Full UI redesign (shell, tokens, tabs, palette, theme,
   session diagnostics, scene panel), docs consolidation into this file,
   retirement of `TASK-INSPECTOR.md` / `INSPECTOR-NOTES.md`, inspector section
