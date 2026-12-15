@@ -10,7 +10,9 @@ final class TvTextEntryTests: XCTestCase {
         let step = tvTextEntryStep(TvTextEntryState(
             keyboardVisible: true,
             historyChooserVisible: true,
-            fieldFocused: false
+            fieldFocused: false,
+            sessionProven: false,
+            fieldKeyboardFocused: false
         ))
         XCTAssertEqual(step, .typeNow)
     }
@@ -19,30 +21,69 @@ final class TvTextEntryTests: XCTestCase {
         let step = tvTextEntryStep(TvTextEntryState(
             keyboardVisible: false,
             historyChooserVisible: true,
-            fieldFocused: true
+            fieldFocused: true,
+            sessionProven: false,
+            fieldKeyboardFocused: true
         ))
         XCTAssertEqual(step, .chooseEnterNew)
     }
 
-    func testFocusedFieldWithoutAKeyboardPressesSelect() {
+    func testDpadFocusedFieldWithoutAKeyboardPressesSelect() {
+        // The login screen at rest: the field owns D-pad focus and already
+        // reports keyboard focus, but no keyboard exists. Select opens the
+        // history chooser; typing here was the fatal #66 follow-up.
         let step = tvTextEntryStep(TvTextEntryState(
             keyboardVisible: false,
             historyChooserVisible: false,
-            fieldFocused: true
+            fieldFocused: true,
+            sessionProven: false,
+            fieldKeyboardFocused: true
         ))
         XCTAssertEqual(step, .pressSelect)
+    }
+
+    func testProvenSessionWithAnInvisibleKeyboardTypes() {
+        // A #66 Add-profile session whose Keyboard overlay tvOS does not
+        // expose: the previous successful type proved the session.
+        let step = tvTextEntryStep(TvTextEntryState(
+            keyboardVisible: false,
+            historyChooserVisible: false,
+            fieldFocused: false,
+            sessionProven: true,
+            fieldKeyboardFocused: true
+        ))
+        XCTAssertEqual(step, .typeNow)
+    }
+
+    func testKeyboardFocusAloneDoesNotProveASession() {
+        // The login field advertises keyboard focus before any keyboard, and
+        // typing into it is what opened the chooser fatally. Without a proven
+        // session the driver must fail cleanly instead.
+        let step = tvTextEntryStep(TvTextEntryState(
+            keyboardVisible: false,
+            historyChooserVisible: false,
+            fieldFocused: false,
+            sessionProven: false,
+            fieldKeyboardFocused: true
+        ))
+        guard case .unavailable(let message) = step else {
+            XCTFail("expected a clean unavailable step, got \(step)")
+            return
+        }
+        XCTAssertTrue(message.contains("focus"), message)
     }
 
     func testUnfocusedFieldFailsWithoutSynthesizingText() {
         let step = tvTextEntryStep(TvTextEntryState(
             keyboardVisible: false,
             historyChooserVisible: false,
-            fieldFocused: false
+            fieldFocused: false,
+            sessionProven: false,
+            fieldKeyboardFocused: false
         ))
-        guard case .unavailable(let message) = step else {
+        guard case .unavailable = step else {
             XCTFail("expected a clean unavailable step, got \(step)")
             return
         }
-        XCTAssertTrue(message.contains("D-pad"), message)
     }
 }

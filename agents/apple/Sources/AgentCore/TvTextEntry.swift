@@ -3,45 +3,66 @@ import Foundation
 /// What the tvOS driver should do before synthesizing text into an editable.
 ///
 /// tvOS puts a text field with system history behind a "Previously-Used
-/// Emails" chooser. The field is already `hasKeyboardFocus` while the chooser
-/// owns `hasFocus`, so handing it to `XCUIElement.typeText` opens the chooser
-/// and records a fatal XCTest failure ("Neither element nor any descendant
-/// has keyboard focus"). The driver reads the live keyboard and chooser state
-/// and follows one of these steps (issue #66 follow-up).
+/// Emails" chooser. The login field is reported as `hasKeyboardFocus` even
+/// before any keyboard exists, so handing it to `XCUIElement.typeText`
+/// opens the chooser and records a fatal XCTest failure ("Neither element nor
+/// any descendant has keyboard focus"). The driver reads the live keyboard and
+/// chooser state and follows one of these steps (issue #66 follow-up).
 public enum TvTextEntryStep: Equatable, Sendable {
     /// A keyboard session is up; type now.
     case typeNow
-    /// No keyboard or chooser: Select on the focused field opens one.
+    /// The field owns D-pad focus: Select opens the keyboard or chooser.
     case pressSelect
     /// The history chooser is up: choose its "Enter New..." cell first.
     case chooseEnterNew
-    /// The field is not D-pad focused and nothing else can be done.
+    /// The field is not focused and nothing else can be done.
     case unavailable(String)
 }
 
 /// Live tvOS text-entry state, read before synthesizing text.
+///
+/// The driver derives these flags from element types, focus traits and tree
+/// structure as well as the English system labels, so the decision works on a
+/// localized (for example Arabic) Apple TV where "Previously-Used Emails" and
+/// "Enter New..." are translated.
 public struct TvTextEntryState: Equatable, Sendable {
+    /// A full-screen keyboard session is on screen (`XCUIApplication.keyboards`
+    /// or the tvOS `Keyboard` overlay).
     public var keyboardVisible: Bool
+    /// The system "Previously-Used Emails" chooser is on screen.
     public var historyChooserVisible: Bool
+    /// The target field owns D-pad focus (`hasFocus`). Select on it opens the
+    /// editing session, which may be the history chooser.
     public var fieldFocused: Bool
+    /// A previous text entry in this session succeeded (`typedIntoField`).
+    /// Only then does the keyboard-focus trait prove a live session: the login
+    /// field advertises that trait before any keyboard exists.
+    public var sessionProven: Bool
+    /// Some editable reports `hasKeyboardFocus`.
+    public var fieldKeyboardFocused: Bool
 
     public init(
         keyboardVisible: Bool,
         historyChooserVisible: Bool,
-        fieldFocused: Bool
+        fieldFocused: Bool,
+        sessionProven: Bool,
+        fieldKeyboardFocused: Bool
     ) {
         self.keyboardVisible = keyboardVisible
         self.historyChooserVisible = historyChooserVisible
         self.fieldFocused = fieldFocused
+        self.sessionProven = sessionProven
+        self.fieldKeyboardFocused = fieldKeyboardFocused
     }
 }
 
 /// Chooses the next step. Keyboard first, then the chooser, then Select on the
-/// focused field, and a clean failure otherwise. The order matters: the login
-/// field reports `hasKeyboardFocus` before any keyboard is open, so keyboard
-/// focus alone is not evidence of a session. Conversely, the chooser can be
-/// up while the field still reports keyboard focus, so it must be handled
-/// before any typing.
+/// D-pad focused field, and only then the keyboard-focus trait of a session
+/// that already typed successfully. The order matters: the login field
+/// reports keyboard focus before any keyboard is open, so keyboard focus alone
+/// is not evidence of a session while the field still owns D-pad focus.
+/// Conversely, the chooser can be up while the field still reports keyboard
+/// focus, so it must be handled before any typing.
 public func tvTextEntryStep(_ state: TvTextEntryState) -> TvTextEntryStep {
     if state.keyboardVisible {
         return .typeNow
@@ -52,5 +73,8 @@ public func tvTextEntryStep(_ state: TvTextEntryState) -> TvTextEntryStep {
     if state.fieldFocused {
         return .pressSelect
     }
-    return .unavailable("the text field does not have D-pad focus; focus it first")
+    if state.sessionProven, state.fieldKeyboardFocused {
+        return .typeNow
+    }
+    return .unavailable("the text field does not have focus; focus it first")
 }
