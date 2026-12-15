@@ -1544,12 +1544,25 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
 
     /// The cell that owns D-pad focus, if any. The history chooser and an app
     /// list both focus a cell; `tvHistoryChooserLikely` tells them apart.
+    /// The query is scoped to cells because an unscoped `firstMatch` can
+    /// return a focused ancestor instead of the focused cell. The snapshot
+    /// fallback mirrors the inspector's `[focused]` marker.
     private func tvFocusedCell(in app: XCUIApplication) -> XCUIElement? {
-        let focused = app.descendants(matching: .any)
+        let focused = app.cells
             .matching(NSPredicate(format: "hasFocus == true"))
             .firstMatch
-        guard focused.exists, focused.elementType == .cell else { return nil }
-        return focused
+        if focused.exists, !focused.frame.isEmpty {
+            return focused
+        }
+        for cell in app.cells.allElementsBoundByIndex {
+            guard let snapshot = try? cell.snapshot(), snapshot.hasFocus else {
+                continue
+            }
+            if !snapshot.frame.isEmpty {
+                return cell
+            }
+        }
+        return nil
     }
 
     /// True when tvOS is showing its system "Previously-Used Emails" chooser.
@@ -1580,27 +1593,19 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     }
 
     /// True when the history chooser is up after the driver pressed Select on
-    /// a text field. tvOS keeps the field's `hasKeyboardFocus` trait while the
-    /// chooser covers it (verified on tvOS 26.6.1), so keyboard focus alone
-    /// must not reject the chooser here. A cell owning D-pad focus, with no
-    /// keyboard up and the target field not D-pad focused, is the structural
-    /// signature; the English labels remain only a fast path.
-    private func tvHistoryChooserAfterSelectLikely(
-        in app: XCUIApplication,
-        target: XCUIElement?
-    ) -> Bool {
+    /// a text field. tvOS keeps the field's `hasKeyboardFocus` trait and can
+    /// leave its last snapshot reporting D-pad focus while the chooser covers
+    /// it (verified on tvOS 26.6.1), so neither keyboard focus nor the old
+    /// field handle can reject the chooser here. A cell owning D-pad focus is
+    /// the structural signature; the English labels remain only a fast path.
+    private func tvHistoryChooserAfterSelectLikely(in app: XCUIApplication) -> Bool {
         if tvHistoryChooserVisible(in: app) {
             return true
         }
-        guard !tvKeyboardVisible(in: app), tvFocusedCell(in: app) != nil else {
-            return false
-        }
-        if let target, (try? target.snapshot())?.hasFocus == true {
-            return false
-        }
-        // Select on a text field opens only the keyboard or this chooser; a
-        // cell list with the field no longer D-pad focused is the chooser.
-        return true
+        // Select on a text field opens only the keyboard or this chooser. In a
+        // typing session the keyboard owns focus; a focused cell is the
+        // chooser even if a keyboard container is still animating out.
+        return tvFocusedCell(in: app) != nil
     }
 
     /// True when tvOS is showing its system "Previously-Used Emails" chooser.
@@ -1691,18 +1696,18 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         case none
     }
 
-    /// Polls for the keyboard or the chooser after Select.
-    private func tvWaitForTextEntryUI(
-        in app: XCUIApplication,
-        target: XCUIElement
-    ) -> TvTextEntryUI {
+    /// Polls for the keyboard or the chooser after Select. The chooser is
+    /// checked first: its cell owns focus, while a typing session's focus is
+    /// the keyboard, and a keyboard container can linger during the chooser
+    /// animation.
+    private func tvWaitForTextEntryUI(in app: XCUIApplication) -> TvTextEntryUI {
         let deadline = Date().addingTimeInterval(Self.tvSessionUISettle)
         repeat {
+            if tvHistoryChooserAfterSelectLikely(in: app) {
+                return .chooser
+            }
             if tvKeyboardVisible(in: app) {
                 return .keyboard
-            }
-            if tvHistoryChooserAfterSelectLikely(in: app, target: target) {
-                return .chooser
             }
             Thread.sleep(forTimeInterval: 0.1)
         } while Date() < deadline
@@ -1712,13 +1717,10 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     /// Waits for the chooser to close after "Enter New..." is selected. The
     /// keyboard itself can stay invisible to `XCUIApplication.keyboards`, so
     /// the chooser leaving the screen is the signal that typing is safe.
-    private func tvWaitForChooserDismissed(
-        in app: XCUIApplication,
-        target: XCUIElement?
-    ) -> Bool {
+    private func tvWaitForChooserDismissed(in app: XCUIApplication) -> Bool {
         let deadline = Date().addingTimeInterval(Self.tvKeyboardWait)
         repeat {
-            if !tvHistoryChooserAfterSelectLikely(in: app, target: target) {
+            if !tvHistoryChooserAfterSelectLikely(in: app) {
                 return true
             }
             Thread.sleep(forTimeInterval: 0.1)
@@ -1735,7 +1737,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         fallback: XCUIElement
     ) throws -> XCUIElement {
         try tvChooseEnterNew(in: app)
-        guard tvWaitForChooserDismissed(in: app, target: fallback) else {
+        guard tvWaitForChooserDismissed(in: app) else {
             throw AgentError.notInteractable(
                 "the tvOS Previously-Used Emails chooser did not open a keyboard"
             )
@@ -1748,7 +1750,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     /// so the keyboard-focused editable is the only handle after the chooser.
     private func tvOpenNewEntryAndResolve(in app: XCUIApplication) throws -> XCUIElement {
         try tvChooseEnterNew(in: app)
-        guard tvWaitForChooserDismissed(in: app, target: nil) else {
+        guard tvWaitForChooserDismissed(in: app) else {
             throw AgentError.notInteractable(
                 "the tvOS Previously-Used Emails chooser did not open a keyboard"
             )
@@ -1778,7 +1780,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         if let pressed = lastSelectAt,
            Date().timeIntervalSince(pressed) < Self.tvRecentSelectWindow,
            !tvKeyboardVisible(in: app) {
-            switch tvWaitForTextEntryUI(in: app, target: element) {
+            switch tvWaitForTextEntryUI(in: app) {
             case .keyboard:
                 return element
             case .chooser:
@@ -1805,7 +1807,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             return try tvOpenNewEntryKeyboard(in: app, fallback: element)
         case .pressSelect:
             try pressRemote(.select)
-            switch tvWaitForTextEntryUI(in: app, target: element) {
+            switch tvWaitForTextEntryUI(in: app) {
             case .keyboard:
                 return element
             case .chooser:
