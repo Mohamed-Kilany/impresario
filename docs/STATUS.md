@@ -212,19 +212,22 @@ so the GitHub release is published from those artifacts after the run.
 The previous prerelease `master-20261213` (release run `49116815296` at
 `da04c5c`) was removed with its tag on 2026-12-14; its first dispatch had
 failed only the Android artifact job for a missing checkout, fixed by #55
-(`6a4443d`). The current prerelease
-[`master-20261214`](https://github.com/Mohamed-Kilany/impresario/releases/tag/master-20261214)
-("Master build 2026-12-14 (1c0d0ab)", tag target `1c0d0ab`) was published
-from release run `49285737404`, whose jobs all passed. The
-`impresario-release` artifact was downloaded to
-`target/release-bundle/master-20261214/`; all four SHA-256 entries verified,
+(`6a4443d`). The `master-20261214` prerelease (release run `49285737404` at
+`1c0d0ab`) and the older `master-20261125` (release run `45591832048` at
+`4012e98`) were removed with their tags on 2026-12-15. The current prerelease
+[`master-20261215`](https://github.com/Mohamed-Kilany/impresario/releases/tag/master-20261215)
+("Master build 2026-12-15 (2613e64)", tag target `2613e64`) was published
+from release run `49547239042` (attempt 1 was cancelled while queued; attempt
+2 passed all jobs). The `impresario-release` artifact was downloaded to
+`target/release-bundle/master-20261215/`; all four SHA-256 entries verified,
 the Windows CLI ran as `impresario 1.0.0`, both macOS binaries are fat Mach-O
 with two architectures (arm64 + x86_64), and the archives contain the three
 Android APKs plus both `build-ios/` and `build-tvos/` Apple products. The
 published assets were downloaded back from the release and re-verified
 against `SHA256SUMS.txt`. Nothing was rebuilt outside CI; the release is the
 same-SHA artifacts plus the packaged Apple build. This build carries the tvOS
-inspector type fix (#66, PR #67).
+history-chooser typing fix (#66 follow-up, PR #78) and the redesigned
+inspector (#76).
 
 ## tvOS login history chooser typing fix (2026-12-15, #66 follow-up)
 

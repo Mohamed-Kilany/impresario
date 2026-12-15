@@ -255,17 +255,21 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `49536255230` and Apple Xcode `49536255321` passed at `3eb46d4`; master CI
   `49541061424` and CodeQL `49541061506` passed at `afef856`. The post-fatal
   session hang remains a separate residual defect.
-- **Release:** prerelease `master-20261214` ("Master build 2026-12-14
-  (1c0d0ab)") was published from release run `49285737404` at `1c0d0ab`
-  (all jobs green) and supersedes `master-20261213`, which was removed with
-  its tag. It carries the Windows x64 and macOS universal CLIs, the Android
-  agent APKs, the unsigned iOS/tvOS products and `SHA256SUMS.txt`; the bundle
-  was downloaded to `target/release-bundle/master-20261214/`, every checksum
-  verified, the Windows CLI ran as `impresario 1.0.0`, both macOS binaries
-  were two-architecture fat Mach-O, and the published assets were downloaded
-  back from the release and re-verified. Nothing was rebuilt outside CI; the
-  release is the same-SHA CI artifacts plus the packaged Apple build from the
-  release run.
+- **Release:** prerelease `master-20261215` ("Master build 2026-12-15
+  (2613e64)") was published from release run `49547239042` at `2613e64`
+  (attempt 1 was cancelled while queued; attempt 2 passed all jobs) and
+  supersedes `master-20261214` and the older `master-20261125`, both removed
+  with their tags on 2026-12-15. It carries the Windows x64 and macOS
+  universal CLIs, the Android agent APKs, the unsigned iOS/tvOS products and
+  `SHA256SUMS.txt`; the bundle was downloaded to
+  `target/release-bundle/master-20261215/`, every checksum verified, the
+  Windows CLI ran as `impresario 1.0.0`, both macOS binaries were
+  two-architecture fat Mach-O, the archives contain the three Android APKs and
+  both `build-ios/` and `build-tvos/` products, and the published assets were
+  downloaded back from the release and re-verified. Nothing was rebuilt
+  outside CI; the release is the same-SHA CI artifacts plus the packaged Apple
+  build from the release run. This build carries the tvOS history-chooser
+  typing fix (#66 follow-up, PR #78) and the redesigned inspector (#76).
 - **Dependabot remediation (#70, 2026-12-14):** #57 (`f567653`, @types/node),
   #58 (`2a85eea`, Gradle wrapper 9.9.4), #60 (`55b0170`,
   cryptographic-message-syntax 0.28.0) and #62 (`f4fb080`, chrono 0.4.46 and
