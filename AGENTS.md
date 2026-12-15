@@ -237,9 +237,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   attempt failed only on a transient Kotlin plugin download and passed on
   rerun, then master CI `49282745197`, Apple Xcode `49282744971` and CodeQL
   `49282745093` all passed.
-- **tvOS login history chooser typing (#66 follow-up, 2026-12-15):** the
-  no-ref `type` on STC TV's login field opened the tvOS history chooser and
-  killed `testServe`; the fix is tvOS-only in `XCUIDriver.swift` plus the pure
+- **tvOS login history chooser typing (#66 follow-up, 2026-12-15, merged as
+  #78 `afef856`):** the no-ref `type` on STC TV's login field opened the tvOS
+  history chooser and killed `testServe`; the fix is tvOS-only in `XCUIDriver.swift` plus the pure
   `TvTextEntryStep` helper (I-237). Verified on the Arabic Apple TV
   (`AppleTV6,2`, tvOS 26.6.1 `23L781`, `192.168.93.19`) with CI Apple Xcode
   `49530038950` at `8ef4b84` (imported as `tvos-8ef4b84`; CI `49530038946`
@@ -251,8 +251,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `NOT_INTERACTABLE` in 16.98 s with focus short of the last cell. The #66
   Add-profile checks were not rerun (TV signed out, no credentials). Evidence:
   `target/device-setup/appletv-login-history/` (`fixed-8ef4b84/`,
-  `guards-8ef4b84/`); PR #78. The post-fatal session hang remains a separate
-  residual defect.
+  `guards-8ef4b84/`); PR #78 merged as `afef856` on 2026-12-15. PR CI
+  `49536255230` and Apple Xcode `49536255321` passed at `3eb46d4`; master CI
+  `49541061424` and CodeQL `49541061506` passed at `afef856`. The post-fatal
+  session hang remains a separate residual defect.
 - **Release:** prerelease `master-20261214` ("Master build 2026-12-14
   (1c0d0ab)") was published from release run `49285737404` at `1c0d0ab`
   (all jobs green) and supersedes `master-20261213`, which was removed with
@@ -335,9 +337,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   review `49482297489` and Rust advisories `49482297737` passed. No device run
   yet: committed Playwright and the SPA stack migration remain INS-R14/RD-6, and
   the redesigned shell still needs a CI-artifact device pass (RD-7).
-- **Working tree:** the inspector redesign and doc consolidation are merged on
-  `master` as `9d5a288`; the docs follow-up records the CI/merge state. The only
-  intentionally untracked file remains `logos/impresario-big.png`.
+- **Working tree:** the inspector redesign and doc consolidation (`9d5a288`)
+  and the tvOS history typing fix (`afef856`) are merged on `master`; this
+  docs follow-up records the #78 merge and CI evidence. The only intentionally
+  untracked file remains `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R14/R15 and RD-6..RD-9). INS-R15 still needs
   the iOS/SpringBoard check, webOS/Tizen re-attach, the web switch, Android
