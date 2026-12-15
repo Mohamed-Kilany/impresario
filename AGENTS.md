@@ -237,6 +237,22 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   attempt failed only on a transient Kotlin plugin download and passed on
   rerun, then master CI `49282745197`, Apple Xcode `49282744971` and CodeQL
   `49282745093` all passed.
+- **tvOS login history chooser typing (#66 follow-up, 2026-12-15):** the
+  no-ref `type` on STC TV's login field opened the tvOS history chooser and
+  killed `testServe`; the fix is tvOS-only in `XCUIDriver.swift` plus the pure
+  `TvTextEntryStep` helper (I-237). Verified on the Arabic Apple TV
+  (`AppleTV6,2`, tvOS 26.6.1 `23L781`, `192.168.93.19`) with CI Apple Xcode
+  `49530038950` at `8ef4b84` (imported as `tvos-8ef4b84`; CI `49530038946`
+  passed): no-ref login `type "zz"` OK in 11.13 s with value `zz`, same
+  session and runner healthy; keyboard-open type OK in 1.32 s; chooser-open
+  type `NOT_INTERACTABLE` in 2.98 s; PineBoard no-focus type `NOT_INTERACTABLE`
+  in 0.57 s; TV left on the login form. Intermediate builds: `00139f7` timed
+  out at 20.16 s due to a per-cell snapshot fallback, `f5fd027` returned clean
+  `NOT_INTERACTABLE` in 16.98 s with focus short of the last cell. The #66
+  Add-profile checks were not rerun (TV signed out, no credentials). Evidence:
+  `target/device-setup/appletv-login-history/` (`fixed-8ef4b84/`,
+  `guards-8ef4b84/`); PR #78. The post-fatal session hang remains a separate
+  residual defect.
 - **Release:** prerelease `master-20261214` ("Master build 2026-12-14
   (1c0d0ab)") was published from release run `49285737404` at `1c0d0ab`
   (all jobs green) and supersedes `master-20261213`, which was removed with

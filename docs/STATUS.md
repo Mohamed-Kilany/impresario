@@ -226,6 +226,69 @@ against `SHA256SUMS.txt`. Nothing was rebuilt outside CI; the release is the
 same-SHA artifacts plus the packaged Apple build. This build carries the tvOS
 inspector type fix (#66, PR #67).
 
+## tvOS login history chooser typing fix (2026-12-15, #66 follow-up)
+
+The #66 follow-up reported that `type` on STC TV's Mobile/Email login field
+times out. Reproduced on `AppleTV6,2` (tvOS 26.6.1 `23L781`,
+`192.168.93.19`, Arabic system UI) with the `master-20261214` host CLI and the
+#66 tvOS products (`tvos-65ae424`): with the field focused,
+`POST /api/input {"kind":"type","text":"zz"}` returned HTTP 503
+`DEVICE_ERROR "input action timed out"` after 20.27 s; the runner logged
+`Neither element nor any descendant has keyboard focus` with focused
+`Cell "Previously Used Emails"` (the labels are localized on the Arabic
+system), `testServe` ended, and snapshots timed out until the inspector
+restarted. Evidence: `target/device-setup/appletv-login-history/`
+(`inspector-refpath2.err.log`, `14-type-noref-login-error.json`).
+
+The login field reports `hasKeyboardFocus` while no keyboard exists, so the
+#66 rule selected it and skipped Select; `typeText` then opened the system
+history chooser and the XCUITest fatal assertion ended the runner. The fix is
+tvOS-only in `XCUIDriver.swift` plus the pure `AgentCore.TvTextEntryStep` /
+`TvTextEntryState` helper (`agents/apple/Sources/AgentCore/TvTextEntry.swift`,
+with unit tests): a visible keyboard types; a visible history chooser walks
+Down to its last cell and selects the localized new-entry option; a D-pad
+focused field presses Select; a focused cell always blocks typing even while
+a covered field keeps its keyboard-focus trait; otherwise the driver returns
+`NOT_INTERACTABLE` before `typeText`. Keyboard detection uses the element
+type and `UIKeyboardLayoutStar Preview`, and after Select the chooser is
+recognised structurally by its focused cell with the English labels only as a
+fast path, so Arabic needs no translated-string match. Focused-cell queries use the numeric
+`hasFocus == 1` predicate from the reporter's dump (boolean `true` matched no
+cell on tvOS 26.6.1), there is no per-cell snapshot fallback, and the walk
+counts Downs from one cell-list read with 0.8 s between presses and a 12 s
+deadline. It applies to the run path (`typeText`/`deleteAll`) and inspector
+`type` with or without a node ref; the focused non-editable cell still
+answers `NOT_INTERACTABLE`, preserving #66.
+
+Intermediate builds showed two failure modes that shaped the final fix:
+`00139f7` timed out at 20.16 s because a per-cell snapshot fallback wedged the
+input queue, and `f5fd027` returned a clean `NOT_INTERACTABLE` in 16.98 s
+because the 0.2 s-per-step walk left focus short of the last cell; manual
+Arabic remote checks confirmed the chooser's last cell is the new-entry
+option and focus clamps there. Final verification used CI Apple Xcode
+`49530038950` at `8ef4b84` (products imported as `tvos-8ef4b84`; CI
+`49530038946` passed at the same commit) on the same Arabic TV:
+
+- no-ref login `type "zz"`: OK in 11.13 s, field read back as `zz`, 74 nodes,
+  rev 6, `UIKeyboardLayoutStar Preview` visible, runner error empty and the
+  same session id;
+- keyboard-open no-ref `type "q"`: OK in 1.32 s;
+- chooser-open no-ref `type "zz"`: `NOT_INTERACTABLE` in 2.98 s
+  (`a tvOS list owns focus; select the text field again`), runner healthy;
+- PineBoard (`app:null`, 42 nodes) no-focus `type "zz"`: `NOT_INTERACTABLE`
+  in 0.57 s (`no editable element has keyboard focus; select a text field
+  first`), runner healthy;
+- STC TV left parked on the Arabic login form (rev 17, focused field, no
+  keyboard or chooser open).
+
+The #66 Add-profile regression checks were not rerun: the TV is signed out
+and no credentials are available. The PineBoard no-focus refusal and
+keyboard-open typing above exercised those guards instead. The inspector
+still cannot recover automatically after any fatal XCUITest failure; that is
+a separate residual defect, not fixed here. Evidence:
+`target/device-setup/appletv-login-history/` (`fixed-8ef4b84/`,
+`guards-8ef4b84/`, scripts, logs); PR #78.
+
 ## sha2 0.11 migration (2026-12-13)
 
 #48 bumped the workspace `sha2` to 0.11.1 and merged as `716d585` after CI

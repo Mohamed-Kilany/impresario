@@ -57,6 +57,9 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     /// the full-screen tvOS keyboard is not guaranteed to appear in the app's
     /// accessibility tree, so remember that we opened a session.
     private var typedIntoField = false
+    /// When a tvOS Select was last sent through the remote. Text-entry
+    /// preparation uses this to wait out the chooser/keyboard animation.
+    private var lastSelectAt: Date?
     /// The inspector registry of the last capture: node id → the attributes
     /// needed to find the live element again. The capture itself walks one
     /// `XCUIElementSnapshot` (a single accessibility IPC) instead of querying
@@ -259,6 +262,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         captureBundleId = next
         cachedWindowFrame = nil
         typedIntoField = false
+        lastSelectAt = nil
         inspectorHandles = [:]
         inspectorHistory.reset()
     }
@@ -394,15 +398,24 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
 
     func typeText(_ e: ElementRef, _ t: String) throws {
         try onQueue {
+            let element = try xcElement(e)
+            #if os(tvOS)
+            // A tvOS field with system history is "Keyboard Focused" before a
+            // keyboard exists; typeText itself would then open the
+            // "Previously-Used Emails" chooser and fail testServe. Prepare the
+            // keyboard/chooser first and type into the resolved field.
+            let target = try prepareTvTextEntry(element)
+            #else
+            let target = element
+            #endif
             // XCUIElement.typeText asserts that it runs on the main thread.
             // Keep the driver queue held while dispatching there so a query
             // cannot interleave with the keyboard session. The executor has
             // already waited for an editable, hittable field and tapped it,
             // so a repeated `ensureEditable` only added four round trips.
             try onMain {
-                let element = try xcElement(e)
                 var error: NSString?
-                guard IMPXCUShim.type(t, into: element, error: &error) else {
+                guard IMPXCUShim.type(t, into: target, error: &error) else {
                     throw AgentError.notInteractable("typing failed: \(message(error))")
                 }
                 typedIntoField = true
@@ -412,9 +425,16 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
 
     func deleteAll(_ e: ElementRef, currentText: String) throws {
         try onQueue {
+            guard !currentText.isEmpty else { return }
+            let element = try xcElement(e)
+            #if os(tvOS)
+            // The chooser can be up before a whole-field rewrite; prepare it
+            // even when the caller already pressed Select.
+            let target = try prepareTvTextEntry(element)
+            #else
+            let target = element
+            #endif
             try onMain {
-                guard !currentText.isEmpty else { return }
-                let element = try xcElement(e)
                 // XCUITest has no "clear" API: press delete once per character.
                 // The executor rewrites the whole field (I-87) and passes the
                 // text it already read (I-198), so this is the deterministic
@@ -424,7 +444,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                     count: currentText.count
                 )
                 var error: NSString?
-                guard IMPXCUShim.type(deletes, into: element, error: &error) else {
+                guard IMPXCUShim.type(deletes, into: target, error: &error) else {
                     throw AgentError.notInteractable("clearing the field failed: \(message(error))")
                 }
                 typedIntoField = true
@@ -1014,6 +1034,20 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     /// Bounded D-pad walk for inspector `type` on tvOS (no touch input).
     private static let inspectorFocusSteps = 12
     private static let inspectorFocusSettle: TimeInterval = 0.15
+    /// Bounds for the tvOS "Previously-Used Emails" chooser (issue #66
+    /// follow-up): 3 s for the session UI to animate in after Select, 0.8 s
+    /// between D-pad presses (the tvOS focus engine drops faster presses),
+    /// 12 s for the focus walk, and 5 s for the chooser to close after
+    /// "Enter New..." is selected. The walk deadline keeps the preparation
+    /// inside the master's 20 s input timeout.
+    private static let tvSessionUISettle: TimeInterval = 3
+    private static let tvKeyboardWait: TimeInterval = 5
+    private static let tvChooserStepSettle: TimeInterval = 0.8
+    private static let tvChooserWalkBudget: TimeInterval = 12
+    /// A Select just sent to open a text-entry session may still be animating
+    /// its chooser in; inside this window the driver waits instead of pressing
+    /// Select twice and landing on a stored address.
+    private static let tvRecentSelectWindow: TimeInterval = 1.5
 
     func capture(_ options: InspectorCaptureOptions) throws -> InspectorCapture {
         try onQueue {
@@ -1349,8 +1383,12 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     }
 
     private func inspectorType(nodeId: UInt64, text: String) throws {
+        guard !text.isEmpty else { return }
         let app = try capturedApplication()
         let element: XCUIElement
+        #if os(tvOS)
+        var sessionOpened = false
+        #endif
         if nodeId != 0 {
             guard let found = inspectorElement(nodeId), found.exists else {
                 throw AgentError.elementNotFound("the inspector node no longer exists")
@@ -1359,20 +1397,18 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             try ensureEditable(element)
             #if os(tvOS)
             // tvOS has no touch input: mirror the run path (spec 12.3, I-198).
-            // D-pad focus the field, then Select opens the full-screen
-            // keyboard. Tapping it made every inspector `type` request fail
-            // with NOT_INTERACTABLE. Once the keyboard is up it owns D-pad
-            // focus, so keep the editing session instead of traversing again.
-            // The keyboard probe is inline: `keyboardVisible()` re-enters the
-            // driver queue that `inspectorInput` already holds.
-            if !typedIntoField {
-                let keyboard = app.keyboards.firstMatch
-                if !(keyboard.exists && !keyboard.frame.isEmpty) {
-                    guard let handle = inspectorHandles[nodeId] else {
-                        throw AgentError.elementNotFound("the inspector node no longer exists")
-                    }
+            // Focus the field with the D-pad only when no session or history
+            // chooser is on screen; the shared preparation below presses
+            // Select and handles the chooser.
+            if !typedIntoField,
+               !tvKeyboardVisible(in: app),
+               tvFocusedCell(in: app) == nil,
+               !tvHistoryChooserVisible(in: app) {
+                guard let handle = inspectorHandles[nodeId] else {
+                    throw AgentError.elementNotFound("the inspector node no longer exists")
+                }
+                if (try? element.snapshot())?.hasFocus != true {
                     try inspectorFocus(element, handle.frame)
-                    try pressRemote(.select)
                 }
             }
             #else
@@ -1399,9 +1435,15 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             // typeText raises a fatal XCTest failure ("Neither element nor any
             // descendant has keyboard focus") and continueAfterFailure=false
             // then ends testServe (issue #66). Resolve the keyboard-focused
-            // editable; fail before synthesize when none is reachable.
+            // editable; a field with system history reports keyboard focus
+            // before a keyboard is up, so press Select only through
+            // prepareTvTextEntry below. When the history chooser already hides
+            // the form, choose "Enter New..." and resolve the field it opens.
             if let focused = keyboardFocusedEditable(in: app) {
                 element = focused
+            } else if tvHistoryChooserVisible(in: app) {
+                element = try tvOpenNewEntryAndResolve(in: app)
+                sessionOpened = true
             } else {
                 let dpad = app.descendants(matching: .any)
                     .matching(NSPredicate(format: "hasFocus == true"))
@@ -1412,12 +1454,6 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                     )
                 }
                 element = dpad
-                if !typedIntoField {
-                    let keyboard = app.keyboards.firstMatch
-                    if !(keyboard.exists && !keyboard.frame.isEmpty) {
-                        try pressRemote(.select)
-                    }
-                }
             }
             #else
             element = app.descendants(matching: .any)
@@ -1442,10 +1478,19 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             }
             #endif
         }
-        guard !text.isEmpty else { return }
+        #if os(tvOS)
+        // The login field can report keyboard focus while no keyboard is up.
+        // prepareTvTextEntry opens the keyboard (or chooses "Enter New..." in
+        // the history chooser) before any text is synthesized. After
+        // "Enter New..." the chooser is already dismissed and the session is
+        // live, so type into the resolved field directly.
+        let target = sessionOpened ? element : try prepareTvTextEntry(element)
+        #else
+        let target = element
+        #endif
         try onMain {
             var error: NSString?
-            guard IMPXCUShim.type(text, into: element, error: &error) else {
+            guard IMPXCUShim.type(text, into: target, error: &error) else {
                 throw AgentError.notInteractable(
                     "inspector typing failed: \(message(error))"
                 )
@@ -1472,6 +1517,320 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             }
         }
         return nil
+    }
+
+    /// True when the full-screen tvOS keyboard is in the app's accessibility
+    /// tree. The element type is language-agnostic; the layout identifier is
+    /// the same probe the #66 evidence shows (`UIKeyboardLayoutStar Preview`).
+    /// The English label is only a last resort.
+    private func tvKeyboardVisible(in app: XCUIApplication) -> Bool {
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists, !keyboard.frame.isEmpty {
+            return true
+        }
+        let layout = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@",
+                "UIKeyboardLayoutStar Preview"
+            )
+        ).firstMatch
+        if layout.exists, !layout.frame.isEmpty {
+            return true
+        }
+        let overlay = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label ==[c] 'Keyboard'")
+        ).firstMatch
+        return overlay.exists && !overlay.frame.isEmpty
+    }
+
+    /// The cell that owns D-pad focus, if any. The history chooser and an app
+    /// list both focus a cell; the text-entry state machine's keyboard and
+    /// field flags tell them apart.
+    /// The predicate is the numeric form proven in the reporter's tvOS dump
+    /// (`hasFocus == 1`); the boolean form matched no cell on tvOS 26.6.1 and
+    /// caused the chooser to be missed. There is deliberately no snapshot
+    /// fallback: walking every cell snapshot while the chooser covers the app
+    /// was unbounded and wedged the input queue past the master's 20 s budget.
+    private func tvFocusedCell(in app: XCUIApplication) -> XCUIElement? {
+        let focused = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasFocus == 1"))
+            .firstMatch
+        guard focused.exists, focused.elementType == .cell,
+              !focused.frame.isEmpty else {
+            return nil
+        }
+        return focused
+    }
+
+    /// True when the history chooser is up after the driver pressed Select on
+    /// a text field. tvOS keeps the field's `hasKeyboardFocus` trait and can
+    /// leave its last snapshot reporting D-pad focus while the chooser covers
+    /// it (verified on tvOS 26.6.1), so neither keyboard focus nor the old
+    /// field handle can reject the chooser here. A cell owning D-pad focus is
+    /// the structural signature; the English labels remain only a fast path.
+    private func tvHistoryChooserAfterSelectLikely(in app: XCUIApplication) -> Bool {
+        if tvHistoryChooserVisible(in: app) {
+            return true
+        }
+        // Select on a text field opens only the keyboard or this chooser. In a
+        // typing session the keyboard owns focus; a focused cell is the
+        // chooser even if a keyboard container is still animating out.
+        return tvFocusedCell(in: app) != nil
+    }
+
+    /// English-label fast path for the system "Previously-Used Emails"
+    /// chooser. The structural check is a focused cell with no keyboard
+    /// (`tvHistoryChooserAfterSelectLikely`); this label probe only shortens
+    /// the common English case, so localized systems still work.
+    private func tvHistoryChooserVisible(in app: XCUIApplication) -> Bool {
+        let enterNew = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH[c] 'Enter New'")
+        ).firstMatch
+        guard enterNew.exists else { return false }
+        let title = app.staticTexts.matching(
+            NSPredicate(
+                format: "label CONTAINS[c] 'Previously-Used Emails' "
+                    + "OR label CONTAINS[c] 'Previously Used Emails'"
+            )
+        ).firstMatch
+        return title.exists
+    }
+
+    /// Selects the chooser's "Enter New..." cell, never a stored address.
+    /// The chooser opens with the first stored email focused and its last cell
+    /// is the new-entry option in every locale. English labels are a fast
+    /// path; otherwise the driver walks Down until the focused cell is the
+    /// last cell, so no localized string is required. The bound is generous
+    /// for a history list and keeps the input inside the master's 20 s budget.
+    private func tvChooseEnterNew(in app: XCUIApplication) throws {
+        let enterNew = NSPredicate(format: "label BEGINSWITH[c] 'Enter New'")
+        // The chooser animates in with its first cell focused. Read the cell
+        // list once and count the Downs instead of querying focus after every
+        // press: tvOS needs about a second between D-pad presses to move the
+        // focus ring, and per-step XCUITest queries pushed the walk past the
+        // master's budget. The frame check still stops on the last cell, so no
+        // stored address is selected and RTL needs no special case.
+        var focused: XCUIElement?
+        for _ in 0..<6 {
+            focused = tvFocusedCell(in: app)
+            if focused != nil { break }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        guard let start = focused else {
+            throw AgentError.notInteractable(
+                "the tvOS Previously-Used Emails chooser did not focus a cell"
+            )
+        }
+        if start.label.lowercased().hasPrefix("enter new")
+            || start.staticTexts.matching(enterNew).firstMatch.exists {
+            try pressRemote(.select)
+            return
+        }
+        let cells = tvChooserCells(in: app, focused: start)
+        guard !cells.isEmpty, let last = cells.last else {
+            throw AgentError.notInteractable(
+                "the tvOS Previously-Used Emails chooser did not expose its cells"
+            )
+        }
+        guard let index = cells.firstIndex(where: { tvSameCell($0, start) }) else {
+            throw AgentError.notInteractable(
+                "the tvOS Previously-Used Emails chooser did not resolve its "
+                    + "focused cell"
+            )
+        }
+        let deadline = Date().addingTimeInterval(Self.tvChooserWalkBudget)
+        for _ in 0..<(cells.count - 1 - index) {
+            guard Date() < deadline else { break }
+            try pressRemote(.down)
+            Thread.sleep(forTimeInterval: Self.tvChooserStepSettle)
+        }
+        // Only select after the last cell demonstrably owns focus; a stuck or
+        // dropped press must fail cleanly instead of picking an address.
+        var reached = false
+        for _ in 0..<4 {
+            if let final = tvFocusedCell(in: app), tvSameCell(final, last) {
+                reached = true
+                break
+            }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        guard reached else {
+            throw AgentError.notInteractable(
+                "the tvOS Previously-Used Emails chooser did not reach its "
+                    + "'Enter New' cell"
+            )
+        }
+        try pressRemote(.select)
+    }
+
+    /// The chooser's cells, scoped to a table/collection view that actually
+    /// contains the focused cell. The contains check rejects the app's
+    /// full-screen image slider, and there is no global-cell fallback: a wrong
+    /// list must fail cleanly rather than let the walk select a stored
+    /// address by mistake.
+    private func tvChooserCells(
+        in app: XCUIApplication,
+        focused: XCUIElement
+    ) -> [XCUIElement] {
+        let frame = focused.frame
+        let containers = app.tables.allElementsBoundByIndex
+            + app.collectionViews.allElementsBoundByIndex
+        for list in containers
+        where !list.frame.isEmpty && list.frame.contains(frame) {
+            let cells = list.cells.allElementsBoundByIndex.filter {
+                !$0.frame.isEmpty
+            }
+            if cells.contains(where: { tvSameCell($0, focused) }) {
+                return cells
+            }
+        }
+        return []
+    }
+
+    /// Whether two cells occupy the same spot. The frame comparison lets the
+    /// chooser walk recognise its last cell without a localized label.
+    private func tvSameCell(_ a: XCUIElement, _ b: XCUIElement) -> Bool {
+        let first = a.frame
+        let second = b.frame
+        return abs(first.midX - second.midX) < 4
+            && abs(first.midY - second.midY) < 4
+    }
+
+    /// State after Select: tvOS animates either the keyboard or the history
+    /// chooser in, and a chooser that appears late must never be typed into.
+    private enum TvTextEntryUI {
+        case keyboard
+        case chooser
+        case none
+    }
+
+    /// Polls for the keyboard or the chooser after Select. The chooser is
+    /// checked first: its cell owns focus, while a typing session's focus is
+    /// the keyboard, and a keyboard container can linger during the chooser
+    /// animation.
+    private func tvWaitForTextEntryUI(in app: XCUIApplication) -> TvTextEntryUI {
+        let deadline = Date().addingTimeInterval(Self.tvSessionUISettle)
+        repeat {
+            if tvHistoryChooserAfterSelectLikely(in: app) {
+                return .chooser
+            }
+            if tvKeyboardVisible(in: app) {
+                return .keyboard
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        } while Date() < deadline
+        return .none
+    }
+
+    /// Waits for the chooser to close after "Enter New..." is selected. The
+    /// keyboard itself can stay invisible to `XCUIApplication.keyboards`, so
+    /// the chooser leaving the screen is the signal that typing is safe.
+    private func tvWaitForChooserDismissed(in app: XCUIApplication) -> Bool {
+        let deadline = Date().addingTimeInterval(Self.tvKeyboardWait)
+        repeat {
+            if !tvHistoryChooserAfterSelectLikely(in: app) {
+                return true
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        } while Date() < deadline
+        return false
+    }
+
+    /// Opens the "Enter New..." cell of the history chooser and returns the
+    /// editable to type into. The field that was resolved before the chooser
+    /// can be replaced while the form is rebuilt, so re-resolve the
+    /// keyboard-focused editable after the chooser closes.
+    private func tvOpenNewEntryKeyboard(
+        in app: XCUIApplication,
+        fallback: XCUIElement
+    ) throws -> XCUIElement {
+        try tvChooseEnterNew(in: app)
+        guard tvWaitForChooserDismissed(in: app) else {
+            throw AgentError.notInteractable(
+                "the tvOS Previously-Used Emails chooser did not open a keyboard"
+            )
+        }
+        return keyboardFocusedEditable(in: app) ?? fallback
+    }
+
+    /// Opens "Enter New..." when the chooser hides the form and resolves the
+    /// field it reveals. The no-ref inspector path has no captured node yet,
+    /// so the keyboard-focused editable is the only handle after the chooser.
+    private func tvOpenNewEntryAndResolve(in app: XCUIApplication) throws -> XCUIElement {
+        try tvChooseEnterNew(in: app)
+        guard tvWaitForChooserDismissed(in: app) else {
+            throw AgentError.notInteractable(
+                "the tvOS Previously-Used Emails chooser did not open a keyboard"
+            )
+        }
+        guard let focused = keyboardFocusedEditable(in: app) else {
+            throw AgentError.notInteractable(
+                "the tvOS Previously-Used Emails chooser did not reveal a "
+                    + "text field; select the field again"
+            )
+        }
+        return focused
+    }
+
+    /// Prepares tvOS text entry and returns the element to synthesize into.
+    ///
+    /// The login field reports `hasKeyboardFocus` before a keyboard exists,
+    /// so the old check (`keyboardFocusedEditable` wins) skipped Select and
+    /// called `typeText`, which opened the history chooser and killed
+    /// testServe. The live keyboard/chooser state and `hasFocus` are
+    /// authoritative; the keyboard-focus trait only decides when neither the
+    /// keyboard nor D-pad focus is available (the #66 Add-profile session).
+    private func prepareTvTextEntry(_ element: XCUIElement) throws -> XCUIElement {
+        let app = try capturedApplication()
+        // The run path's Select may still be animating the chooser in; a
+        // second Select would land on a history entry. Wait for the session
+        // UI first when the caller just pressed Select.
+        if let pressed = lastSelectAt,
+           Date().timeIntervalSince(pressed) < Self.tvRecentSelectWindow,
+           !tvKeyboardVisible(in: app) {
+            switch tvWaitForTextEntryUI(in: app) {
+            case .keyboard:
+                return element
+            case .chooser:
+                return try tvOpenNewEntryKeyboard(in: app, fallback: element)
+            case .none:
+                break
+            }
+        }
+        let state = TvTextEntryState(
+            keyboardVisible: tvKeyboardVisible(in: app),
+            historyChooserVisible: tvHistoryChooserVisible(in: app),
+            fieldFocused: (try? element.snapshot())?.hasFocus == true,
+            listFocused: tvFocusedCell(in: app) != nil,
+            sessionProven: typedIntoField,
+            fieldKeyboardFocused: keyboardFocusedEditable(in: app) != nil
+        )
+        switch tvTextEntryStep(state) {
+        case .typeNow:
+            return element
+        case .chooseEnterNew:
+            return try tvOpenNewEntryKeyboard(in: app, fallback: element)
+        case .pressSelect:
+            try pressRemote(.select)
+            switch tvWaitForTextEntryUI(in: app) {
+            case .keyboard:
+                return element
+            case .chooser:
+                return try tvOpenNewEntryKeyboard(in: app, fallback: element)
+            case .none:
+                if typedIntoField, keyboardFocusedEditable(in: app) != nil {
+                    // A proven session whose keyboard tvOS did not expose
+                    // survived the Select; the field is the right target.
+                    return element
+                }
+                throw AgentError.notInteractable(
+                    "the tvOS keyboard did not open; select the text field "
+                        + "again"
+                )
+            }
+        case .unavailable(let message):
+            throw AgentError.notInteractable(message)
+        }
     }
 
     /// Bounded D-pad walk toward a captured node. The executor owns the full
@@ -1586,8 +1945,12 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         case .pageDown: mapped = .pageDown
         }
         onMain { XCUIRemote.shared.press(mapped) }
+        if button == .select {
+            lastSelectAt = Date()
+        }
         if button == .menu || button == .home {
             typedIntoField = false
+            lastSelectAt = nil
         }
         #else
         _ = button
