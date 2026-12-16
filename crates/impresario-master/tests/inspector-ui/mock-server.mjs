@@ -366,6 +366,7 @@ function createMockInspector() {
       platform: 'android',
       rev: 1,
       nodes: 2,
+      settled: true,
       frozen: false,
       readonly: false,
       lease: 'interactive',
