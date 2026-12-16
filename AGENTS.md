@@ -51,7 +51,7 @@ the end of every task; do not append indefinitely.**
 ### Inspector (embedded vanilla-JS SPA, no build step)
 
 - Syntax: `node --check crates/impresario-master/src/inspector/assets/app.js`
-- UI suite (Playwright, mock API): in
+- UI suite (Playwright + axe, mock API): in
   `crates/impresario-master/tests/inspector-ui`, run `npm ci`,
   `npx playwright install chromium` (first run), `npm run check` and
   `npm test`. CI runs the same steps in the `inspector UI` job.
@@ -169,7 +169,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `vendor/idevice/PATCHES.md` before touching them. Builds use the committed
   `Cargo.lock`.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-236). Track open non-inspector work by ID in
+  (current last id is I-238). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -202,19 +202,40 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 - **Inspector Playwright suite (2026-12-16, PR #81 `c4e7cd1`):** the browser
   regression moved from the ignored `target/inspector-smoke/` harness into
   `crates/impresario-master/tests/inspector-ui` and runs in the new
-  `inspector UI` CI job, which is part of the aggregate gate. Four specs cover
-  shell boot/tabs/session/scene-panel layout, `Ctrl+K` palette, `?`/`Escape`
-  shortcuts, `/` search with `Shift+Esc` clear, and the full dialog-free scene
-  flow (preview -> commit -> verify, fill/replace/rename/remove/undo, new
-  scene, missing/ambiguous columns, zero `prompt()`/`confirm()`, one deliberate
-  409). `npm run check` keeps `node --check`, the 110/115 id cross-check and
-  the asset-contract pins. The suite found and fixed two inert keyboard paths:
+  `inspector UI` CI job, which is part of the aggregate gate. Four base specs
+  cover shell boot/tabs/session/scene-panel layout, `Ctrl+K` palette,
+  `?`/`Escape` shortcuts, `/` search with `Shift+Esc` clear, and the full
+  dialog-free scene flow (preview -> commit -> verify,
+  fill/replace/rename/remove/undo, new scene, missing/ambiguous columns, zero
+  `prompt()`/`confirm()`, one deliberate 409); the accessibility spec followed
+  in #83. `npm run check` keeps `node --check`, the id cross-check (110/123
+  now, 115 at that merge) and the asset-contract pins. The suite found and
+  fixed two inert keyboard paths:
   `Escape` now closes the shortcuts dialog (restoring focus) and `Shift+Esc`
   clears the element search from the focused filter. PR CI `49735553750`
   passed all jobs plus the aggregate (new job 1m0s); dependency review
   `49735553748` and Rust advisories `49735553776` passed; master CI
   `49737172076` and CodeQL `49737172014` passed at `c4e7cd1`. Local evidence:
-  clean `npm ci`, `npm run check`, `npm test` 4/4 in ~4.4 s. No device run.
+  clean `npm ci`, `npm run check`, `npm test` 4/4 at that merge (~4.4 s). No
+  device run.
+- **Inspector accessibility (RD-8, 2026-12-16, PR #83 `5f17a29`):**
+  `tests/accessibility.spec.mjs` adds axe scans (WCAG 2.1 A/AA plus
+  best-practice) in both themes for the four panels, the open scene table, the
+  command palette and the shortcuts dialog, plus keyboard/focus/RTL checks that
+  axe cannot observe. The audit fixed contrast failures in both themes (24
+  nodes in the initial light scan, 15 in the initial dark scan; raised
+  `--text-3`/`--accent-strong`, dark text on the primary
+  hover), added a `sr-only` `h1`, tab/panel ids with
+  `aria-controls`/`aria-labelledby`, labelled search inputs and a focusable
+  raw-JSON region, a labelled row-actions header, a focusable tree with
+  per-row `aria-selected`/`aria-level`/`aria-expanded` and Home/End, palette
+  focus restore with `stopPropagation` (Escape no longer reaches Back), Tab
+  traps in both overlays, and `unicode-bidi: plaintext` values. PR CI
+  `49741469156` passed all jobs plus the aggregate (`inspector UI` 45 s),
+  dependency review `49741469160` and Rust advisories `49741469103` passed;
+  master CI `49743140340` and CodeQL `49743139785` passed at `5f17a29`. Local:
+  `npm run check` (110 refs / 123 ids) and `npm test` 7/7 in ~13 s. Automated
+  only: no NVDA/VoiceOver pass and no device acceptance.
 - **Verified:** the inspector P0 merged through the protected gate: #44
   (`173d0de`, final head `fd33712`) and the Dependabot Gradle group #46
   (`f79844a`). #44 passed CI `49006848299` (all jobs plus the aggregate),
@@ -368,13 +389,14 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   review `49482297489` and Rust advisories `49482297737` passed. No device run
   yet: the SPA stack migration remains INS-R14/RD-6, and the redesigned shell
   still needs a CI-artifact device pass (RD-7); the Playwright suite half of
-  INS-R14 landed in #81.
-- **Working tree:** the Playwright suite (#81 `c4e7cd1`), the inspector
-  redesign (`9d5a288`) and the tvOS history typing fix (`afef856`) are merged
-  on `master`; this docs follow-up records the #81 merge and CI evidence. The
-  only intentionally untracked file remains `logos/impresario-big.png`.
+  INS-R14 landed in #81 and the accessibility scan in #83.
+- **Working tree:** the Playwright suite (#81 `c4e7cd1`), accessibility audit
+  (#83 `5f17a29`), the inspector redesign (`9d5a288`) and the tvOS history
+  typing fix (`afef856`) are merged on `master`; this docs follow-up records
+  the #83 merge and CI evidence. The only intentionally untracked file remains
+  `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
-  `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-6/RD-7/RD-8/RD-9). RD-6 is
+  `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-6/RD-7/RD-9). RD-6 is
   reduced to the SPA stack migration; INS-R15 still needs the iOS/SpringBoard
   check, webOS/Tizen re-attach, the web switch, Android
   notifications/settings, and a device pass on the redesigned shell.
@@ -382,7 +404,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile and screenshot gaps above still apply.
 - **Next:** commit visual-regression snapshots on the Playwright suite (RD-9),
-  then the accessibility audit (RD-8) and the device pass (RD-7); run the
+  then the device pass (RD-7); run the
   remaining INS-R15 checks (iOS/SpringBoard, webOS/Tizen re-attach, web switch,
   Android system panels). Clear the SEC-R3 migrations, the semver #36 override
   in the editor lockfile, and the SEC-R4/SEC-R5 upstream blockers (including
