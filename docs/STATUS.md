@@ -322,6 +322,17 @@ advisories `49735553776` passed. This is mock-UI evidence, not device
 acceptance. The SPA stack migration remains open under RD-6; RD-7 (device
 pass) and RD-9 (visual snapshots) are next.
 
+## Dependabot rescan (2026-12-16)
+
+Dependabot's rescan of `master` now reports two open moderate alerts instead of
+one: `rsa` #31 (`Cargo.lock`, SEC-R4, unchanged) and the new `semver` #36
+(ReDoS GHSA-rfgr-cjwv-66j6, `editors/vscode/package-lock.json`, 7.8.5). Unlike
+the earlier editor advisories, a fix is published: `npm view semver version`
+reports 7.8.6 and local `npm audit` says `npm audit fix` is available. The
+editor's blocking `npm audit --audit-level=high` gate still passes, so this is
+a tracked follow-up (override `semver` to 7.8.6, then re-run the editor job),
+not an inspector or release blocker.
+
 ## sha2 0.11 migration (2026-12-13)
 
 #48 bumped the workspace `sha2` to 0.11.1 and merged as `716d585` after CI

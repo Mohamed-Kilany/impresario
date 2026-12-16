@@ -303,10 +303,12 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   and CodeQL `49360877471` passed. Follow-up version PRs #71 (`48a1b62`,
   setup-android v4.0.4), #72 (`982a65d`, roxmltree 0.21.3) and #73 (`cbb74bb`,
   `md-5` 0.10.6 -> 0.11.0) then merged green; master CI `49370754505` and
-  CodeQL `49370754677` passed at `982a65d`. The only open alert is rsa #31
+  CodeQL `49370754677` passed at `982a65d`. Open alerts are rsa #31
   (`Cargo.lock`, medium, GHSA-c38w-74pg-36hr/CVE-2023-49092, SEC-R4): patched
   only in rsa 0.10.0, while apple-codesign 0.29.0, idevice 0.1.68, libadb
-  (even 0.9.0) and our direct signing code still use 0.9.
+  (even 0.9.0) and our direct signing code still use 0.9; and the new semver #36
+  (`editors/vscode/package-lock.json`, medium ReDoS
+  GHSA-rfgr-cjwv-66j6, 7.8.5 -> 7.8.6 available, 2026-12-16).
 - **Security checks:** `master` is protected and PR-first (I-226); required
   statuses are `all checks`, `Dependency review` and
   `Rust advisories (cargo audit)`. CodeQL, dependency review, Dependabot and
@@ -315,9 +317,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   2026-12-14 (I-231), so pull requests have no CodeQL results check. The
   2026-12-14 audit fixed 19 CodeQL alerts in PR #64 (`3845d8b`) and dismissed
   16 with per-alert rationales; the CodeQL backlog is clear (open 0). After
-  PR #70 the Dependabot backlog is one rsa #31 (`Cargo.lock`, SEC-R4). Both
-  production and full editor npm audits are blocking and clean. SEC-R1 is
-  triaged (4 allowlisted entries in `.cargo/audit.toml`); SEC-R2 is done;
+  PR #70 the Dependabot backlog was one rsa #31 (`Cargo.lock`, SEC-R4); the
+  2026-12-16 rescan added semver #36 (medium ReDoS in
+  `editors/vscode/package-lock.json`; 7.8.6 is published). The production npm
+  audit is clean and the full editor `--audit-level=high` gate passes; plain
+  `npm audit` in the editor still lists semver #36. SEC-R1 is
+  triaged (4 allowlisted entries in `.cargo/audit.toml`); SEC-R2 is done apart
+  from that new alert;
   SEC-R3 (blocked migrations), SEC-R4 (Apple signing-stack advisories:
   ruzstd/rsa/crypto-bigint) and SEC-R5 (curve25519-dalek 4.x) remain open.
 - **CI hygiene:** `buf-setup-action` gets `github.token` (anonymous API rate
@@ -331,9 +337,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   Alerts fell from 31 to 9 with #24-#29, and PR #70 then closed 8 of the last
   9. Follow-up version PRs #71 (setup-android v4.0.4), #72 (roxmltree 0.21.3)
   and #73 (`md-5` 0.10.6 -> 0.11.0) merged on 2026-12-14; no Dependabot PR
-  remains open. The one remaining alert is rsa #31 (`Cargo.lock`,
+  remains open. Open alerts are rsa #31 (`Cargo.lock`,
   RUSTSEC-2023-0071 via apple-codesign, idevice, libadb and our direct 0.9
-  pin; alert re-checked 2026-12-14, medium, patched in 0.10.0). #45
+  pin; alert re-checked 2026-12-14, medium, patched in 0.10.0) and semver #36
+  (`editors/vscode/package-lock.json`, medium ReDoS, fix available in 7.8.6;
+  new on 2026-12-16). #45
   (`15a99a0`) keeps the normal Monday 06:00 UTC weekly schedule and 2-PR
   limit; #46 (`f79844a`) and #47 (`9acf60a`,
   serde) cleared the burst backlog. #48 (`sha2` 0.10→0.11) moved the Tizen
@@ -376,6 +384,6 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 - **Next:** commit visual-regression snapshots on the Playwright suite (RD-9),
   then the accessibility audit (RD-8) and the device pass (RD-7); run the
   remaining INS-R15 checks (iOS/SpringBoard, webOS/Tizen re-attach, web switch,
-  Android system panels). Clear the SEC-R3 migrations and the SEC-R4/SEC-R5
-  upstream blockers (including rsa #31) before removing any Dependabot ignore
-  or audit allowlist entry.
+  Android system panels). Clear the SEC-R3 migrations, the semver #36 override
+  in the editor lockfile, and the SEC-R4/SEC-R5 upstream blockers (including
+  rsa #31) before removing any Dependabot ignore or audit allowlist entry.
