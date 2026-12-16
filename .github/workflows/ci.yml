@@ -153,6 +153,30 @@ jobs:
         working-directory: editors/vscode
         run: npm run package
 
+  inspector-ui:
+    name: inspector UI (Playwright, mock API)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: crates/impresario-master/tests/inspector-ui/package-lock.json
+      - name: Install
+        working-directory: crates/impresario-master/tests/inspector-ui
+        run: npm ci
+      - name: Static asset checks
+        working-directory: crates/impresario-master/tests/inspector-ui
+        run: npm run check
+      - name: Install Chromium
+        working-directory: crates/impresario-master/tests/inspector-ui
+        run: npx playwright install --with-deps chromium
+      - name: Playwright suite
+        working-directory: crates/impresario-master/tests/inspector-ui
+        run: npm test
+
   proto:
     name: proto (buf lint, breaking)
     runs-on: ubuntu-latest
@@ -326,7 +350,7 @@ jobs:
   gate:
     name: all checks
     if: always()
-    needs: [fmt, workflows, clippy, test, windows, editor, proto, android, apple, flutter]
+    needs: [fmt, workflows, clippy, test, windows, editor, inspector-ui, proto, android, apple, flutter]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -338,6 +362,7 @@ jobs:
           echo "test=${{ needs.test.result }}"
           echo "windows=${{ needs.windows.result }}"
           echo "editor=${{ needs.editor.result }}"
+          echo "inspector-ui=${{ needs.inspector-ui.result }}"
           echo "proto=${{ needs.proto.result }}"
           echo "android=${{ needs.android.result }}"
           echo "apple=${{ needs.apple.result }}"
@@ -348,6 +373,7 @@ jobs:
           test "${{ needs.test.result }}" = "success"
           test "${{ needs.windows.result }}" = "success"
           test "${{ needs.editor.result }}" = "success"
+          test "${{ needs.inspector-ui.result }}" = "success"
           test "${{ needs.proto.result }}" = "success"
           test "${{ needs.android.result }}" = "success"
           test "${{ needs.apple.result }}" = "success"
