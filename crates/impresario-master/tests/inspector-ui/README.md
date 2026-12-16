@@ -18,6 +18,14 @@ replacement for the old ignored `target/inspector-smoke/` harness.
   undo, new-scene creation, missing-column and ambiguous-column handling, and
   the "no `prompt()`/`confirm()`, no runtime errors" rule. The single deliberate
   `409 SCENE_CONFIRM_REQUIRED` is counted, not ignored.
+- `tests/accessibility.spec.mjs` — the RD-8 regression: axe (WCAG 2.1 A/AA plus
+  best-practice) scans of every panel, the scene table, the command palette and
+  the shortcuts dialog in both themes; Tab/Shift+Tab focus trapping, Escape
+  close with focus restore, no device input from palette Escape, tablist
+  arrow/Home/End navigation, focusable tree rows with `aria-selected` /
+  `aria-level` / `aria-expanded`, and RTL-safe (`unicode-bidi: plaintext`)
+  names and values. Automated only: no screen-reader (NVDA/VoiceOver) pass is
+  claimed.
 
 `check-ids.mjs` and `check-assets.mjs` keep the static contract checks (every
 `byId()` exists, no duplicate HTML ids, D-pad/Flutter/visual-fallback strings)
