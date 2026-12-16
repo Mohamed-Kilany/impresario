@@ -50,6 +50,7 @@
   </header>
 
   <main class="workspace">
+    <h1 class="sr-only">Impresario Inspector</h1>
     <aside class="sidebar" id="sidebar" aria-label="Device and remote controls">
       <div class="sidebar-scroll">
         <section class="side-section">
@@ -169,17 +170,17 @@
 
     <aside class="inspector-panel" aria-label="Inspector">
       <div class="panel-tabs" role="tablist" aria-label="Inspector panels">
-        <button class="panel-tab is-active" type="button" role="tab" aria-selected="true" data-panel-tab="elements">Elements</button>
-        <button class="panel-tab" type="button" role="tab" aria-selected="false" data-panel-tab="locators">Locators</button>
-        <button class="panel-tab" type="button" role="tab" aria-selected="false" data-panel-tab="scenes">Scenes</button>
-        <button class="panel-tab" type="button" role="tab" aria-selected="false" data-panel-tab="session">Session</button>
+        <button class="panel-tab is-active" type="button" role="tab" id="tab-elements" aria-controls="panel-elements" aria-selected="true" data-panel-tab="elements">Elements</button>
+        <button class="panel-tab" type="button" role="tab" id="tab-locators" aria-controls="panel-locators" aria-selected="false" tabindex="-1" data-panel-tab="locators">Locators</button>
+        <button class="panel-tab" type="button" role="tab" id="tab-scenes" aria-controls="panel-scenes" aria-selected="false" tabindex="-1" data-panel-tab="scenes">Scenes</button>
+        <button class="panel-tab" type="button" role="tab" id="tab-session" aria-controls="panel-session" aria-selected="false" tabindex="-1" data-panel-tab="session">Session</button>
       </div>
       <div class="panel-body">
-        <section class="panel-pane is-active" data-panel="elements" role="tabpanel" aria-label="Elements">
+        <section class="panel-pane is-active" id="panel-elements" data-panel="elements" role="tabpanel" aria-labelledby="tab-elements">
           <div class="tree-toolbar">
             <div class="search-field">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <input id="tree-filter" type="search" placeholder="Search role, name, text or locator" autocomplete="off">
+              <input id="tree-filter" type="search" aria-label="Search elements" placeholder="Search role, name, text or locator" autocomplete="off">
               <button id="tree-filter-clear" class="search-clear" type="button" title="Clear search" aria-label="Clear search" hidden>×</button>
             </div>
             <button id="expand-all" class="icon-button compact" type="button" title="Expand all" aria-label="Expand all">
@@ -193,7 +194,7 @@
             <h2>Accessibility tree</h2>
             <span id="tree-count" class="tree-count" aria-live="polite"></span>
           </div>
-          <div id="tree" class="tree" role="tree" aria-label="Accessibility tree"></div>
+          <div id="tree" class="tree" role="tree" tabindex="0" aria-label="Accessibility tree"></div>
           <div class="details-section">
             <div class="details-head">
               <h2>Selection</h2>
@@ -203,7 +204,7 @@
           </div>
         </section>
 
-        <section class="panel-pane" data-panel="locators" role="tabpanel" aria-label="Locators">
+        <section class="panel-pane" id="panel-locators" data-panel="locators" role="tabpanel" aria-labelledby="tab-locators">
           <div class="pane-scroll">
             <div class="locator-builder">
               <label class="field" for="locator-input">
@@ -226,7 +227,7 @@
           </div>
         </section>
 
-        <section class="panel-pane" data-panel="scenes" role="tabpanel" aria-label="Scenes">
+        <section class="panel-pane" id="panel-scenes" data-panel="scenes" role="tabpanel" aria-labelledby="tab-scenes">
           <section id="scene-dock" class="scene-dock" aria-label="Scene authoring">
             <div class="pane-scroll">
               <div class="scene-dock-head">
@@ -300,7 +301,7 @@
                     <input id="composer-row" placeholder="Piece name" autocomplete="off">
                   </label>
                   <div id="composer-existing" class="composer-existing" hidden>
-                    <input id="composer-row-filter" type="search" placeholder="Search existing pieces" autocomplete="off">
+                    <input id="composer-row-filter" type="search" aria-label="Search existing pieces" placeholder="Search existing pieces" autocomplete="off">
                     <div id="composer-rows" class="composer-rows" role="listbox" aria-label="Existing rows"></div>
                   </div>
                 </div>
@@ -335,7 +336,7 @@
           </section>
         </section>
 
-        <section class="panel-pane" data-panel="session" role="tabpanel" aria-label="Session">
+        <section class="panel-pane" id="panel-session" data-panel="session" role="tabpanel" aria-labelledby="tab-session">
           <div class="pane-scroll session-panel">
             <div class="session-card">
               <h2>Connection</h2>
@@ -361,7 +362,7 @@
                   <button id="session-copy-status" class="button button-secondary small" type="button">Copy status</button>
                 </div>
               </div>
-              <pre id="session-raw" class="session-raw">No device attached.</pre>
+              <pre id="session-raw" class="session-raw" tabindex="0" aria-label="Raw snapshot and status JSON">No device attached.</pre>
             </div>
           </div>
         </section>

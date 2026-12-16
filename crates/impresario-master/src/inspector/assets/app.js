@@ -112,6 +112,7 @@ const state = {
     paletteOpen: false,
     paletteIndex: 0,
     paletteItems: [],
+    paletteReturnFocus: null,
     shortcutsOpen: false,
     shortcutsReturnFocus: null,
   },
@@ -1135,6 +1136,10 @@ function rowElement(row) {
   const element = document.createElement('div');
   element.className = 'tree-row';
   element.setAttribute('role', 'treeitem');
+  element.setAttribute('aria-level', String(row.depth + 1));
+  element.setAttribute('aria-selected', node.id === state.selectedId ? 'true' : 'false');
+  if (row.hasChildren) element.setAttribute('aria-expanded', row.expanded ? 'true' : 'false');
+  element.tabIndex = -1;
   element.dataset.id = String(node.id);
   element.style.paddingLeft = (6 + row.depth * 14) + 'px';
   if (node.id === state.selectedId) element.classList.add('selected');
@@ -1218,6 +1223,7 @@ function updateTreeClasses() {
     element.classList.toggle('selected', id === state.selectedId);
     element.classList.toggle('hover', id === state.hoverId);
     element.classList.toggle('match', state.matchIds.has(id));
+    element.setAttribute('aria-selected', id === state.selectedId ? 'true' : 'false');
   }
 }
 
@@ -1294,7 +1300,16 @@ function moveSelection(delta) {
   const index = state.rows.findIndex((row) => row.node.id === state.selectedId);
   const next = index < 0 ? 0 : Math.max(0, Math.min(state.rows.length - 1, index + delta));
   const row = state.rows[next];
-  if (row) selectNode(row.node.id, { reveal: true });
+  if (row) {
+    selectNode(row.node.id, { reveal: true });
+    focusTreeRow(row.node.id);
+  }
+}
+
+function focusTreeRow(id) {
+  if (!id) return;
+  const element = document.querySelector('#tree .tree-row[data-id="' + id + '"]');
+  if (element) element.focus({ preventScroll: true });
 }
 
 async function loadDetails(id, key) {
@@ -3099,7 +3114,12 @@ function renderSceneTable() {
     th.title = column.platform || '';
     headRow.appendChild(th);
   }
-  headRow.appendChild(document.createElement('th'));
+  const actionsHead = document.createElement('th');
+  const actionsLabel = document.createElement('span');
+  actionsLabel.className = 'sr-only';
+  actionsLabel.textContent = 'Row actions';
+  actionsHead.appendChild(actionsLabel);
+  headRow.appendChild(actionsHead);
   thead.appendChild(headRow);
   table.appendChild(thead);
 
@@ -3643,12 +3663,53 @@ function activatePanel(name, options) {
     const active = tab.dataset.panelTab === target;
     tab.classList.toggle('is-active', active);
     tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    tab.tabIndex = active ? 0 : -1;
   }
   for (const pane of document.querySelectorAll('[data-panel]')) {
     pane.classList.toggle('is-active', pane.dataset.panel === target);
   }
   if (!(options && options.silent)) storePreference(PANEL_KEY, target);
   if (target === 'session') renderStatus();
+}
+
+const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// Keeps Tab and Shift+Tab inside a modal overlay so keyboard users cannot
+// tab into the page behind it.
+function trapFocus(container, event) {
+  if (event.key !== 'Tab') return false;
+  const items = Array.from(container.querySelectorAll(FOCUSABLE))
+    .filter((element) => !element.hidden && element.getClientRects().length > 0);
+  if (!items.length) return false;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (event.shiftKey && (document.activeElement === first || !container.contains(document.activeElement))) {
+    event.preventDefault();
+    last.focus();
+    return true;
+  }
+  if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+    return true;
+  }
+  return false;
+}
+
+function handleTabKey(event, name) {
+  const order = ['elements', 'locators', 'scenes', 'session'];
+  const index = order.indexOf(name);
+  if (index < 0) return;
+  let next = null;
+  if (event.key === 'ArrowRight') next = (index + 1) % order.length;
+  else if (event.key === 'ArrowLeft') next = (index + order.length - 1) % order.length;
+  else if (event.key === 'Home') next = 0;
+  else if (event.key === 'End') next = order.length - 1;
+  if (next === null) return;
+  event.preventDefault();
+  activatePanel(order[next]);
+  const tab = document.querySelector('[data-panel-tab="' + order[next] + '"]');
+  if (tab) tab.focus();
 }
 
 function openShortcuts() {
@@ -3704,6 +3765,9 @@ function paletteCommands() {
 function closePalette() {
   state.ui.paletteOpen = false;
   byId('palette').hidden = true;
+  const previous = state.ui.paletteReturnFocus;
+  state.ui.paletteReturnFocus = null;
+  if (previous && typeof previous.focus === 'function' && previous.isConnected) previous.focus();
 }
 
 function renderPalette() {
@@ -3761,6 +3825,7 @@ function runPaletteCommand(index) {
 function openPalette() {
   state.ui.paletteOpen = true;
   state.ui.paletteIndex = 0;
+  state.ui.paletteReturnFocus = document.activeElement;
   const input = byId('palette-input');
   input.value = '';
   byId('palette').hidden = false;
@@ -3772,21 +3837,25 @@ function handlePaletteKey(event) {
   if (!state.ui.paletteOpen) return;
   if (event.key === 'Escape') {
     event.preventDefault();
+    event.stopPropagation();
     closePalette();
   } else if (event.key === 'ArrowDown') {
     event.preventDefault();
+    event.stopPropagation();
     if (state.ui.paletteItems.length) {
       state.ui.paletteIndex = (state.ui.paletteIndex + 1) % state.ui.paletteItems.length;
       renderPalette();
     }
   } else if (event.key === 'ArrowUp') {
     event.preventDefault();
+    event.stopPropagation();
     if (state.ui.paletteItems.length) {
       state.ui.paletteIndex = (state.ui.paletteIndex - 1 + state.ui.paletteItems.length) % state.ui.paletteItems.length;
       renderPalette();
     }
   } else if (event.key === 'Enter') {
     event.preventDefault();
+    event.stopPropagation();
     runPaletteCommand(state.ui.paletteIndex);
   }
 }
@@ -3806,6 +3875,7 @@ function initUi() {
 
   for (const tab of document.querySelectorAll('[data-panel-tab]')) {
     tab.addEventListener('click', () => activatePanel(tab.dataset.panelTab));
+    tab.addEventListener('keydown', (event) => handleTabKey(event, tab.dataset.panelTab));
   }
   byId('theme-toggle').addEventListener('click', toggleTheme);
   byId('palette-open').addEventListener('click', openPalette);
@@ -4000,8 +4070,17 @@ function bindUi() {
     observer.observe(byId('stage'));
   }
   document.addEventListener('keydown', (event) => {
-    if (state.ui.paletteOpen) return;
+    if (state.ui.paletteOpen) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closePalette();
+        return;
+      }
+      trapFocus(byId('palette'), event);
+      return;
+    }
     if (state.ui.shortcutsOpen) {
+      if (trapFocus(byId('shortcuts'), event)) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         closeShortcuts();
@@ -4044,6 +4123,13 @@ function bindUi() {
     } else if (key === 'ArrowDown' || key === 'ArrowUp') {
       event.preventDefault();
       moveSelection(key === 'ArrowDown' ? 1 : -1);
+    } else if ((key === 'Home' || key === 'End') && state.rows.length) {
+      event.preventDefault();
+      const row = key === 'Home' ? state.rows[0] : state.rows[state.rows.length - 1];
+      if (row) {
+        selectNode(row.node.id, { reveal: true });
+        focusTreeRow(row.node.id);
+      }
     } else if (key === 'Enter' && state.selectedId) {
       event.preventDefault();
       toggleCollapsed(state.selectedId);
