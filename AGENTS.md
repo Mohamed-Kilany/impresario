@@ -51,16 +51,20 @@ the end of every task; do not append indefinitely.**
 ### Inspector (embedded vanilla-JS SPA, no build step)
 
 - Syntax: `node --check crates/impresario-master/src/inspector/assets/app.js`
-- UI suite (Playwright + axe, mock API): in
+- UI suite (Playwright + axe + visual, mock API): in
   `crates/impresario-master/tests/inspector-ui`, run `npm ci`,
   `npx playwright install chromium` (first run), `npm run check` and
   `npm test`. CI runs the same steps in the `inspector UI` job.
 - `npm run check` also cross-checks ids (every `byId(...)` in `app.js` must
   exist in `index.html`; no duplicate ids) and pins the asset contract
   (D-pad, Flutter banner, widget metadata, visual fallback).
+- Visual baselines under `tests/visual.spec.mjs-snapshots/` are Linux-only and
+  CI-generated; non-Linux runs skip them unless `IMPRESARIO_VISUAL_LOCAL=1`
+  (local captures are never committed). Regenerate with a manual CI run of
+  `ci.yml` with `update_visual_baselines` enabled and commit its artifact.
 - These are mock-UI checks, not device acceptance. The former
-  `target/inspector-smoke/` harness is retired; RD-9 will add committed visual
-  snapshots.
+  `target/inspector-smoke/` harness is retired; the committed Linux baselines
+  are the visual regression.
 
 ### Editor
 
@@ -169,7 +173,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `vendor/idevice/PATCHES.md` before touching them. Builds use the committed
   `Cargo.lock`.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-238). Track open non-inspector work by ID in
+  (current last id is I-239). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -236,6 +240,23 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   master CI `49743140340` and CodeQL `49743139785` passed at `5f17a29`. Local:
   `npm run check` (110 refs / 123 ids) and `npm test` 7/7 in ~13 s. Automated
   only: no NVDA/VoiceOver pass and no device acceptance.
+- **Inspector visual baselines (RD-9, 2026-12-16, PR #85 `d0c9f92`):**
+  `tests/visual.spec.mjs` adds 14 committed `-linux.png` baselines (Elements,
+  Locators, Scenes and Session in light/dark, palette and shortcuts, and the
+  narrow stacked layout with a separate inspector element capture). Baselines
+  are generated on the CI `ubuntu-latest` runner with pinned Chromium because
+  fonts/rasterization differ by platform; non-Linux runs skip unless
+  `IMPRESARIO_VISUAL_LOCAL=1`. Captures disable animations/reduced motion,
+  park the pointer, clear focus and compare with `maxDiffPixelRatio: 0.002`.
+  Regeneration is the `workflow_dispatch` `update_visual_baselines` input; the
+  artifact is committed and re-verified by a normal CI run. The captures found
+  and fixed two narrow-layout defects: the sidebar shrank to 1px against the
+  70vh stage/inspector siblings, and the appbar kept its 54px flex basis while
+  wrapping over the workspace. The mock now reports `settled: true`. PR CI
+  `49759247736` passed all jobs plus the aggregate (`inspector UI` 42 s),
+  dependency review `49759247784` and Rust advisories `49759000795` passed;
+  master CI `49761383335` and CodeQL `49761383261` passed at `d0c9f92`. No
+  device acceptance.
 - **Verified:** the inspector P0 merged through the protected gate: #44
   (`173d0de`, final head `fd33712`) and the Dependabot Gradle group #46
   (`f79844a`). #44 passed CI `49006848299` (all jobs plus the aggregate),
@@ -391,21 +412,21 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   still needs a CI-artifact device pass (RD-7); the Playwright suite half of
   INS-R14 landed in #81 and the accessibility scan in #83.
 - **Working tree:** the Playwright suite (#81 `c4e7cd1`), accessibility audit
-  (#83 `5f17a29`), the inspector redesign (`9d5a288`) and the tvOS history
-  typing fix (`afef856`) are merged on `master`; this docs follow-up records
-  the #83 merge and CI evidence. The only intentionally untracked file remains
-  `logos/impresario-big.png`.
+  (#83 `5f17a29`), visual baselines (#85 `d0c9f92`), the inspector redesign
+  (`9d5a288`) and the tvOS history typing fix (`afef856`) are merged on
+  `master`; this docs follow-up records the #85 merge and CI evidence. The
+  only intentionally untracked file remains `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
-  `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-6/RD-7/RD-9). RD-6 is
+  `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-6/RD-7). RD-6 is
   reduced to the SPA stack migration; INS-R15 still needs the iOS/SpringBoard
   check, webOS/Tizen re-attach, the web switch, Android
   notifications/settings, and a device pass on the redesigned shell.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile and screenshot gaps above still apply.
-- **Next:** commit visual-regression snapshots on the Playwright suite (RD-9),
-  then the device pass (RD-7); run the
-  remaining INS-R15 checks (iOS/SpringBoard, webOS/Tizen re-attach, web switch,
-  Android system panels). Clear the SEC-R3 migrations, the semver #36 override
-  in the editor lockfile, and the SEC-R4/SEC-R5 upstream blockers (including
-  rsa #31) before removing any Dependabot ignore or audit allowlist entry.
+- **Next:** re-run the device-first/attach/input checks on the redesigned shell
+  (RD-7) and the remaining INS-R15 checks (iOS/SpringBoard, webOS/Tizen
+  re-attach, web switch, Android system panels) on the CI Windows artifact.
+  Clear the SEC-R3 migrations, the semver #36 override in the editor lockfile,
+  and the SEC-R4/SEC-R5 upstream blockers (including rsa #31) before removing
+  any Dependabot ignore or audit allowlist entry.

@@ -165,7 +165,7 @@ settle state, node count and lease mode.
 | Device/app switching | Device-first attach, launch/activate/background/terminate, Home, system notifications/settings, platform-filtered app list | **Done** (device acceptance status in §8 INS-R15) |
 | Chrome | Command palette, shortcuts dialog, dark/light theme, sidebar collapse, centre stage | **Done** 2026-12-14 |
 | Accessibility | Focus rings, ARIA tabs/roles, reduced motion, RTL-safe text | **Audited 2026-12-16 (RD-8)**: axe (WCAG 2.1 A/AA plus best-practice) is clean in both themes across all four panels, the scene table, the command palette and the shortcuts dialog; keyboard traps, roving tablist, focusable tree rows and `unicode-bidi: plaintext` values are pinned by `tests/accessibility.spec.mjs`. Automated only: no NVDA/VoiceOver pass |
-| Tests | Committed Playwright suite (mock API, CI job `inspector UI`), ID and asset-contract checks | **Done** 2026-12-16; SPA stack migration remains RD-6 |
+| Tests | Committed Playwright suite (mock API, CI job `inspector UI`), axe accessibility scans, Linux visual baselines, ID and asset-contract checks | **Done** 2026-12-16 (RD-8/RD-9); SPA stack migration remains RD-6 |
 | Stack | Embedded vanilla JS/CSS, no build step, CSP-safe, no external assets | **Current deliberate choice** (I-223); Preact/Solid/Vite migration deferred (RD-6) |
 
 ## 4. Architecture (actual, not the original spec)
@@ -302,7 +302,7 @@ tree); cross-origin web frames stay opaque; Apple has no push events.
 | RD-6 | Committed Playwright suite against the mock server + SPA stack migration (TypeScript/Preact-or-Solid/Vite) | **Partial 2026-12-16** | Playwright suite committed under `crates/impresario-master/tests/inspector-ui` and wired into CI (`inspector UI` job); the TypeScript/Preact-or-Solid/Vite migration is still open. Do not claim stack migration or device acceptance |
 | RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Open** | Re-run the device-first/attach/input checks below on the redesigned assets; record evidence paths; belongs with INS-R15 |
 | RD-8 | Accessibility audit (keyboard traps, focus order, screen-reader labels, RTL labels in details/tree) | **Done 2026-12-16** | `tests/accessibility.spec.mjs`: axe scans in both themes (four panels, scene table, palette, shortcuts), Tab/Shift+Tab traps with Escape close and focus restore, tablist arrow/Home/End roving tabindex, focusable tree rows with `aria-selected`/`aria-level`/`aria-expanded`, labelled search inputs and raw-JSON region, contrast-token fixes, and RTL-safe (`unicode-bidi: plaintext`) names/values. Automated only: no screen-reader pass. PR #83 |
-| RD-9 | Visual-regression snapshots for the mock UI (dark/light, elements/locators/scenes/session, mobile) | **Open** | The Playwright suite is committed (RD-6 partial); visual fixtures still need a stable renderer/baseline policy and are not committed. Local captures exist only in ignored `target/inspector-smoke/` |
+| RD-9 | Visual-regression snapshots for the mock UI (dark/light, elements/locators/scenes/session, mobile) | **Done 2026-12-16** | `tests/visual.spec.mjs` captures the four panels in both themes, palette and shortcuts, and the narrow stacked layout (top plus an inspector element capture). 14 committed `-linux.png` baselines are generated on the CI `ubuntu-latest` runner with pinned Chromium; non-Linux runs skip unless `IMPRESARIO_VISUAL_LOCAL=1`. The captures exposed and fixed two narrow-layout defects (sidebar `flex-shrink` to 1px, appbar flex-basis overlap). PR #85 |
 
 ## 8. Inspector backlog (migrated from `REMAINING-TASKS.md` §1)
 
@@ -377,14 +377,16 @@ Open items first; completed items are kept as one-line evidence records.
   duplicates.
 - `check-assets.mjs` — the asset contract (D-pad markup/keys/bindings, Flutter
   banner, widget metadata, visual-region markup/logic/style) is preserved.
-- `app.css` token/dark/light and `[hidden]` behavior reviewed via captures;
-  RD-9 will replace the ignored captures with stable committed fixtures.
+- `app.css` token/dark/light and `[hidden]` behavior are covered by the
+  committed RD-9 baselines; the ignored `target/inspector-smoke/` captures are
+  historical only.
 
 ### 9.2 Committed Playwright suite (mock API, `inspector UI` CI job)
 
 `crates/impresario-master/tests/inspector-ui` — **7 specs pass locally
-2026-12-16** against the real embedded assets and an in-memory mock of the
-inspector JSON API; no device, workspace or Rust build is touched.
+2026-12-16** (plus 2 visual specs that skip off Linux) against the real
+embedded assets and an in-memory mock of the inspector JSON API; no device,
+workspace or Rust build is touched.
 
 - **Shell:** SPA boot, panel tab switching without losing live state, Session
   diagnostics (`Attached`), scene-panel placement in the right column.
@@ -406,6 +408,14 @@ inspector JSON API; no device, workspace or Rust build is touched.
   focusable and carry `aria-selected`/`aria-level`/`aria-expanded`; details and
   session values are `unicode-bidi: plaintext`. Automated only; no
   screen-reader pass is claimed.
+- **Visual baselines (RD-9):** `tests/visual.spec.mjs` captures Elements,
+  Locators, Scenes and Session in light and dark, the palette and shortcuts
+  overlays, and the narrow stacked layout. The 14 committed `-linux.png`
+  files were generated by the CI runner, use disabled animations/reduced
+  motion with the pointer parked and focus cleared, and compare with
+  `maxDiffPixelRatio: 0.002`. Regeneration is a `workflow_dispatch` input
+  (`update_visual_baselines`) that uploads the artifact; non-Linux local runs
+  skip unless `IMPRESARIO_VISUAL_LOCAL=1` (local captures are not committed).
 
 `npm run check` keeps the static checks next to the browser suite:
 `node --check`, the `byId`/HTML-id cross-check (110 refs, 123 ids, no missing
@@ -429,8 +439,11 @@ intact). The `inspector UI` job added 2026-12-16 is now part of the same
 aggregate gate. PR #83 (accessibility) then passed PR CI `49741469156` (all
 jobs plus the aggregate; `inspector UI` 45 s), dependency review `49741469160`
 and Rust advisories `49741469103`; master CI `49743140340` and CodeQL
-`49743139785` passed at the squash commit `5f17a29`. No device run is claimed;
-RD-7 remains.
+`49743139785` passed at the squash commit `5f17a29`. PR #85 (visual baselines
+and the narrow-layout fix) passed PR CI `49759247736` (all jobs plus the
+aggregate; `inspector UI` 42 s; dependency review `49759247784`, Rust
+advisories `49759000795`), and master CI `49761383335` and CodeQL
+`49761383261` passed at `d0c9f92`. No device run is claimed; RD-7 remains.
 
 ### 9.4 Commands to reproduce
 
@@ -440,11 +453,13 @@ npm ci
 npx playwright install chromium   # first run only
 npm run check                     # syntax, id cross-check, asset contract
 npm test                          # Playwright suite (mock API)
+npm run test:visual               # visual baselines (Linux; skipped elsewhere)
 ```
 
 The older ignored `target/inspector-smoke/` harness (including the visual
-capture script) is no longer the regression; RD-9 will add committed visual
-snapshots on top of this suite.
+capture script) is retired; RD-9's committed baselines are the visual
+regression. Baseline updates are generated by a manual CI run with
+`update_visual_baselines` enabled and committed from its artifact.
 
 ## 10. Retired documents and mapping
 
@@ -490,6 +505,22 @@ are historical references, not a second spec.
   PR #83 merged as `5f17a29`; PR CI `49741469156` passed all jobs plus the
   aggregate; master CI `49743140340` and CodeQL `49743139785` passed.
   Automated only: no screen-reader pass, no device run.
+- **Visual baselines done (RD-9, 2026-12-16):** `tests/visual.spec.mjs` captures
+  Elements, Locators, Scenes and Session in light and dark, the palette and
+  shortcuts overlays, and the narrow stacked layout (top plus an inspector
+  element capture). The 14 committed `-linux.png` baselines were generated by
+  the CI `ubuntu-latest` runner with the pinned Chromium; the spec disables
+  animations/reduced motion, parks the pointer and clears focus, and compares
+  with `maxDiffPixelRatio: 0.002`. Non-Linux local runs skip unless
+  `IMPRESARIO_VISUAL_LOCAL=1`; regeneration is the `update_visual_baselines`
+  `workflow_dispatch` input whose artifact is committed. The captures exposed
+  two narrow-layout defects, both fixed: the sidebar shrank to 1px against the
+  70vh stage/inspector siblings, and the appbar kept its 54px flex basis while
+  wrapping and overlapped the workspace. The mock now reports
+  `settled: true` so captures show the settled state. PR #85 merged as
+  `d0c9f92`; PR CI `49759247736` passed all jobs plus the aggregate
+  (`inspector UI` 42 s); master CI `49761383335` and CodeQL `49761383261`
+  passed. Mock-UI captures only, not device acceptance.
 - **Redesign merged:** the app shell, design tokens/Dark+Light, tabbed
   inspector (Elements/Locators/Scenes/Session), details tabs, command palette,
   shortcuts dialog, session diagnostics, responsive/collapsed sidebar,
@@ -501,17 +532,25 @@ are historical references, not a second spec.
   no longer carries the inspector section; `AGENTS.md` and status references
   point here.
 - **Verified locally (2026-12-16):** `npm ci`, `npm run check` and `npm test`
-  (7/7 specs, ~13 s) in the committed suite; the #76 local 16-check smoke and
+  (7 specs pass, 2 visual specs skip on Windows; ~13 s); the Linux visual
+  baselines are verified by CI, and the #76 local 16-check smoke and
   both-theme captures remain historical evidence in the ignored `target/` tree.
-  **CI:** PR run `49735553750` (suite) and `49741469156` (accessibility) passed
-  all jobs and the aggregate; the #76 gate was `49482297437` at `d39f001`. No
-  device run yet; RD-7 remains.
+  **CI:** PR runs `49735553750` (suite), `49741469156` (accessibility) and
+  `49759247736` (visual) passed all jobs and the aggregate; the #76 gate was
+  `49482297437` at `d39f001`. No device run yet; RD-7 remains.
 - **Sequencing:** `REMAINING-TASKS.md` is blocked on hardware/credentials/owner
-  input; pick up RD-9 (visual snapshots on the committed suite) and RD-7
-  (device pass), plus INS-R1/R7/R11/R13/R15.
+  input; pick up RD-7 (device pass) plus INS-R1/R7/R11/R13/R15. The SPA stack
+  migration remains RD-6.
 
 ## 12. Change log
 
+- **2026-12-16 (visual baselines):** RD-9, branch `inspector-visual-20261216`,
+  PR #85, merged as `d0c9f92`: `tests/visual.spec.mjs` with 14 CI-generated
+  Linux baselines, a `workflow_dispatch` baseline-update input, the mock
+  `settled` status, and the narrow-layout fixes (sidebar flex-shrink, appbar
+  flex basis). PR CI `49759247736` passed all jobs plus the aggregate;
+  master CI `49761383335` and CodeQL `49761383261` passed. Mock-UI captures
+  only; no device run.
 - **2026-12-16 (accessibility):** RD-8 audit and regression, branch
   `inspector-accessibility-20261216`, PR #83, merged as `5f17a29`:
   `tests/accessibility.spec.mjs` (axe in both themes, focus traps, tablist and
