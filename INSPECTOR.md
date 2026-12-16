@@ -165,7 +165,7 @@ settle state, node count and lease mode.
 | Device/app switching | Device-first attach, launch/activate/background/terminate, Home, system notifications/settings, platform-filtered app list | **Done** (device acceptance status in §8 INS-R15) |
 | Chrome | Command palette, shortcuts dialog, dark/light theme, sidebar collapse, centre stage | **Done** 2026-12-14 |
 | Accessibility | Focus rings, ARIA tabs/roles, reduced motion, RTL-safe text | **Baseline done**; full audit remains RD-8 |
-| Tests | Headless-Chrome mock smoke (ignored `target/` harness), ID cross-check, syntax check | **Done locally**; committed Playwright remains RD-6 |
+| Tests | Committed Playwright suite (mock API, CI job `inspector UI`), ID and asset-contract checks | **Done** 2026-12-16; SPA stack migration remains RD-6 |
 | Stack | Embedded vanilla JS/CSS, no build step, CSP-safe, no external assets | **Current deliberate choice** (I-223); Preact/Solid/Vite migration deferred (RD-6) |
 
 ## 4. Architecture (actual, not the original spec)
@@ -297,7 +297,7 @@ tree); cross-origin web frames stay opaque; Apple has no push events.
 | RD-3 | Command palette, shortcuts dialog, theme toggle, details tabs, tabbed inspector | **Done 2026-12-14** | `Ctrl+K`/`?`/`F`/`/` and tab switching covered by local smoke |
 | RD-4 | Locator lab and scene studio presentation | **Done 2026-12-14** | Structured results, ranked candidate cards, full-panel scene composer; scene flow smoke still green |
 | RD-5 | Documentation consolidation into `INSPECTOR.md`; retire old inspector docs | **Done 2026-12-14** | `TASK-INSPECTOR.md` and `INSPECTOR-NOTES.md` deleted; `REMAINING-TASKS.md` §1 moved here with non-inspector sections preserved |
-| RD-6 | Committed Playwright suite against the mock server + SPA stack migration (TypeScript/Preact-or-Solid/Vite) | **Open** | Same as INS-R14. Promote the local smoke (scene flow + shell/commands/tabs) and finish the stack decision; do not claim Playwright acceptance before it is in CI |
+| RD-6 | Committed Playwright suite against the mock server + SPA stack migration (TypeScript/Preact-or-Solid/Vite) | **Partial 2026-12-16** | Playwright suite committed under `crates/impresario-master/tests/inspector-ui` and wired into CI (`inspector UI` job); the TypeScript/Preact-or-Solid/Vite migration is still open. Do not claim stack migration or device acceptance |
 | RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Open** | Re-run the device-first/attach/input checks below on the redesigned assets; record evidence paths; belongs with INS-R15 |
 | RD-8 | Accessibility audit (keyboard traps, focus order, screen-reader labels, RTL labels in details/tree) | **Open** | Baseline ARIA/focus/reduced-motion present; audit not yet performed |
 | RD-9 | Visual-regression snapshots for the mock UI (dark/light, elements/locators/scenes/session, mobile) | **Open** | Local captures exist only in ignored `target/inspector-smoke/`; commit stable fixtures with RD-6 |
@@ -312,7 +312,7 @@ Open items first; completed items are kept as one-line evidence records.
 | INS-R7 | Android WebView bridge and Apple WKWebView bridge | **Partial**: same-origin web iframe traversal is CI-verified; Android/Apple WebView content is only in the platform accessibility tree. Bridges not implemented |
 | INS-R11 | Appium Inspector baseline and full device benchmark | **Deferred**: no Appium/device baseline available; only the mock core benchmark exists. Run on real hardware when available |
 | INS-R13 | Owner review of `CLI.md`, `WEB.md`, `MCP.md`, `INSPECTOR.md` | **Deferred**: owner review |
-| INS-R14 | Committed Playwright suite + SPA stack migration | **Open** = RD-6. Local headless-Chrome smoke is the current regression (16 checks incl. shell, palette, tabs, scene authoring); it lives in ignored `target/` and is not committed |
+| INS-R14 | Committed Playwright suite + SPA stack migration | **Partial** = RD-6. The suite lives in `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search and the full scene-authoring flow against the mock API), with `check-ids.mjs`/`check-assets.mjs`, and runs in the `inspector UI` CI job. The SPA stack migration remains open |
 | INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV and Apple TV passes 2026-12-13 (device-first attach, switching/activate, Home, Settings, Apple notifications `UNSUPPORTED_ACTION`, navigation follow I-230, tvOS type #66). Remaining: iOS/SpringBoard attach + switch + Settings/notifications, webOS/Tizen `APP_SWITCH_REQUIRES_ATTACH` re-attach check, web live URL switch, Android phone device-first attach and Android notifications/settings, then re-run the redesigned shell on the CI artifact |
 | INS-R2 | Shared sessions, leases, scheduler preemption | **Done** for file leases: `readonly`/`exclusive`/`block_run`, HTTP 409 `LEASE_READONLY`, status/SPA surfacing. Shared device sessions/resident scheduler out of scope |
 | INS-R3 | In-page push binding instead of polling | **Done**: ES5 `MutationObserver` + listeners → `Runtime.addBinding`; connector `Watch` long-poll; polling fallback |
@@ -378,20 +378,34 @@ Open items first; completed items are kept as one-line evidence records.
   widget metadata, visual-region markup/logic/style) is preserved.
 - `app.css` token/dark/light and `[hidden]` behavior reviewed via captures.
 
-### 9.2 Headless-Chrome smoke (mock API, local, ignored harness)
+### 9.2 Committed Playwright suite (mock API, `inspector UI` CI job)
 
-`node target/inspector-smoke/smoke.js` — **16 checks pass**: SPA boot, command
-palette open/filter/run (theme toggle), tab switching without losing state,
-Scenes panel placement, scene open, selection fills locator/row/column, new-row
-preview → commit → verify, empty-cell fill, occupied-cell inline confirmation,
-row rename, row remove, undo, new scene form, missing column → add, ambiguous
-column choice, zero `prompt()`/`confirm()` and zero runtime/console/browser
-errors.
+`crates/impresario-master/tests/inspector-ui` — **4 specs pass locally
+2026-12-16** against the real embedded assets and an in-memory mock of the
+inspector JSON API; no device, workspace or Rust build is touched.
 
-Visual captures were produced with `node target/inspector-smoke/capture.js`
-against the same mock API for elements/locators/scenes/session and both themes
-(`target/inspector-smoke/capture-*.png`, ignored). This is **mock UI evidence**,
-not device acceptance and not committed Playwright coverage.
+- **Shell:** SPA boot, panel tab switching without losing live state, Session
+  diagnostics (`Attached`), scene-panel placement in the right column.
+- **Commands:** `Ctrl+K` palette opens, filters to the theme command and runs
+  it; `?` opens the shortcuts dialog and `Escape` closes it (and restores
+  focus); `/` focuses the element filter and `Shift+Esc` clears it from inside
+  the field.
+- **Scene authoring:** selection seeds locator/row/column, preview → commit →
+  verify writes a row, empty-cell fill, occupied-cell replacement with the
+  inline confirmation, rename, remove, undo, new-scene creation,
+  missing-column and ambiguous-column handling.
+- **Error rule:** zero `prompt()`/`confirm()` calls, zero page/console errors
+  and exactly one deliberate `409 SCENE_CONFIRM_REQUIRED`.
+
+`npm run check` keeps the static checks next to the browser suite:
+`node --check`, the `byId`/HTML-id cross-check (110 refs, 115 ids, no missing
+or duplicates) and the asset-contract pins (D-pad, Flutter banner, widget
+metadata, visual fallback).
+
+The suite replaces the former ignored `target/inspector-smoke/` harness. CI
+runs it in the `inspector UI` job, which is part of the aggregate `all checks`
+gate. These are **mock-UI** checks, not device acceptance and not a substitute
+for RD-7.
 
 ### 9.3 CI gate
 
@@ -406,15 +420,16 @@ intact). No device run is claimed; RD-7 remains.
 ### 9.4 Commands to reproduce
 
 ```sh
-node --check crates/impresario-master/src/inspector/assets/app.js
-node target/inspector-smoke/check-ids.js
-node target/inspector-smoke/check-assets.js
-node target/inspector-smoke/smoke.js
-node target/inspector-smoke/capture.js
+cd crates/impresario-master/tests/inspector-ui
+npm ci
+npx playwright install chromium   # first run only
+npm run check                     # syntax, id cross-check, asset contract
+npm test                          # Playwright suite (mock API)
 ```
 
-(If `target/inspector-smoke` is missing, it is an ignored local harness; the
-committed replacement is RD-6 / INS-R14.)
+The older ignored `target/inspector-smoke/` harness (including the visual
+capture script) is no longer the regression; RD-9 will add committed visual
+snapshots on top of this suite.
 
 ## 10. Retired documents and mapping
 

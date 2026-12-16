@@ -51,13 +51,16 @@ the end of every task; do not append indefinitely.**
 ### Inspector (embedded vanilla-JS SPA, no build step)
 
 - Syntax: `node --check crates/impresario-master/src/inspector/assets/app.js`
-- ID cross-check: `node target/inspector-smoke/check-ids.js` (every `byId(...)`
-  in `app.js` must exist in `index.html`; no duplicate ids)
-- Scene-flow smoke: `node target/inspector-smoke/smoke.js` (boots the real
-  embedded assets against an in-memory mock API; currently 14 checks)
-- The smoke harness is in the ignored `target/` tree and is **not committed**.
-  If it is missing, at minimum run the syntax check and verify the id mapping;
-  committing the suite is tracked as INS-R14.
+- UI suite (Playwright, mock API): in
+  `crates/impresario-master/tests/inspector-ui`, run `npm ci`,
+  `npx playwright install chromium` (first run), `npm run check` and
+  `npm test`. CI runs the same steps in the `inspector UI` job.
+- `npm run check` also cross-checks ids (every `byId(...)` in `app.js` must
+  exist in `index.html`; no duplicate ids) and pins the asset contract
+  (D-pad, Flutter banner, widget metadata, visual fallback).
+- These are mock-UI checks, not device acceptance. The former
+  `target/inspector-smoke/` harness is retired; RD-9 will add committed visual
+  snapshots.
 
 ### Editor
 

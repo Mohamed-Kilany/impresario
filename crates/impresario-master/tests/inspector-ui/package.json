@@ -1,0 +1,14 @@
+{
+  "name": "impresario-inspector-ui-tests",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Playwright suite for the embedded inspector SPA (mock API, no device).",
+  "scripts": {
+    "check": "node --check ../../src/inspector/assets/app.js && node check-ids.mjs && node check-assets.mjs",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}
