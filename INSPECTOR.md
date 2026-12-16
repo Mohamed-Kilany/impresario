@@ -164,7 +164,7 @@ settle state, node count and lease mode.
 | Remote/input | D-pad, key select/send, type, scroll buttons, tap selected, region fallback + swipe, scroll-to-reveal, wheel scroll | **Done** |
 | Device/app switching | Device-first attach, launch/activate/background/terminate, Home, system notifications/settings, platform-filtered app list | **Done** (device acceptance status in §8 INS-R15) |
 | Chrome | Command palette, shortcuts dialog, dark/light theme, sidebar collapse, centre stage | **Done** 2026-12-14 |
-| Accessibility | Focus rings, ARIA tabs/roles, reduced motion, RTL-safe text | **Baseline done**; full audit remains RD-8 |
+| Accessibility | Focus rings, ARIA tabs/roles, reduced motion, RTL-safe text | **Audited 2026-12-16 (RD-8)**: axe (WCAG 2.1 A/AA plus best-practice) is clean in both themes across all four panels, the scene table, the command palette and the shortcuts dialog; keyboard traps, roving tablist, focusable tree rows and `unicode-bidi: plaintext` values are pinned by `tests/accessibility.spec.mjs`. Automated only: no NVDA/VoiceOver pass |
 | Tests | Committed Playwright suite (mock API, CI job `inspector UI`), ID and asset-contract checks | **Done** 2026-12-16; SPA stack migration remains RD-6 |
 | Stack | Embedded vanilla JS/CSS, no build step, CSP-safe, no external assets | **Current deliberate choice** (I-223); Preact/Solid/Vite migration deferred (RD-6) |
 
@@ -301,7 +301,7 @@ tree); cross-origin web frames stay opaque; Apple has no push events.
 | RD-5 | Documentation consolidation into `INSPECTOR.md`; retire old inspector docs | **Done 2026-12-14** | `TASK-INSPECTOR.md` and `INSPECTOR-NOTES.md` deleted; `REMAINING-TASKS.md` §1 moved here with non-inspector sections preserved |
 | RD-6 | Committed Playwright suite against the mock server + SPA stack migration (TypeScript/Preact-or-Solid/Vite) | **Partial 2026-12-16** | Playwright suite committed under `crates/impresario-master/tests/inspector-ui` and wired into CI (`inspector UI` job); the TypeScript/Preact-or-Solid/Vite migration is still open. Do not claim stack migration or device acceptance |
 | RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Open** | Re-run the device-first/attach/input checks below on the redesigned assets; record evidence paths; belongs with INS-R15 |
-| RD-8 | Accessibility audit (keyboard traps, focus order, screen-reader labels, RTL labels in details/tree) | **Open** | Baseline ARIA/focus/reduced-motion present; audit not yet performed |
+| RD-8 | Accessibility audit (keyboard traps, focus order, screen-reader labels, RTL labels in details/tree) | **Done 2026-12-16** | `tests/accessibility.spec.mjs`: axe scans in both themes (four panels, scene table, palette, shortcuts), Tab/Shift+Tab traps with Escape close and focus restore, tablist arrow/Home/End roving tabindex, focusable tree rows with `aria-selected`/`aria-level`/`aria-expanded`, labelled search inputs and raw-JSON region, contrast-token fixes, and RTL-safe (`unicode-bidi: plaintext`) names/values. Automated only: no screen-reader pass. PR #83 |
 | RD-9 | Visual-regression snapshots for the mock UI (dark/light, elements/locators/scenes/session, mobile) | **Open** | The Playwright suite is committed (RD-6 partial); visual fixtures still need a stable renderer/baseline policy and are not committed. Local captures exist only in ignored `target/inspector-smoke/` |
 
 ## 8. Inspector backlog (migrated from `REMAINING-TASKS.md` §1)
@@ -314,7 +314,7 @@ Open items first; completed items are kept as one-line evidence records.
 | INS-R7 | Android WebView bridge and Apple WKWebView bridge | **Partial**: same-origin web iframe traversal is CI-verified; Android/Apple WebView content is only in the platform accessibility tree. Bridges not implemented |
 | INS-R11 | Appium Inspector baseline and full device benchmark | **Deferred**: no Appium/device baseline available; only the mock core benchmark exists. Run on real hardware when available |
 | INS-R13 | Owner review of `CLI.md`, `WEB.md`, `MCP.md`, `INSPECTOR.md` | **Deferred**: owner review |
-| INS-R14 | Committed Playwright suite + SPA stack migration | **Partial** = RD-6. The suite lives in `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search and the full scene-authoring flow against the mock API), with `check-ids.mjs`/`check-assets.mjs`, and runs in the `inspector UI` CI job. The SPA stack migration remains open |
+| INS-R14 | Committed Playwright suite + SPA stack migration | **Partial** = RD-6. The suite lives in `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, the full scene-authoring flow and the RD-8 accessibility scan against the mock API), with `check-ids.mjs`/`check-assets.mjs`, and runs in the `inspector UI` CI job. The SPA stack migration remains open |
 | INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV and Apple TV passes 2026-12-13 (device-first attach, switching/activate, Home, Settings, Apple notifications `UNSUPPORTED_ACTION`, navigation follow I-230, tvOS type #66). Remaining: iOS/SpringBoard attach + switch + Settings/notifications, webOS/Tizen `APP_SWITCH_REQUIRES_ATTACH` re-attach check, web live URL switch, Android phone device-first attach and Android notifications/settings, then re-run the redesigned shell on the CI artifact |
 | INS-R2 | Shared sessions, leases, scheduler preemption | **Done** for file leases: `readonly`/`exclusive`/`block_run`, HTTP 409 `LEASE_READONLY`, status/SPA surfacing. Shared device sessions/resident scheduler out of scope |
 | INS-R3 | In-page push binding instead of polling | **Done**: ES5 `MutationObserver` + listeners → `Runtime.addBinding`; connector `Watch` long-poll; polling fallback |
@@ -373,7 +373,7 @@ Open items first; completed items are kept as one-line evidence records.
 ### 9.1 Static checks (committed, `npm run check`)
 
 - `node --check crates/impresario-master/src/inspector/assets/app.js` — pass.
-- `check-ids.mjs` — 110 `byId` refs, 115 HTML ids, no missing ids, no
+- `check-ids.mjs` — 110 `byId` refs, 123 HTML ids, no missing ids, no
   duplicates.
 - `check-assets.mjs` — the asset contract (D-pad markup/keys/bindings, Flutter
   banner, widget metadata, visual-region markup/logic/style) is preserved.
@@ -382,7 +382,7 @@ Open items first; completed items are kept as one-line evidence records.
 
 ### 9.2 Committed Playwright suite (mock API, `inspector UI` CI job)
 
-`crates/impresario-master/tests/inspector-ui` — **4 specs pass locally
+`crates/impresario-master/tests/inspector-ui` — **7 specs pass locally
 2026-12-16** against the real embedded assets and an in-memory mock of the
 inspector JSON API; no device, workspace or Rust build is touched.
 
@@ -398,9 +398,17 @@ inspector JSON API; no device, workspace or Rust build is touched.
   missing-column and ambiguous-column handling.
 - **Error rule:** zero `prompt()`/`confirm()` calls, zero page/console errors
   and exactly one deliberate `409 SCENE_CONFIRM_REQUIRED`.
+- **Accessibility (RD-8):** axe scans with WCAG 2.1 A/AA and best-practice
+  tags are empty in both themes for the four panels, the open scene table, the
+  palette and the shortcuts dialog; Tab/Shift+Tab stay inside both overlays,
+  Escape closes them and restores focus, palette Escape sends no device input;
+  the tablist supports arrows/Home/End with a roving tabindex; tree rows are
+  focusable and carry `aria-selected`/`aria-level`/`aria-expanded`; details and
+  session values are `unicode-bidi: plaintext`. Automated only; no
+  screen-reader pass is claimed.
 
 `npm run check` keeps the static checks next to the browser suite:
-`node --check`, the `byId`/HTML-id cross-check (110 refs, 115 ids, no missing
+`node --check`, the `byId`/HTML-id cross-check (110 refs, 123 ids, no missing
 or duplicates) and the asset-contract pins (D-pad, Flutter banner, widget
 metadata, visual fallback).
 
@@ -418,7 +426,11 @@ advisories `49482297737` passed. PR #76 merged as `9d5a288` on 2026-12-15.
 Asset tests in `crates/impresario-master/src/inspector/assets.rs` still pin the
 D-pad, Flutter banner, visual fallback and widget metadata strings (kept
 intact). The `inspector UI` job added 2026-12-16 is now part of the same
-aggregate gate. No device run is claimed; RD-7 remains.
+aggregate gate. PR #83 (accessibility) then passed PR CI `49741469156` (all
+jobs plus the aggregate; `inspector UI` 45 s), dependency review `49741469160`
+and Rust advisories `49741469103`; master CI `49743140340` and CodeQL
+`49743139785` passed at the squash commit `5f17a29`. No device run is claimed;
+RD-7 remains.
 
 ### 9.4 Commands to reproduce
 
@@ -453,16 +465,31 @@ are historical references, not a second spec.
 - **Playwright suite committed (2026-12-16):** the browser regression moved from
   the ignored `target/inspector-smoke/` harness into
   `crates/impresario-master/tests/inspector-ui` and runs in the new
-  `inspector UI` CI job (part of the aggregate gate). Four specs cover shell
-  boot/tabs/session/scene-panel layout, `Ctrl+K` palette, `?`/`Escape`
+  `inspector UI` CI job (part of the aggregate gate). Four base specs cover
+  shell boot/tabs/session/scene-panel layout, `Ctrl+K` palette, `?`/`Escape`
   shortcuts, `/` search with `Shift+Esc` clear, and the full dialog-free scene
-  flow; `npm run check` keeps the syntax, id (110/115) and asset-contract
+  flow; `npm run check` keeps the syntax, id (110/123) and asset-contract
   checks. The suite found and fixed two inert keyboard paths: `Escape` now
   closes the shortcuts dialog and restores focus, and `Shift+Esc` clears the
   element search from the focused filter. PR #81 merged as `c4e7cd1`; PR CI
   `49735553750` passed all jobs plus the aggregate (new job 1m0s); dependency
   review `49735553748` and Rust advisories `49735553776` passed. The SPA stack
   migration remains RD-6.
+- **Accessibility audit done (RD-8, 2026-12-16):** axe (WCAG 2.1 A/AA plus
+  best-practice) scans are clean in both themes for all four panels, the open
+  scene table, the command palette and the shortcuts dialog. The audit fixed
+  contrast failures in both themes (24 nodes in the initial light scan, 15 in
+  the initial dark scan; raised `--text-3` and
+  `--accent-strong`, dark text on the primary hover), added a `sr-only` `h1`
+  inside `main`, tab ids with `aria-controls`/`aria-labelledby`, labelled
+  search inputs and raw-JSON region, a labelled row-actions header, a focusable
+  tree with per-row ARIA state and Home/End, palette focus restore plus
+  `stopPropagation` so Escape no longer reaches the global Back key, Tab traps
+  in both overlays, and `unicode-bidi: plaintext` details/session values. The
+  new `tests/accessibility.spec.mjs` pins all of it; 7/7 specs pass locally.
+  PR #83 merged as `5f17a29`; PR CI `49741469156` passed all jobs plus the
+  aggregate; master CI `49743140340` and CodeQL `49743139785` passed.
+  Automated only: no screen-reader pass, no device run.
 - **Redesign merged:** the app shell, design tokens/Dark+Light, tabbed
   inspector (Elements/Locators/Scenes/Session), details tabs, command palette,
   shortcuts dialog, session diagnostics, responsive/collapsed sidebar,
@@ -474,16 +501,25 @@ are historical references, not a second spec.
   no longer carries the inspector section; `AGENTS.md` and status references
   point here.
 - **Verified locally (2026-12-16):** `npm ci`, `npm run check` and `npm test`
-  (4/4 specs, ~4.4 s) in the committed suite; the #76 local 16-check smoke and
+  (7/7 specs, ~13 s) in the committed suite; the #76 local 16-check smoke and
   both-theme captures remain historical evidence in the ignored `target/` tree.
-  **CI:** PR run `49735553750` passed all jobs and the aggregate; the #76 gate
-  was `49482297437` at `d39f001`. No device run yet; RD-7 remains.
+  **CI:** PR run `49735553750` (suite) and `49741469156` (accessibility) passed
+  all jobs and the aggregate; the #76 gate was `49482297437` at `d39f001`. No
+  device run yet; RD-7 remains.
 - **Sequencing:** `REMAINING-TASKS.md` is blocked on hardware/credentials/owner
-  input; pick up RD-9 (visual snapshots on the committed suite), then RD-8
-  (accessibility audit) and RD-7 (device pass), plus INS-R1/R7/R11/R13/R15.
+  input; pick up RD-9 (visual snapshots on the committed suite) and RD-7
+  (device pass), plus INS-R1/R7/R11/R13/R15.
 
 ## 12. Change log
 
+- **2026-12-16 (accessibility):** RD-8 audit and regression, branch
+  `inspector-accessibility-20261216`, PR #83, merged as `5f17a29`:
+  `tests/accessibility.spec.mjs` (axe in both themes, focus traps, tablist and
+  tree keyboard, RTL values), contrast token fixes, ARIA landmarks/labels and
+  dialog focus restore. Local 7/7 specs; PR CI `49741469156` passed all jobs
+  plus the aggregate (dependency review `49741469160`, Rust advisories
+  `49741469103`); master CI `49743140340` and CodeQL `49743139785` passed. No
+  device run; automated checks only, no screen-reader pass.
 - **2026-12-16:** committed Playwright suite (branch
   `inspector-playwright-20261216`, PR #81, merged as `c4e7cd1`): four specs
   against the mock API, static checks, `inspector UI` CI job, keyboard fixes
