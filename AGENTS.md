@@ -197,8 +197,24 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-15)
+## Current state (last updated 2026-12-16)
 
+- **Inspector Playwright suite (2026-12-16, PR #81 `c4e7cd1`):** the browser
+  regression moved from the ignored `target/inspector-smoke/` harness into
+  `crates/impresario-master/tests/inspector-ui` and runs in the new
+  `inspector UI` CI job, which is part of the aggregate gate. Four specs cover
+  shell boot/tabs/session/scene-panel layout, `Ctrl+K` palette, `?`/`Escape`
+  shortcuts, `/` search with `Shift+Esc` clear, and the full dialog-free scene
+  flow (preview -> commit -> verify, fill/replace/rename/remove/undo, new
+  scene, missing/ambiguous columns, zero `prompt()`/`confirm()`, one deliberate
+  409). `npm run check` keeps `node --check`, the 110/115 id cross-check and
+  the asset-contract pins. The suite found and fixed two inert keyboard paths:
+  `Escape` now closes the shortcuts dialog (restoring focus) and `Shift+Esc`
+  clears the element search from the focused filter. PR CI `49735553750`
+  passed all jobs plus the aggregate (new job 1m0s); dependency review
+  `49735553748` and Rust advisories `49735553776` passed; master CI
+  `49737172076` and CodeQL `49737172014` passed at `c4e7cd1`. Local evidence:
+  clean `npm ci`, `npm run check`, `npm test` 4/4 in ~4.4 s. No device run.
 - **Verified:** the inspector P0 merged through the protected gate: #44
   (`173d0de`, final head `fd33712`) and the Dependabot Gradle group #46
   (`f79844a`). #44 passed CI `49006848299` (all jobs plus the aggregate),
@@ -342,20 +358,24 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   API, plus dark/light captures in the ignored `target/inspector-smoke/`. CI run
   `49482297437` at `d39f001` passed all jobs and the aggregate gate; dependency
   review `49482297489` and Rust advisories `49482297737` passed. No device run
-  yet: committed Playwright and the SPA stack migration remain INS-R14/RD-6, and
-  the redesigned shell still needs a CI-artifact device pass (RD-7).
-- **Working tree:** the inspector redesign and doc consolidation (`9d5a288`)
-  and the tvOS history typing fix (`afef856`) are merged on `master`; this
-  docs follow-up records the #78 merge and CI evidence. The only intentionally
-  untracked file remains `logos/impresario-big.png`.
+  yet: the SPA stack migration remains INS-R14/RD-6, and the redesigned shell
+  still needs a CI-artifact device pass (RD-7); the Playwright suite half of
+  INS-R14 landed in #81.
+- **Working tree:** the Playwright suite (#81 `c4e7cd1`), the inspector
+  redesign (`9d5a288`) and the tvOS history typing fix (`afef856`) are merged
+  on `master`; this docs follow-up records the #81 merge and CI evidence. The
+  only intentionally untracked file remains `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
-  `INSPECTOR.md` (INS-R1/R7/R11/R13/R14/R15 and RD-6..RD-9). INS-R15 still needs
-  the iOS/SpringBoard check, webOS/Tizen re-attach, the web switch, Android
+  `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-6/RD-7/RD-8/RD-9). RD-6 is
+  reduced to the SPA stack migration; INS-R15 still needs the iOS/SpringBoard
+  check, webOS/Tizen re-attach, the web switch, Android
   notifications/settings, and a device pass on the redesigned shell.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile and screenshot gaps above still apply.
-- **Next:** run the remaining INS-R15 checks (iOS/SpringBoard, webOS/Tizen
-  re-attach, web switch, Android system panels); clear the SEC-R3 migrations
-  and the SEC-R4/SEC-R5 upstream blockers (including rsa #31) before removing
-  any Dependabot ignore or audit allowlist entry.
+- **Next:** commit visual-regression snapshots on the Playwright suite (RD-9),
+  then the accessibility audit (RD-8) and the device pass (RD-7); run the
+  remaining INS-R15 checks (iOS/SpringBoard, webOS/Tizen re-attach, web switch,
+  Android system panels). Clear the SEC-R3 migrations and the SEC-R4/SEC-R5
+  upstream blockers (including rsa #31) before removing any Dependabot ignore
+  or audit allowlist entry.
