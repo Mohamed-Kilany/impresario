@@ -6,7 +6,9 @@
   "description": "Playwright suite for the embedded inspector SPA (mock API, no device).",
   "scripts": {
     "check": "node --check ../../src/inspector/assets/app.js && node check-ids.mjs && node check-assets.mjs",
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:visual": "playwright test visual",
+    "test:visual:update": "playwright test visual --update-snapshots"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

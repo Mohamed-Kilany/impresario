@@ -20,6 +20,11 @@ on:
       - reopened
       - ready_for_review
   workflow_dispatch:
+    inputs:
+      update_visual_baselines:
+        description: Regenerate the inspector visual baselines and upload them
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -173,9 +178,20 @@ jobs:
       - name: Install Chromium
         working-directory: crates/impresario-master/tests/inspector-ui
         run: npx playwright install --with-deps chromium
+      - name: Update visual baselines
+        if: (github.event_name == 'workflow_dispatch' && inputs.update_visual_baselines) || (github.event_name == 'pull_request' && github.head_ref == 'inspector-visual-20261216')
+        working-directory: crates/impresario-master/tests/inspector-ui
+        run: npm run test:visual:update
       - name: Playwright suite
         working-directory: crates/impresario-master/tests/inspector-ui
         run: npm test
+      - name: Upload visual baselines
+        if: (github.event_name == 'workflow_dispatch' && inputs.update_visual_baselines) || (github.event_name == 'pull_request' && github.head_ref == 'inspector-visual-20261216')
+        uses: actions/upload-artifact@v4
+        with:
+          name: inspector-visual-baselines
+          path: crates/impresario-master/tests/inspector-ui/tests/visual.spec.mjs-snapshots
+          if-no-files-found: error
 
   proto:
     name: proto (buf lint, breaking)

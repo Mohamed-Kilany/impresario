@@ -26,6 +26,13 @@ replacement for the old ignored `target/inspector-smoke/` harness.
   `aria-level` / `aria-expanded`, and RTL-safe (`unicode-bidi: plaintext`)
   names and values. Automated only: no screen-reader (NVDA/VoiceOver) pass is
   claimed.
+- `tests/visual.spec.mjs` — the RD-9 visual baselines: the four panels in light
+  and dark, the command palette and shortcuts dialog, and the narrow stacked
+  layout (top capture plus an inspector element capture). PNG baselines live in
+  `tests/visual.spec.mjs-snapshots/` and are generated on the CI
+  `ubuntu-latest` runner with the pinned Chromium; non-Linux local runs skip
+  them. Animations and reduced motion are disabled, the pointer is parked and
+  focus is cleared before each capture.
 
 `check-ids.mjs` and `check-assets.mjs` keep the static contract checks (every
 `byId()` exists, no duplicate HTML ids, D-pad/Flutter/visual-fallback strings)
@@ -43,3 +50,15 @@ npm test                          # Playwright suite
 
 CI runs the same steps in the `inspector UI` job; it is part of the aggregate
 `all checks` gate. These are mock-UI checks, not device acceptance.
+
+## Visual baselines
+
+The committed PNGs are Linux captures because text rasterization differs across
+platforms; a Windows or macOS local run skips the visual spec unless
+`IMPRESARIO_VISUAL_LOCAL=1` is set, which writes local `-win32`/`-darwin`
+captures for inspection only — never commit those. To regenerate the committed
+baselines, run the CI workflow manually with `update_visual_baselines` enabled
+(`gh workflow run ci.yml -f update_visual_baselines=true`), download the
+`inspector-visual-baselines` artifact, commit the updated `-linux.png` files and
+rerun CI so the comparison is verified. Baselines are otherwise only regenerated
+when a deliberate UI change or a Chromium/runner-image change requires it.

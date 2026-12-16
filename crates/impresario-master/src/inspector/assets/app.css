@@ -1045,11 +1045,11 @@ body.sidebar-collapsed #sidebar-toggle svg { transform: rotate(180deg); }
 @media (max-width: 860px) {
   html, body { overflow: auto; }
   .app-shell { min-height: 100vh; height: auto; }
-  .appbar { flex-wrap: wrap; height: auto; min-height: 54px; padding: 8px 12px; gap: 8px; }
+  .appbar { flex: 0 0 auto; flex-wrap: wrap; height: auto; min-height: 54px; padding: 8px 12px; gap: 8px; }
   .brand { min-width: 0; }
   .appbar-context { order: 3; width: 100%; flex-basis: 100%; }
   .workspace { display: flex; flex-direction: column; min-height: 0; }
-  .sidebar { position: static; width: 100%; box-shadow: none; border-right: 0; border-bottom: 1px solid var(--line); }
+  .sidebar { flex: 0 0 auto; position: static; width: 100%; box-shadow: none; border-right: 0; border-bottom: 1px solid var(--line); }
   .sidebar-scroll { max-height: 42vh; }
   body.sidebar-collapsed .workspace { display: flex; }
   .stage-column { min-height: 70vh; }
