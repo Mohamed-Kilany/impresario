@@ -113,6 +113,7 @@ const state = {
     paletteIndex: 0,
     paletteItems: [],
     shortcutsOpen: false,
+    shortcutsReturnFocus: null,
   },
 };
 
@@ -3652,6 +3653,7 @@ function activatePanel(name, options) {
 
 function openShortcuts() {
   state.ui.shortcutsOpen = true;
+  state.ui.shortcutsReturnFocus = document.activeElement;
   byId('shortcuts').hidden = false;
   byId('shortcuts-close').focus();
 }
@@ -3659,6 +3661,9 @@ function openShortcuts() {
 function closeShortcuts() {
   state.ui.shortcutsOpen = false;
   byId('shortcuts').hidden = true;
+  const previous = state.ui.shortcutsReturnFocus;
+  state.ui.shortcutsReturnFocus = null;
+  if (previous && typeof previous.focus === 'function' && previous.isConnected) previous.focus();
 }
 
 function paletteCommands() {
@@ -3852,6 +3857,14 @@ function bindUi() {
   byId('expand-all').addEventListener('click', expandAll);
   byId('collapse-all').addEventListener('click', collapseAll);
   byId('tree-filter').addEventListener('input', onFilterInput);
+  byId('tree-filter').addEventListener('keydown', (event) => {
+    // The documented Shift+Esc clear must work while the filter has focus;
+    // the global handler ignores keys typed into inputs.
+    if (event.key === 'Escape' && event.shiftKey) {
+      event.preventDefault();
+      clearTreeFilter();
+    }
+  });
   byId('tree').addEventListener('scroll', () => {
     window.requestAnimationFrame(renderTree);
   });
@@ -3987,7 +4000,14 @@ function bindUi() {
     observer.observe(byId('stage'));
   }
   document.addEventListener('keydown', (event) => {
-    if (state.ui.paletteOpen || state.ui.shortcutsOpen) return;
+    if (state.ui.paletteOpen) return;
+    if (state.ui.shortcutsOpen) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeShortcuts();
+      }
+      return;
+    }
     const key = event.key;
     if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === 'k') {
       event.preventDefault();
