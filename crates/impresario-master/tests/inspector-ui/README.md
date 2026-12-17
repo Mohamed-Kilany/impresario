@@ -1,10 +1,13 @@
 # Inspector UI suite (Playwright)
 
 Committed browser regression for the embedded Element Inspector SPA
-(`crates/impresario-master/src/inspector/assets/`). It runs the real assets
-against `mock-server.mjs`, an in-memory implementation of the inspector JSON
-API, so it needs no device, workspace or Rust build. This is the RD-6/INS-R14
-replacement for the old ignored `target/inspector-smoke/` harness.
+(`crates/impresario-master/src/inspector/assets/`). Those assets are generated
+by Vite from the TypeScript + Preact source in `crates/impresario-master/spa/`;
+edit `spa/` and run `npm run build` instead of hand-editing the generated
+`app.js`/`index.html`. The suite runs the real assets against `mock-server.mjs`,
+an in-memory implementation of the inspector JSON API, so it needs no device,
+workspace or Rust build. This is the RD-6/INS-R14 replacement for the old
+ignored `target/inspector-smoke/` harness.
 
 ## What it covers
 
@@ -36,20 +39,28 @@ replacement for the old ignored `target/inspector-smoke/` harness.
 
 `check-ids.mjs` and `check-assets.mjs` keep the static contract checks (every
 `byId()` exists, no duplicate HTML ids, D-pad/Flutter/visual-fallback strings)
-next to the browser tests.
+next to the browser tests; the checks accept the double-quoted literals that
+esbuild emits in the generated bundle.
 
 ## Local commands
 
 ```sh
-cd crates/impresario-master/tests/inspector-ui
+cd crates/impresario-master/spa
+npm ci
+npm run check                     # strict TypeScript (tsc --noEmit)
+npm run build                     # regenerate src/inspector/assets
+
+cd ../tests/inspector-ui
 npm ci
 npx playwright install chromium   # first run only
 npm run check                     # syntax + id + asset contract checks
 npm test                          # Playwright suite
 ```
 
-CI runs the same steps in the `inspector UI` job; it is part of the aggregate
-`all checks` gate. These are mock-UI checks, not device acceptance.
+CI runs the SPA `npm ci`/`npm run check`/`npm run build` steps and fails if the
+committed assets drift, then runs the same static checks and Playwright suite
+in the `inspector UI` job; it is part of the aggregate `all checks` gate. These
+are mock-UI checks, not device acceptance.
 
 ## Visual baselines
 

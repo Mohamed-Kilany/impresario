@@ -129,6 +129,21 @@ bundled into the runtime extension; the rest are build/test tooling.
 | `@types/vscode` | 1.85.0 | MIT | VS Code API types (pinned to `engines.vscode`) | chosen, build-only - I-136 |
 | `@types/node` | 20.19.43 | MIT | Node API types | chosen, build-only - I-136 |
 
+## Inspector SPA and UI test dependencies (npm)
+
+Direct dependencies from `crates/impresario-master/spa/package-lock.json` and
+`crates/impresario-master/tests/inspector-ui/package-lock.json`; the transitive
+trees are pinned by those locks. Only `preact` is bundled into the embedded
+inspector asset; the rest are build/test tooling and are not shipped.
+
+| Package | Version | License | Used for | Status |
+|---|---|---|---|---|
+| `preact` | 10.29.8 | MIT | runtime rendering for the embedded inspector SPA | chosen, shipped embedded - I-240 |
+| `typescript` | 5.9.3 | Apache-2.0 | strict type-checking (`tsc --noEmit`) | chosen, build-only - I-240 |
+| `vite` | 8.4.4 | MIT | build the flat embedded assets from `spa/` | chosen, build-only - I-240 |
+| `@playwright/test` | 1.66.0 | Apache-2.0 | mock-API browser regression and visual baselines | chosen, test-only - RD-6/RD-8/RD-9 |
+| `@axe-core/playwright` | 4.14.1 | **MPL-2.0** | automated axe accessibility scans in Playwright | chosen, test-only, unmodified - RD-8; not bundled or shipped |
+
 ## Managed payloads (ladder rung 2/3, TASK-2 §6.0)
 
 | Payload | Version | License | Used for | Status |
