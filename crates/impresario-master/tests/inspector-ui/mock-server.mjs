@@ -66,11 +66,11 @@ function scenarioAmbiguous() {
   ]);
 }
 
-const SCENARIOS = {
-  default: scenarioDefault,
-  missing: scenarioMissing,
-  ambiguous: scenarioAmbiguous,
-};
+const SCENARIOS = new Map([
+  ['default', scenarioDefault],
+  ['missing', scenarioMissing],
+  ['ambiguous', scenarioAmbiguous],
+]);
 
 function sourceOf(scene) {
   const lines = ['Scene: ' + scene.name, 'Platforms: ' + [...new Set(scene.columns.map((c) => c.platform))].join(', '), ''];
@@ -114,11 +114,13 @@ function createMockInspector() {
   const requests = [];
 
   function resetScenario(name) {
+    const factory = SCENARIOS.get(name);
+    if (!factory) throw new Error('unknown scenario');
     scenario = name;
     scenes = new Map();
     edits = new Map();
     undo = new Map();
-    const scene = SCENARIOS[name]();
+    const scene = factory();
     scenes.set(scene.path, scene);
     return scene;
   }
@@ -469,7 +471,7 @@ function createMockInspector() {
 
   function asset(res, file, type) {
     fs.readFile(path.join(ASSETS, file), (error, data) => {
-      if (error) return send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: error.message } });
+      if (error) return send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: 'asset not found' } });
       send(res, 200, data, type);
     });
   }
@@ -500,8 +502,8 @@ function createMockInspector() {
         const body = await readBody(req);
         resetScenario(body.name || 'default');
         return send(res, 200, { ok: true, scenario, scenes: [...scenes.values()] });
-      } catch (error) {
-        return send(res, 400, { ok: false, error: { code: 'BAD_REQUEST', message: String(error) } });
+      } catch {
+        return send(res, 400, { ok: false, error: { code: 'BAD_REQUEST', message: 'invalid scenario request' } });
       }
     }
 
@@ -631,7 +633,7 @@ function createMockInspector() {
         return send(res, 200, { ok: true, data: result });
       } catch (wrapped) {
         if (wrapped && wrapped.body) return sendError(res, wrapped);
-        return send(res, 400, { ok: false, error: { code: 'BAD_REQUEST', message: String(wrapped) } });
+        return send(res, 400, { ok: false, error: { code: 'BAD_REQUEST', message: 'invalid scene request' } });
       }
     }
     if (route === '/api/scenes/commit' && req.method === 'POST') {
@@ -639,7 +641,7 @@ function createMockInspector() {
         return send(res, 200, { ok: true, data: commit(await readBody(req)) });
       } catch (wrapped) {
         if (wrapped && wrapped.body) return sendError(res, wrapped);
-        return send(res, 400, { ok: false, error: { code: 'BAD_REQUEST', message: String(wrapped) } });
+        return send(res, 400, { ok: false, error: { code: 'BAD_REQUEST', message: 'invalid scene request' } });
       }
     }
     if (route === '/api/scenes/undo' && req.method === 'POST') {
@@ -647,7 +649,7 @@ function createMockInspector() {
         return send(res, 200, { ok: true, data: undoScene(await readBody(req)) });
       } catch (wrapped) {
         if (wrapped && wrapped.body) return sendError(res, wrapped);
-        return send(res, 400, { ok: false, error: { code: 'BAD_REQUEST', message: String(wrapped) } });
+        return send(res, 400, { ok: false, error: { code: 'BAD_REQUEST', message: 'invalid scene request' } });
       }
     }
 
