@@ -31,10 +31,11 @@ editors/vscode/out/
 editors/vscode/*.vsix
 editors/vscode/.vscode-test/
 
-# Inspector UI suite (Playwright, mock API)
+# Inspector UI suite and SPA build (Playwright/Vite, mock API)
 crates/impresario-master/tests/inspector-ui/node_modules/
 crates/impresario-master/tests/inspector-ui/test-results/
 crates/impresario-master/tests/inspector-ui/playwright-report/
+crates/impresario-master/spa/node_modules/
 
 # Reports and run artefacts
 /reports/

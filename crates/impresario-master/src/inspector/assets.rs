@@ -25,8 +25,8 @@ mod tests {
     fn dpad_and_keyboard_bindings_send_remote_keys() {
         assert!(APP_JS.contains(".dpad button[data-key]"));
         assert!(APP_JS.contains("sendKey(button.dataset.key)"));
-        assert!(APP_JS.contains("sendKey('back')"));
-        assert!(APP_JS.contains("sendKey('ok')"));
+        assert!(APP_JS.contains("sendKey(\"back\")"));
+        assert!(APP_JS.contains("sendKey(\"ok\")"));
         assert!(APP_JS.contains("sendKey(event.key.slice(5).toLowerCase())"));
         assert!(APP_JS.contains("FALLBACK_KEYS"));
     }
@@ -40,8 +40,8 @@ mod tests {
     #[test]
     fn flutter_banner_is_driven_by_snapshot_degradations() {
         assert!(APP_JS.contains("state.snapshot.degraded"));
-        assert!(APP_JS.contains("'FLUTTER_SEMANTICS_OFF'"));
-        assert!(APP_JS.contains("byId('flutter-banner')"));
+        assert!(APP_JS.contains("\"FLUTTER_SEMANTICS_OFF\""));
+        assert!(APP_JS.contains("byId(\"flutter-banner\")"));
         assert!(APP_JS.contains("Impresario.ensureSemantics()"));
     }
 

@@ -1,0 +1,19 @@
+{
+  "name": "impresario-inspector-spa",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TypeScript + Preact + Vite source for the embedded inspector SPA.",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "vite build",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "preact": "^10.29.8"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "vite": "^8.4.4"
+  }
+}
