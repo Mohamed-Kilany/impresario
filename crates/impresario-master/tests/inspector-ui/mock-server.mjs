@@ -66,12 +66,6 @@ function scenarioAmbiguous() {
   ]);
 }
 
-const SCENARIOS = new Map([
-  ['default', scenarioDefault],
-  ['missing', scenarioMissing],
-  ['ambiguous', scenarioAmbiguous],
-]);
-
 function sourceOf(scene) {
   const lines = ['Scene: ' + scene.name, 'Platforms: ' + [...new Set(scene.columns.map((c) => c.platform))].join(', '), ''];
   lines.push(['Piece', 'Index', ...scene.columns.map((c) => c.name)].join('\t'));
@@ -113,14 +107,19 @@ function createMockInspector() {
   let revSeq = 1;
   const requests = [];
 
+  // Literal branches keep scenario selection out of dynamic dispatch: the
+  // CodeQL js/unvalidated-dynamic-method-call query flags invoking a callable
+  // looked up with the request-controlled scenario name.
   function resetScenario(name) {
-    const factory = SCENARIOS.get(name);
-    if (!factory) throw new Error('unknown scenario');
+    let scene;
+    if (name === 'default') scene = scenarioDefault();
+    else if (name === 'missing') scene = scenarioMissing();
+    else if (name === 'ambiguous') scene = scenarioAmbiguous();
+    else throw new Error('unknown scenario');
     scenario = name;
     scenes = new Map();
     edits = new Map();
     undo = new Map();
-    const scene = factory();
     scenes.set(scene.path, scene);
     return scene;
   }
