@@ -2074,7 +2074,7 @@ function renderMatchList(container, matches) {
   if (!matches || !matches.length) return;
   const list = document.createElement('div');
   list.className = 'match-list';
-  for (const match of matches || []) {
+  for (const match of matches) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'match-link';
