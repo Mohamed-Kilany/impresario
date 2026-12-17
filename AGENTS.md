@@ -240,8 +240,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   with the asset-contract semantics intact. Local evidence (Windows, mock API
   only): `npm ci`, `npm run check`, `npm run build`, `node --check`,
   inspector-ui `npm run check` and `npm test` 7 passed / 2 visual skipped.
-  Counted local visual captures are not committed; Linux baselines/CI gate are
-  verified in CI. No device acceptance and no screen-reader pass.
+  PR #89 merged as `e15fbbb`: PR CI `50012264851` passed all jobs plus the
+  aggregate (`inspector UI` 1m0s, running the SPA checks and all 9 Playwright
+  tests including the Linux visual baselines), dependency review
+  `50012264327`, Rust advisories `50012264523`; master CI `50013723380` and
+  CodeQL `50013723456` passed. No device acceptance and no screen-reader pass.
 - **Inspector Playwright suite (2026-12-16, PR #81 `c4e7cd1`):** the browser
   regression moved from the ignored `target/inspector-smoke/` harness into
   `crates/impresario-master/tests/inspector-ui` and runs in the new
@@ -454,9 +457,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   in #85.
 - **Working tree:** the Playwright suite (#81 `c4e7cd1`), accessibility audit
   (#83 `5f17a29`), visual baselines (#85 `d0c9f92`), the inspector redesign
-  (`9d5a288`) and the tvOS history typing fix (`afef856`) are merged on
-  `master`; this docs follow-up records the #85 merge and CI evidence. The
-  only intentionally untracked file remains `logos/impresario-big.png`.
+  (`9d5a288`), the tvOS history typing fix (`afef856`), the RD-6 SPA stack
+  migration (#89 `e15fbbb`) and security #87 (`70aa19c`)/#88 (`5a263cf`) are
+  merged on `master`; this docs follow-up records the #89 merge, CI evidence
+  and the Dec 17 security state. The only intentionally untracked file remains
+  `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
   iOS/SpringBoard check, webOS/Tizen re-attach, the web switch, Android
