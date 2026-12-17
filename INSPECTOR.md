@@ -521,8 +521,12 @@ are historical references, not a second spec.
   analyzes the TS/TSX sources. Local evidence (Windows, mock API only):
   `npm ci`, `npm run check`, `npm run build`, `node --check`, inspector-ui
   `npm run check` (110 refs / 123 ids, asset contract PASS) and `npm test`
-  (7 passed, 2 visual skipped on Windows). No device acceptance and no
-  screen-reader pass.
+  (7 passed, 2 visual skipped on Windows). PR #89 merged as `e15fbbb`; PR CI
+  `50012264851` passed all jobs plus the aggregate (`inspector UI` 1m0s,
+  running the SPA typecheck/build/stale-asset checks and all 9 Playwright
+  tests including the Linux visual baselines), dependency review
+  `50012264327`, Rust advisories `50012264523`; master CI `50013723380` and
+  CodeQL `50013723456` passed. No device acceptance and no screen-reader pass.
 - **Playwright suite committed (2026-12-16):** the browser regression moved from
   the ignored `target/inspector-smoke/` harness into
   `crates/impresario-master/tests/inspector-ui` and runs in the new
@@ -535,7 +539,8 @@ are historical references, not a second spec.
   element search from the focused filter. PR #81 merged as `c4e7cd1`; PR CI
   `49735553750` passed all jobs plus the aggregate (new job 1m0s); dependency
   review `49735553748` and Rust advisories `49735553776` passed. The SPA stack
-  migration completed under RD-6 on 2026-12-17 (I-240, PR #89).
+  migration completed under RD-6 on 2026-12-17 (I-240, PR #89 merged as
+  `e15fbbb`).
 - **Accessibility audit done (RD-8, 2026-12-16):** axe (WCAG 2.1 A/AA plus
   best-practice) scans are clean in both themes for all four panels, the open
   scene table, the command palette and the shortcuts dialog. The audit fixed
@@ -597,8 +602,12 @@ are historical references, not a second spec.
   and `spa/node_modules`, quote-style updates in the ID/asset checks, I-240 amending
   I-223. Local Windows evidence: `npm ci`, `npm run check` (0 TypeScript errors),
   `npm run build`, `node --check`, inspector-ui `npm run check` (110 refs /
-  123 ids) and `npm test` (7 passed, 2 visual skipped). Mock-UI only; no device
-  run and no screen-reader pass.
+  123 ids) and `npm test` (7 passed, 2 visual skipped). Merged as `e15fbbb`;
+  PR CI `50012264851` passed the SPA checks and all 9 Playwright tests
+  (including the Linux visual baselines) plus the aggregate, dependency review
+  `50012264327` and Rust advisories `50012264523` passed, and master CI
+  `50013723380`/CodeQL `50013723456` passed at `e15fbbb`. Mock-UI only; no
+  device run and no screen-reader pass.
 - **2026-12-16 (visual baselines):** RD-9, branch `inspector-visual-20261216`,
   PR #85, merged as `d0c9f92`: `tests/visual.spec.mjs` with 14 CI-generated
   Linux baselines, a `workflow_dispatch` baseline-update input, the mock

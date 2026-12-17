@@ -398,8 +398,12 @@ literals (110 refs / 123 ids); `check-assets.mjs` and Rust `assets.rs` pins use
 the generated double-quoted literals with the same semantics. Local evidence
 (Windows, mock API only) on 2026-12-17: `npm ci`, `npm run check` (0 TypeScript
 errors), `npm run build`, `node --check`, inspector-ui `npm run check` and
-`npm test` (7 passed, 2 visual skipped). PR #89. Mock-UI only: no device
-acceptance and no screen-reader pass.
+`npm test` (7 passed, 2 visual skipped). PR #89 merged as `e15fbbb`; PR CI
+`50012264851` passed all jobs plus the aggregate (`inspector UI` 1m0s, running
+the SPA checks and all 9 Playwright tests including the Linux visual
+baselines), dependency review `50012264327`, Rust advisories `50012264523`;
+master CI `50013723380` and CodeQL `50013723456` passed at `e15fbbb`. Mock-UI
+only: no device acceptance and no screen-reader pass.
 
 ## Dependabot rescan (2026-12-16)
 
