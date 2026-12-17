@@ -12,7 +12,9 @@ const assets = process.env.INSPECTOR_UI_ASSETS_DIR
 const js = fs.readFileSync(path.join(assets, 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(assets, 'index.html'), 'utf8');
 
-const refs = new Set([...js.matchAll(/byId\('([^']+)'\)/g)].map((match) => match[1]));
+// Accept either quote style because the Vite/esbuild bundle normalizes string
+// literals to double quotes while the TypeScript source uses single quotes.
+const refs = new Set([...js.matchAll(/byId\(['"]([^'"]+)['"]\)/g)].map((match) => match[1]));
 const htmlIds = new Set([...html.matchAll(/id="([^"]+)"/g)].map((match) => match[1]));
 const missing = [...refs].filter((id) => !htmlIds.has(id));
 const duplicates = [...html.matchAll(/id="([^"]+)"/g)]

@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impresario Inspector</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="app-shell">
+  <header class="appbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/><path d="m9 9 2 2-2 2M13 13h3"/></svg>
+      </span>
+      <span class="brand-name">Impresario</span>
+      <span class="brand-product">Inspector</span>
+    </div>
+    <div class="appbar-context" aria-label="Session summary">
+      <span id="attach-status" class="status-pill">disconnected</span>
+      <span class="context-divider" aria-hidden="true"></span>
+      <span id="topbar-device" class="context-primary">No device</span>
+      <span id="topbar-app" class="context-secondary"></span>
+      <span id="rev" class="context-rev"></span>
+    </div>
+    <div class="appbar-actions">
+      <button id="palette-open" class="button button-ghost command-button" type="button" title="Command palette (Ctrl+K)">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <span>Commands</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <button id="theme-toggle" class="icon-button" type="button" title="Toggle colour theme" aria-label="Toggle colour theme">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/><circle cx="12" cy="12" r="4"/></svg>
+      </button>
+      <button id="shortcuts-open" class="icon-button" type="button" title="Keyboard shortcuts" aria-label="Keyboard shortcuts">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.2c-.6.3-1 .9-1 1.6V14"/><path d="M12 17.5h.01"/></svg>
+      </button>
+      <span class="appbar-divider" aria-hidden="true"></span>
+      <label class="check freeze-toggle" title="Pause live updates (F)">
+        <input type="checkbox" id="freeze">
+        <span class="switch" aria-hidden="true"></span>
+        <span>Freeze</span>
+      </label>
+      <button id="refresh" class="button button-secondary" type="button" title="Refresh snapshot and screenshot">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg>
+        <span>Refresh</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <h1 class="sr-only">Impresario Inspector</h1>
+    <aside class="sidebar" id="sidebar" aria-label="Device and remote controls">
+      <div class="sidebar-scroll">
+        <section class="side-section">
+          <div class="section-heading">
+            <h2>Connection</h2>
+            <button id="sidebar-toggle" class="icon-button compact" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
+            </button>
+          </div>
+          <label class="field" for="device-select">
+            <span>Device</span>
+            <select id="device-select" aria-label="Device"></select>
+          </label>
+          <div class="button-row">
+            <button id="attach" class="button button-primary" type="button">Attach</button>
+            <button id="detach" class="button button-secondary" type="button">Detach</button>
+          </div>
+          <label class="field" for="app-select">
+            <span>Application</span>
+            <select id="app-select" aria-label="App"></select>
+          </label>
+          <div class="app-actions" aria-label="Application actions">
+            <button id="app-open" class="button button-secondary small" type="button" disabled>Launch</button>
+            <button id="app-activate" class="button button-secondary small" type="button" disabled>Activate</button>
+            <button id="app-terminate" class="button button-secondary small" type="button" disabled>Terminate</button>
+            <button id="app-background" class="button button-secondary small" type="button" disabled hidden>Home</button>
+            <button id="system-notifications" class="button button-secondary small" type="button" disabled hidden>Notifications</button>
+            <button id="system-settings" class="button button-secondary small" type="button" disabled hidden>Settings</button>
+          </div>
+          <div id="device-meta" class="device-meta">No device attached.</div>
+        </section>
+
+        <section class="side-section">
+          <div class="section-heading"><h2>Remote</h2><span class="hint">D-pad keys</span></div>
+          <div class="dpad" aria-label="Remote keys">
+            <button type="button" data-key="up" title="D-pad up" aria-label="D-pad up">▲</button>
+            <button type="button" data-key="left" title="D-pad left" aria-label="D-pad left">◀</button>
+            <button type="button" data-key="ok" title="OK / Enter" aria-label="OK">OK</button>
+            <button type="button" data-key="right" title="D-pad right" aria-label="D-pad right">▶</button>
+            <button type="button" data-key="down" title="D-pad down" aria-label="D-pad down">▼</button>
+            <button type="button" data-key="back" title="Back" aria-label="Back">Back</button>
+            <button type="button" data-key="home" title="Home" aria-label="Home">Home</button>
+          </div>
+          <div class="key-row">
+            <label class="sr-only" for="key-select">Remote key</label>
+            <select id="key-select" aria-label="Remote key"></select>
+            <button id="send-key" class="button button-secondary" type="button">Send key</button>
+          </div>
+        </section>
+
+        <section class="side-section">
+          <div class="section-heading"><h2>Shortcuts</h2></div>
+          <ul class="shortcut-list">
+            <li><span>Command palette</span><kbd>Ctrl K</kbd></li>
+            <li><span>Search elements</span><kbd>/</kbd></li>
+            <li><span>Freeze / unfreeze</span><kbd>F</kbd></li>
+            <li><span>Navigate tree</span><kbd>↑ ↓</kbd></li>
+            <li><span>Back key</span><kbd>Esc</kbd></li>
+            <li><span>OK key</span><kbd>Ctrl ↵</kbd></li>
+          </ul>
+        </section>
+      </div>
+    </aside>
+
+    <section class="stage-column" aria-label="Device screen">
+      <div class="stage-toolbar">
+        <div class="stage-heading">
+          <span class="live-indicator" id="live-indicator" aria-hidden="true"></span>
+          <div class="stage-titles">
+            <span id="stage-device-title" class="stage-device-title">No device attached</span>
+            <span id="stage-app-title" class="stage-app-title"></span>
+          </div>
+        </div>
+        <div class="stage-tools">
+          <span id="frame-meta" class="frame-meta"></span>
+          <button id="stage-center" class="icon-button compact" type="button" title="Centre the device screen" aria-label="Centre the device screen">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="stage-viewport" id="stage-viewport">
+        <div id="stage" class="stage">
+          <img id="screenshot" alt="Device screen" draggable="false">
+          <canvas id="overlay" aria-hidden="true"></canvas>
+          <div id="stage-empty" class="empty stage-empty">Attach a device to inspect its screen.</div>
+        </div>
+      </div>
+
+      <div class="stage-banners">
+        <div id="lease-banner" class="banner warn" role="status" hidden></div>
+        <div id="flutter-banner" class="banner warn" role="status" hidden></div>
+        <div id="visual-banner" class="banner warn" role="status" hidden></div>
+      </div>
+
+      <div class="control-deck">
+        <div class="control-group" aria-label="Element actions">
+          <button id="tap-selected" class="button button-primary" type="button" title="Tap the selected element">Tap element</button>
+          <button id="region-toggle" class="button button-secondary" type="button" aria-pressed="false" title="Drag a visual region when no accessibility node exists">Region</button>
+        </div>
+        <span class="control-divider" aria-hidden="true"></span>
+        <div class="control-group" aria-label="Scroll actions">
+          <button id="scroll-up" class="icon-button" type="button" title="Scroll up" aria-label="Scroll up">↑</button>
+          <button id="scroll-down" class="icon-button" type="button" title="Scroll down" aria-label="Scroll down">↓</button>
+          <button id="scroll-left" class="icon-button" type="button" title="Scroll left" aria-label="Scroll left">←</button>
+          <button id="scroll-right" class="icon-button" type="button" title="Scroll right" aria-label="Scroll right">→</button>
+        </div>
+        <span class="control-divider" aria-hidden="true"></span>
+        <div class="control-group grow" aria-label="Text input">
+          <label class="sr-only" for="type-text">Text to type</label>
+          <input id="type-text" class="type-input" placeholder="Text to type into the selected field" autocomplete="off">
+          <button id="send-type" class="button button-secondary" type="button">Type</button>
+        </div>
+        <span id="input-status" class="input-status" role="status"></span>
+      </div>
+    </section>
+
+    <aside class="inspector-panel" aria-label="Inspector">
+      <div class="panel-tabs" role="tablist" aria-label="Inspector panels">
+        <button class="panel-tab is-active" type="button" role="tab" id="tab-elements" aria-controls="panel-elements" aria-selected="true" data-panel-tab="elements">Elements</button>
+        <button class="panel-tab" type="button" role="tab" id="tab-locators" aria-controls="panel-locators" aria-selected="false" tabindex="-1" data-panel-tab="locators">Locators</button>
+        <button class="panel-tab" type="button" role="tab" id="tab-scenes" aria-controls="panel-scenes" aria-selected="false" tabindex="-1" data-panel-tab="scenes">Scenes</button>
+        <button class="panel-tab" type="button" role="tab" id="tab-session" aria-controls="panel-session" aria-selected="false" tabindex="-1" data-panel-tab="session">Session</button>
+      </div>
+      <div class="panel-body">
+        <section class="panel-pane is-active" id="panel-elements" data-panel="elements" role="tabpanel" aria-labelledby="tab-elements">
+          <div class="tree-toolbar">
+            <div class="search-field">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input id="tree-filter" type="search" aria-label="Search elements" placeholder="Search role, name, text or locator" autocomplete="off">
+              <button id="tree-filter-clear" class="search-clear" type="button" title="Clear search" aria-label="Clear search" hidden>×</button>
+            </div>
+            <button id="expand-all" class="icon-button compact" type="button" title="Expand all" aria-label="Expand all">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 9l5 5 5-5"/><path d="M7 4h10"/></svg>
+            </button>
+            <button id="collapse-all" class="icon-button compact" type="button" title="Collapse all" aria-label="Collapse all">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 15l5-5 5 5"/><path d="M7 20h10"/></svg>
+            </button>
+          </div>
+          <div class="tree-head">
+            <h2>Accessibility tree</h2>
+            <span id="tree-count" class="tree-count" aria-live="polite"></span>
+          </div>
+          <div id="tree" class="tree" role="tree" tabindex="0" aria-label="Accessibility tree"></div>
+          <div class="details-section">
+            <div class="details-head">
+              <h2>Selection</h2>
+              <span id="details-breadcrumb" class="details-breadcrumb"></span>
+            </div>
+            <div id="details" class="details">Nothing selected.</div>
+          </div>
+        </section>
+
+        <section class="panel-pane" id="panel-locators" data-panel="locators" role="tabpanel" aria-labelledby="tab-locators">
+          <div class="pane-scroll">
+            <div class="locator-builder">
+              <label class="field" for="locator-input">
+                <span>Locator</span>
+                <input id="locator-input" placeholder="role=button[name=&quot;Play&quot;]" autocomplete="off" spellcheck="false">
+              </label>
+              <div class="button-row">
+                <button id="resolve" class="button button-primary" type="button">Resolve</button>
+                <button id="verify" class="button button-secondary" type="button">Verify</button>
+                <button id="clear-matches" class="button button-ghost" type="button">Clear</button>
+              </div>
+              <p class="pane-hint">One grammar for the inspector, runner, LSP and MCP: <code>role=</code>, <code>text=</code>, <code>testid=</code>, <code>within(...)</code> and <code>&gt;&gt;</code> chains.</p>
+              <div id="locator-result" class="result" role="status"></div>
+            </div>
+            <div class="section-heading">
+              <h2>Locator candidates</h2>
+              <span class="hint">Ranked for the selection</span>
+            </div>
+            <div id="suggestions" class="suggestions"></div>
+          </div>
+        </section>
+
+        <section class="panel-pane" id="panel-scenes" data-panel="scenes" role="tabpanel" aria-labelledby="tab-scenes">
+          <section id="scene-dock" class="scene-dock" aria-label="Scene authoring">
+            <div class="pane-scroll">
+              <div class="scene-dock-head">
+                <div>
+                  <h2>Scene authoring</h2>
+                  <p class="pane-hint">Select an element, confirm the locator and row, preview the diff, then commit.</p>
+                </div>
+                <span id="scene-status" class="status-pill" hidden></span>
+              </div>
+
+              <label class="field" for="scene-search">Target scene
+                <div class="input-row">
+                  <input id="scene-search" list="scene-list" placeholder="Search scenes or type a path" autocomplete="off" spellcheck="false">
+                  <datalist id="scene-list"></datalist>
+                  <button id="scene-open" class="button button-primary" type="button">Open</button>
+                </div>
+              </label>
+              <div class="button-row">
+                <button id="scene-new-toggle" class="button button-secondary small" type="button">New scene…</button>
+                <button id="scene-reload" class="button button-secondary small" type="button">Reload</button>
+              </div>
+
+              <div id="scene-create" class="scene-create" hidden>
+                <div class="scene-create-title">New scene</div>
+                <label class="field">Path
+                  <input id="scene-new-path" placeholder="scenes/new.scene" autocomplete="off" spellcheck="false">
+                </label>
+                <label class="field">Name
+                  <input id="scene-new-name" placeholder="Scene name" autocomplete="off">
+                </label>
+                <label class="field">Platform columns
+                  <input id="scene-new-platforms" placeholder="android, tizen" autocomplete="off" spellcheck="false">
+                </label>
+                <div class="button-row">
+                  <button id="scene-create-confirm" class="button button-primary" type="button">Create scene</button>
+                  <button id="scene-create-cancel" class="button button-secondary" type="button">Cancel</button>
+                </div>
+              </div>
+
+              <div id="scene-meta" class="meta scene-meta">No scene open.</div>
+
+              <div id="composer" class="composer" hidden>
+                <div class="composer-step">
+                  <div class="composer-step-head">
+                    <span class="step-no">1</span>
+                    <div>
+                      <div class="step-title">Element</div>
+                      <div id="composer-selection" class="composer-selection">Select an element in the tree or on the screenshot.</div>
+                    </div>
+                  </div>
+                  <label class="field" for="composer-locator">Locator
+                    <input id="composer-locator" placeholder="role=button[name=&quot;Play&quot;]" autocomplete="off" spellcheck="false">
+                  </label>
+                  <div id="composer-suggestions" class="composer-suggestions"></div>
+                  <div id="composer-locator-state" class="result" role="status"></div>
+                </div>
+
+                <div class="composer-step">
+                  <div class="composer-step-head">
+                    <span class="step-no">2</span>
+                    <div>
+                      <div class="step-title">Row</div>
+                      <div id="composer-row-state" class="muted"></div>
+                    </div>
+                  </div>
+                  <div class="segmented" role="group" aria-label="Row target">
+                    <button id="composer-row-new" class="segment is-active" type="button">New row</button>
+                    <button id="composer-row-existing" class="segment" type="button">Existing row</button>
+                  </div>
+                  <label class="field" id="composer-row-field" for="composer-row">Piece name
+                    <input id="composer-row" placeholder="Piece name" autocomplete="off">
+                  </label>
+                  <div id="composer-existing" class="composer-existing" hidden>
+                    <input id="composer-row-filter" type="search" aria-label="Search existing pieces" placeholder="Search existing pieces" autocomplete="off">
+                    <div id="composer-rows" class="composer-rows" role="listbox" aria-label="Existing rows"></div>
+                  </div>
+                </div>
+
+                <div class="composer-step">
+                  <div class="composer-step-head">
+                    <span class="step-no">3</span>
+                    <div>
+                      <div class="step-title">Column</div>
+                      <div id="composer-column-state" class="muted"></div>
+                    </div>
+                  </div>
+                  <div id="composer-columns" class="composer-columns"></div>
+                </div>
+
+                <div id="composer-diff" class="composer-diff" hidden></div>
+                <div class="button-row composer-actions">
+                  <button id="composer-preview" class="button button-primary" type="button">Preview diff</button>
+                  <button id="composer-commit" class="button button-primary" type="button" hidden>Commit</button>
+                  <button id="composer-discard" class="button button-secondary" type="button" hidden>Discard</button>
+                </div>
+                <div id="composer-message" class="result" role="status"></div>
+              </div>
+
+              <details id="scene-table-wrap" class="scene-table-wrap">
+                <summary>Scene table <span id="scene-table-count" class="muted"></span></summary>
+                <div id="scene-table" class="scene-table"></div>
+              </details>
+
+              <div id="scene-actions" class="button-row scene-actions"></div>
+            </div>
+          </section>
+        </section>
+
+        <section class="panel-pane" id="panel-session" data-panel="session" role="tabpanel" aria-labelledby="tab-session">
+          <div class="pane-scroll session-panel">
+            <div class="session-card">
+              <h2>Connection</h2>
+              <dl id="session-status" class="kv"></dl>
+            </div>
+            <div class="session-card">
+              <h2>Acquisition</h2>
+              <dl id="session-acquisition" class="kv"></dl>
+            </div>
+            <div class="session-card">
+              <h2>Capabilities</h2>
+              <div id="session-caps" class="chip-list"></div>
+            </div>
+            <div class="session-card">
+              <h2>Workspace</h2>
+              <dl id="session-meta" class="kv"></dl>
+            </div>
+            <div class="session-card">
+              <div class="session-card-head">
+                <h2>Diagnostics</h2>
+                <div class="button-row">
+                  <button id="session-copy-snapshot" class="button button-secondary small" type="button">Copy snapshot</button>
+                  <button id="session-copy-status" class="button button-secondary small" type="button">Copy status</button>
+                </div>
+              </div>
+              <pre id="session-raw" class="session-raw" tabindex="0" aria-label="Raw snapshot and status JSON">No device attached.</pre>
+            </div>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="statusbar">
+    <span id="connection-dot" class="connection-dot" aria-hidden="true"></span>
+    <span id="status-text" class="status-text">No device attached</span>
+    <span class="statusbar-right">
+      <span id="fps" class="status-note"></span>
+      <button id="footer-session" class="link-button" type="button">Session details</button>
+    </span>
+  </footer>
+</div>
+
+<div id="palette" class="overlay" role="dialog" aria-modal="true" aria-label="Command palette" hidden>
+  <div class="palette">
+    <div class="palette-input-wrap">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="palette-input" placeholder="Type a command…" autocomplete="off" spellcheck="false" aria-label="Command">
+      <kbd>Esc</kbd>
+    </div>
+    <div id="palette-list" class="palette-list" role="listbox" aria-label="Commands"></div>
+    <div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>Enter</kbd> run</span><span><kbd>Esc</kbd> close</span></div>
+  </div>
+</div>
+
+<div id="shortcuts" class="overlay" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" hidden>
+  <div class="dialog shortcuts-dialog">
+    <div class="dialog-head">
+      <h2>Keyboard shortcuts</h2>
+      <button id="shortcuts-close" class="icon-button compact" type="button" aria-label="Close">×</button>
+    </div>
+    <div class="shortcut-grid">
+      <div><span>Command palette</span><kbd>Ctrl K</kbd></div>
+      <div><span>Search elements</span><kbd>/</kbd></div>
+      <div><span>Freeze / unfreeze</span><kbd>F</kbd></div>
+      <div><span>Previous / next element</span><kbd>↑</kbd><kbd>↓</kbd></div>
+      <div><span>Expand / collapse selection</span><kbd>Enter</kbd></div>
+      <div><span>Back key</span><kbd>Esc</kbd></div>
+      <div><span>OK key</span><kbd>Ctrl ↵</kbd></div>
+      <div><span>D-pad keys</span><kbd>Ctrl</kbd> + <kbd>↑ ↓ ← →</kbd></div>
+      <div><span>Clear search</span><kbd>Shift Esc</kbd></div>
+      <div><span>Close overlay</span><kbd>Esc</kbd></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

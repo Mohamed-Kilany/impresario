@@ -168,7 +168,26 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: crates/impresario-master/tests/inspector-ui/package-lock.json
+          cache-dependency-path: |
+            crates/impresario-master/spa/package-lock.json
+            crates/impresario-master/tests/inspector-ui/package-lock.json
+      - name: Install SPA build dependencies
+        working-directory: crates/impresario-master/spa
+        run: npm ci
+      - name: Check SPA TypeScript
+        working-directory: crates/impresario-master/spa
+        run: npm run check
+      - name: Build embedded inspector assets
+        working-directory: crates/impresario-master/spa
+        run: npm run build
+      - name: Verify committed inspector assets are current
+        run: |
+          if [ -n "$(git status --porcelain -- crates/impresario-master/src/inspector/assets)" ]; then
+            git status --short -- crates/impresario-master/src/inspector/assets
+            git diff -- crates/impresario-master/src/inspector/assets
+            echo "Committed inspector assets are stale; rebuild crates/impresario-master/spa and commit src/inspector/assets." >&2
+            exit 1
+          fi
       - name: Install
         working-directory: crates/impresario-master/tests/inspector-ui
         run: npm ci

@@ -11,3 +11,7 @@ paths-ignore:
   - "editors/vscode/node_modules/**"
   - "editors/vscode/out/**"
   - "editors/vscode/.vscode-test/**"
+  # The inspector bundle is generated from the TypeScript/Preact sources in
+  # crates/impresario-master/spa/src; analyze those sources, not the Vite output.
+  - "crates/impresario-master/spa/node_modules/**"
+  - "crates/impresario-master/src/inspector/assets/app.js"

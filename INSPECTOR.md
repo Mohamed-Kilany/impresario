@@ -30,8 +30,9 @@ Element Inspector section of `REMAINING-TASKS.md`. Those files are retired (see
 **What it is:** a portable, embedded web workspace for inspecting a live device
 screen, resolving locators, and authoring `.scene` rows, backed by the same
 locator engine the test runner uses. It ships inside the `impresario` binary on
-a dedicated port (default `7311`), needs no build step or external assets, and
-provides an MCP front end over the same loopback API.
+a dedicated port (default `7311`) with its prebuilt SPA assets embedded and no
+external assets at runtime, and provides an MCP front end over the same
+loopback API.
 
 **Design target:** enterprise-grade density and clarity — a calm, precise tool
 that is faster and easier than Appium Inspector's desktop app while staying
@@ -155,7 +156,7 @@ settle state, node count and lease mode.
 
 | Area | Capability | Status |
 |---|---|---|
-| Shell | App bar, left rail, stage column, tabbed inspector, status bar, responsive breakpoints | **Done** 2026-12-14 (vanilla embedded assets) |
+| Shell | App bar, left rail, stage column, tabbed inspector, status bar, responsive breakpoints | **Done** 2026-12-14; TypeScript + Preact + Vite stack **done** 2026-12-17 (RD-6) |
 | Elements | Virtualized tree, substring/locator search, clear/search count, expand/collapse, selection sync with overlay, hover, match/focus/scroll highlights, stale/offscreen recovery | **Done** |
 | Details | Overview/Attributes/Raw tabs, breadcrumb, state chips, Flutter widget metadata, copy ref/JSON/best locator, Add to scene | **Done** |
 | Locators | `/api/locator/resolve`, verify, structured result chips, match navigation, ranked candidates with stability and copy, shared grammar hint | **Done** |
@@ -165,8 +166,8 @@ settle state, node count and lease mode.
 | Device/app switching | Device-first attach, launch/activate/background/terminate, Home, system notifications/settings, platform-filtered app list | **Done** (device acceptance status in §8 INS-R15) |
 | Chrome | Command palette, shortcuts dialog, dark/light theme, sidebar collapse, centre stage | **Done** 2026-12-14 |
 | Accessibility | Focus rings, ARIA tabs/roles, reduced motion, RTL-safe text | **Audited 2026-12-16 (RD-8)**: axe (WCAG 2.1 A/AA plus best-practice) is clean in both themes across all four panels, the scene table, the command palette and the shortcuts dialog; keyboard traps, roving tablist, focusable tree rows and `unicode-bidi: plaintext` values are pinned by `tests/accessibility.spec.mjs`. Automated only: no NVDA/VoiceOver pass |
-| Tests | Committed Playwright suite (mock API, CI job `inspector UI`), axe accessibility scans, Linux visual baselines, ID and asset-contract checks | **Done** 2026-12-16 (RD-8/RD-9); SPA stack migration remains RD-6 |
-| Stack | Embedded vanilla JS/CSS, no build step, CSP-safe, no external assets | **Current deliberate choice** (I-223); Preact/Solid/Vite migration deferred (RD-6) |
+| Tests | Committed Playwright suite (mock API, CI job `inspector UI`), axe accessibility scans, Linux visual baselines, ID and asset-contract checks | **Done** 2026-12-16 (RD-8/RD-9); SPA stack migration **done** 2026-12-17 (RD-6) |
+| Stack | TypeScript + Preact + Vite source under `spa/`, committed flat assets in `src/inspector/assets/`, CSP-safe, no external assets | **Done** 2026-12-17 (RD-6, I-240; supersedes I-223's hand-written no-build choice) |
 
 ## 4. Architecture (actual, not the original spec)
 
@@ -179,9 +180,14 @@ inside a resident gRPC master because no such service exists in this repo.
 - `crates/impresario-locator` — shared locator model, parser/printer, matcher,
   synthesis and stability scoring. Used by the inspector, connector run path,
   master-native `NODE_REF` rewrite, LSP and MCP. **One implementation only.**
-- `crates/impresario-master/src/inspector/` — inspector server, HTTP API, SSE,
+- `crates/impresario-master/src/inspector/` - inspector server, HTTP API, SSE,
   leases, scene watch/edit, Flutter host adapter, visual region fallback,
   embedded assets (`assets/index.html`, `app.css`, `app.js`, `favicon.svg`).
+- `crates/impresario-master/spa/` - TypeScript + Preact + Vite source for the
+  embedded SPA: static accessible shell in `index.html`, typed state/API/input
+  logic in `src/main.ts`, shared types in `src/types.ts`, typed HTML id map in
+  `src/elements.ts`, Preact components in `src/components.tsx`, and CSS/favicon
+  in `public/`. `npm run build` emits the committed flat assets above.
 - `crates/impresario-core/src/scene_edit.rs` — byte-preserving `.scene` edit
   API used for every inspector write.
 - Executor-side `Inspector` RPCs are additive in the shared protobuf contract
@@ -271,9 +277,10 @@ tree); cross-origin web frames stay opaque; Apple has no push events.
 
 - **v1 deviations** (still in force): dedicated inspector process instead of a
   resident master service; JSON+SSE instead of protobuf-over-WebSocket; unary
-  `Snapshot`/`Input`/`Watch` RPCs instead of bidi `Session`; hand-written
-  embedded SPA instead of Preact/Vite (I-223); file leases instead of shared
-  device sessions; Flutter layered support.
+  `Snapshot`/`Input`/`Watch` RPCs instead of bidi `Session`; the embedded SPA
+  is built from TypeScript + Preact + Vite source and committed flat assets
+  (I-240, superseding I-223's hand-written no-build choice); file leases
+  instead of shared device sessions; Flutter layered support.
 - **Locator extension** is additive (`role=`, `testid=`, `within(...)`, `>>`),
   implemented under the “implement” directive; existing `prefix:value` scene
   cells and legacy selectors remain parseable and byte-preserving.
@@ -281,10 +288,11 @@ tree); cross-origin web frames stay opaque; Apple has no push events.
   parser error. Same-platform devices return `AMBIGUOUS_COLUMN` instead of
   guessing; actor-qualified columns remain an owner decision if ever needed.
 - **Run-vs-inspector default** is `readonly`.
-- **Scene authoring stack** stays embedded vanilla JS for this pass (I-223);
-  the TypeScript/Preact-or-Solid/Vite migration remains deferred (RD-6 /
-  INS-R14) even though the Playwright suite is now committed. The suite
-  changes no shipped asset and adds no build step.
+- **Inspector SPA stack** is TypeScript + Preact + Vite with committed flat
+  embedded assets (I-240, 2026-12-17, RD-6 / INS-R14), superseding I-223's
+  hand-written no-build constraint. The scene authoring flow and safety rules
+  are unchanged; the bundle stays CSP-safe and embedded, and the `inspector
+  UI` CI job rebuilds it and rejects committed-asset drift.
 - **Visual fallback** is template-only and fragile; no OCR/template hash.
 - **Android/Apple scenes**: canonical `LOCATOR` cells execute through the shared
   matcher (connector rewrites to unique CSS handle; native runs rewrite to
@@ -299,7 +307,7 @@ tree); cross-origin web frames stay opaque; Apple has no push events.
 | RD-3 | Command palette, shortcuts dialog, theme toggle, details tabs, tabbed inspector | **Done 2026-12-14** | `Ctrl+K`/`?`/`F`/`/` and tab switching covered by local smoke |
 | RD-4 | Locator lab and scene studio presentation | **Done 2026-12-14** | Structured results, ranked candidate cards, full-panel scene composer; scene flow smoke still green |
 | RD-5 | Documentation consolidation into `INSPECTOR.md`; retire old inspector docs | **Done 2026-12-14** | `TASK-INSPECTOR.md` and `INSPECTOR-NOTES.md` deleted; `REMAINING-TASKS.md` §1 moved here with non-inspector sections preserved |
-| RD-6 | Committed Playwright suite against the mock server + SPA stack migration (TypeScript/Preact-or-Solid/Vite) | **Partial 2026-12-16** | Playwright suite committed under `crates/impresario-master/tests/inspector-ui` and wired into CI (`inspector UI` job); the TypeScript/Preact-or-Solid/Vite migration is still open. Do not claim stack migration or device acceptance |
+| RD-6 | Committed Playwright suite against the mock server + SPA stack migration (TypeScript/Preact-or-Solid/Vite) | **Done 2026-12-17** | Playwright suite committed under `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, axe accessibility, Linux visual baselines) and the SPA migrated to TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/stale-asset gate (I-240, PR #89). Mock-UI checks only: no device acceptance and no screen-reader pass |
 | RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Open** | Re-run the device-first/attach/input checks below on the redesigned assets; record evidence paths; belongs with INS-R15 |
 | RD-8 | Accessibility audit (keyboard traps, focus order, screen-reader labels, RTL labels in details/tree) | **Done 2026-12-16** | `tests/accessibility.spec.mjs`: axe scans in both themes (four panels, scene table, palette, shortcuts), Tab/Shift+Tab traps with Escape close and focus restore, tablist arrow/Home/End roving tabindex, focusable tree rows with `aria-selected`/`aria-level`/`aria-expanded`, labelled search inputs and raw-JSON region, contrast-token fixes, and RTL-safe (`unicode-bidi: plaintext`) names/values. Automated only: no screen-reader pass. PR #83 |
 | RD-9 | Visual-regression snapshots for the mock UI (dark/light, elements/locators/scenes/session, mobile) | **Done 2026-12-16** | `tests/visual.spec.mjs` captures the four panels in both themes, palette and shortcuts, and the narrow stacked layout (top plus an inspector element capture). 14 committed `-linux.png` baselines are generated on the CI `ubuntu-latest` runner with pinned Chromium; non-Linux runs skip unless `IMPRESARIO_VISUAL_LOCAL=1`. The captures exposed and fixed two narrow-layout defects (sidebar `flex-shrink` to 1px, appbar flex-basis overlap). PR #85 |
@@ -314,7 +322,7 @@ Open items first; completed items are kept as one-line evidence records.
 | INS-R7 | Android WebView bridge and Apple WKWebView bridge | **Partial**: same-origin web iframe traversal is CI-verified; Android/Apple WebView content is only in the platform accessibility tree. Bridges not implemented |
 | INS-R11 | Appium Inspector baseline and full device benchmark | **Deferred**: no Appium/device baseline available; only the mock core benchmark exists. Run on real hardware when available |
 | INS-R13 | Owner review of `CLI.md`, `WEB.md`, `MCP.md`, `INSPECTOR.md` | **Deferred**: owner review |
-| INS-R14 | Committed Playwright suite + SPA stack migration | **Partial** = RD-6. The suite lives in `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, the full scene-authoring flow and the RD-8 accessibility scan against the mock API), with `check-ids.mjs`/`check-assets.mjs`, and runs in the `inspector UI` CI job. The SPA stack migration remains open |
+| INS-R14 | Committed Playwright suite + SPA stack migration | **Done** = RD-6 (2026-12-17). The suite lives in `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, axe accessibility and Linux visual baselines against the mock API), with `check-ids.mjs`/`check-assets.mjs`; the SPA source is TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/drift checks in the `inspector UI` job (I-240, PR #89) |
 | INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV and Apple TV passes 2026-12-13 (device-first attach, switching/activate, Home, Settings, Apple notifications `UNSUPPORTED_ACTION`, navigation follow I-230, tvOS type #66). Remaining: iOS/SpringBoard attach + switch + Settings/notifications, webOS/Tizen `APP_SWITCH_REQUIRES_ATTACH` re-attach check, web live URL switch, Android phone device-first attach and Android notifications/settings, then re-run the redesigned shell on the CI artifact |
 | INS-R2 | Shared sessions, leases, scheduler preemption | **Done** for file leases: `readonly`/`exclusive`/`block_run`, HTTP 409 `LEASE_READONLY`, status/SPA surfacing. Shared device sessions/resident scheduler out of scope |
 | INS-R3 | In-page push binding instead of polling | **Done**: ES5 `MutationObserver` + listeners → `Runtime.addBinding`; connector `Watch` long-poll; polling fallback |
@@ -370,13 +378,19 @@ Open items first; completed items are kept as one-line evidence records.
 
 ## 9. Verification
 
-### 9.1 Static checks (committed, `npm run check`)
+### 9.1 Static checks and SPA build
 
-- `node --check crates/impresario-master/src/inspector/assets/app.js` — pass.
-- `check-ids.mjs` — 110 `byId` refs, 123 HTML ids, no missing ids, no
-  duplicates.
-- `check-assets.mjs` — the asset contract (D-pad markup/keys/bindings, Flutter
-  banner, widget metadata, visual-region markup/logic/style) is preserved.
+- `cd crates/impresario-master/spa && npm ci && npm run check && npm run build`
+  - strict TypeScript (`tsc --noEmit`) and Vite build; output is committed flat
+  files in `crates/impresario-master/src/inspector/assets/`. The `inspector UI`
+  CI job re-runs these and fails if the committed assets drift.
+- `node --check crates/impresario-master/src/inspector/assets/app.js` - pass.
+- `check-ids.mjs` - 110 `byId` refs, 123 HTML ids, no missing ids, no
+  duplicates. The regex accepts both quote styles because esbuild normalizes
+  the TypeScript source literals to double quotes in the generated bundle.
+- `check-assets.mjs` - the asset contract (D-pad markup/keys/bindings, Flutter
+  banner, widget metadata, visual-region markup/logic/style) is preserved; the
+  string pins use the generated double-quoted literals with the same semantics.
 - `app.css` token/dark/light and `[hidden]` behavior are covered by the
   committed RD-9 baselines; the ignored `target/inspector-smoke/` captures are
   historical only.
@@ -417,6 +431,15 @@ workspace or Rust build is touched.
   (`update_visual_baselines`) that uploads the artifact; non-Linux local runs
   skip unless `IMPRESARIO_VISUAL_LOCAL=1` (local captures are not committed).
 
+The RD-6 migration keeps the same browser suite against the Vite-built assets.
+Local evidence 2026-12-17: `npm ci`, `npm run check` (0 TypeScript errors),
+`npm run build` (stable committed assets), `node --check`, inspector-ui
+`npm run check` (110 refs / 123 ids, asset contract PASS) and `npm test`
+(7 passed, 2 visual skipped on Windows). The `inspector UI` CI job builds the
+SPA and rejects committed-asset drift before the static checks and Playwright
+run, so the mock-UI suite exercises the generated bundle. These are mock-UI
+checks, not device acceptance.
+
 `npm run check` keeps the static checks next to the browser suite:
 `node --check`, the `byId`/HTML-id cross-check (110 refs, 123 ids, no missing
 or duplicates) and the asset-contract pins (D-pad, Flutter banner, widget
@@ -448,13 +471,21 @@ advisories `49759000795`), and master CI `49761383335` and CodeQL
 ### 9.4 Commands to reproduce
 
 ```sh
-cd crates/impresario-master/tests/inspector-ui
+cd crates/impresario-master/spa
+npm ci
+npm run check                     # strict TypeScript (tsc --noEmit)
+npm run build                     # regenerate committed src/inspector/assets
+
+cd ../tests/inspector-ui
 npm ci
 npx playwright install chromium   # first run only
 npm run check                     # syntax, id cross-check, asset contract
 npm test                          # Playwright suite (mock API)
 npm run test:visual               # visual baselines (Linux; skipped elsewhere)
 ```
+
+CI runs the SPA `npm ci`/`npm run check`/`npm run build` steps and a
+committed-asset freshness check before the UI suite in the `inspector UI` job.
 
 The older ignored `target/inspector-smoke/` harness (including the visual
 capture script) is retired; RD-9's committed baselines are the visual
@@ -475,8 +506,23 @@ Source comments that still cite `TASK-INSPECTOR` section numbers (for example
 fallback) map to the architecture and feature sections of this document; they
 are historical references, not a second spec.
 
-## 11. Current state (last updated 2026-12-16)
+## 11. Current state (last updated 2026-12-17)
 
+- **SPA stack migration done (RD-6, 2026-12-17, PR #89):** the embedded
+  inspector SPA is now TypeScript + Preact + Vite, sourced under
+  `crates/impresario-master/spa/`; Vite writes the flat committed assets in
+  `crates/impresario-master/src/inspector/assets/` and keeps the fixed
+  `/assets/app.js` and `/assets/app.css` URLs, CSP-safe embedding and
+  dialog-free scene flow unchanged (I-240 supersedes I-223's hand-written
+  no-build constraint). The `inspector UI` CI job runs `npm ci`,
+  `npm run check` (strict `tsc --noEmit`), `npm run build` and a
+  committed-asset drift check before the existing static checks and Playwright
+  suite; CodeQL ignores the generated bundle and `spa/node_modules/**` and
+  analyzes the TS/TSX sources. Local evidence (Windows, mock API only):
+  `npm ci`, `npm run check`, `npm run build`, `node --check`, inspector-ui
+  `npm run check` (110 refs / 123 ids, asset contract PASS) and `npm test`
+  (7 passed, 2 visual skipped on Windows). No device acceptance and no
+  screen-reader pass.
 - **Playwright suite committed (2026-12-16):** the browser regression moved from
   the ignored `target/inspector-smoke/` harness into
   `crates/impresario-master/tests/inspector-ui` and runs in the new
@@ -489,7 +535,7 @@ are historical references, not a second spec.
   element search from the focused filter. PR #81 merged as `c4e7cd1`; PR CI
   `49735553750` passed all jobs plus the aggregate (new job 1m0s); dependency
   review `49735553748` and Rust advisories `49735553776` passed. The SPA stack
-  migration remains RD-6.
+  migration completed under RD-6 on 2026-12-17 (I-240, PR #89).
 - **Accessibility audit done (RD-8, 2026-12-16):** axe (WCAG 2.1 A/AA plus
   best-practice) scans are clean in both themes for all four panels, the open
   scene table, the command palette and the shortcuts dialog. The audit fixed
@@ -539,11 +585,20 @@ are historical references, not a second spec.
   `49759247736` (visual) passed all jobs and the aggregate; the #76 gate was
   `49482297437` at `d39f001`. No device run yet; RD-7 remains.
 - **Sequencing:** `REMAINING-TASKS.md` is blocked on hardware/credentials/owner
-  input; pick up RD-7 (device pass) plus INS-R1/R7/R11/R13/R15. The SPA stack
-  migration remains RD-6.
+  input; pick up RD-7 (device pass) plus INS-R1/R7/R11/R13/R15. RD-6 is done.
 
 ## 12. Change log
 
+- **2026-12-17 (SPA stack migration):** RD-6, branch
+  `inspector/rd6-stack-migration`, PR #89: TypeScript + Preact + Vite source
+  under `crates/impresario-master/spa/`, Vite-generated committed flat assets,
+  static accessible shell and dialog-free scene flow preserved, CI SPA
+  typecheck/build/stale-asset check, CodeQL ignores for the generated bundle
+  and `spa/node_modules`, quote-style updates in the ID/asset checks, I-240 amending
+  I-223. Local Windows evidence: `npm ci`, `npm run check` (0 TypeScript errors),
+  `npm run build`, `node --check`, inspector-ui `npm run check` (110 refs /
+  123 ids) and `npm test` (7 passed, 2 visual skipped). Mock-UI only; no device
+  run and no screen-reader pass.
 - **2026-12-16 (visual baselines):** RD-9, branch `inspector-visual-20261216`,
   PR #85, merged as `d0c9f92`: `tests/visual.spec.mjs` with 14 CI-generated
   Linux baselines, a `workflow_dispatch` baseline-update input, the mock
