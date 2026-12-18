@@ -15,6 +15,23 @@ ignored `target/inspector-smoke/` harness.
   state, Session diagnostics, Scenes panel placement, command palette with
   `Ctrl+K` (filter + theme toggle), `?`/`Escape` shortcuts dialog, `/` search
   focus and `Shift+Esc` clear while the filter is focused.
+- `tests/device-switching.spec.mjs` — the mock device-first and app-switching
+  flows: platform-filtered app lists, attach/detach with session rendering,
+  a deliberate attach `503` (`SDB protocol ... before OKAY`) followed by
+  Attach-button recovery, the Tizen `409 APP_SWITCH_REQUIRES_ATTACH` answer
+  leading to an automatic `/api/attach` re-attach (with a failed first attempt
+  and retry, then a round trip back), Android in-session
+  Launch/Activate/Terminate/Home, supported Notifications/Settings actions, and
+  the no-app Home remote-key path. Mock UI only, not device acceptance.
+- `tests/input.spec.mjs` — D-pad buttons, the global keyboard map (`Escape`,
+  `Ctrl+Enter`, `Ctrl+Arrow`), remote-key select, type with/without a node ref
+  and Enter submit, tap and scroll refs, client-side rejection with no
+  selection, freeze/unfreeze via the toggle and `F` key with input disabled
+  while frozen, and the read-only lease banner/disabled controls/palette
+  filtering. No device input is sent while gated.
+- `tests/locators.spec.mjs` — the Locators tab ranked suggestions,
+  resolve/verify/clear, match highlighting on the tree, invalid-locator `422`
+  errors, and the element filter running a locator (including invalid grammar).
 - `tests/scene-authoring.spec.mjs` — the full dialog-free scene flow: element
   selection seeds locator/row/column, preview → commit → verify, empty-cell
   fill, occupied-cell replacement with the inline confirmation, rename, remove,
@@ -36,6 +53,15 @@ ignored `target/inspector-smoke/` harness.
   `ubuntu-latest` runner with the pinned Chromium; non-Linux local runs skip
   them. Animations and reduced motion are disabled, the pointer is parked and
   focus is cleared before each capture.
+
+`mock-server.mjs` keeps in-memory scenarios (`default`, `missing`, `ambiguous`,
+`switching`, `readonly`) and records mutation/input call bodies under
+`/__test/state` so tests can assert exact `/api/attach`, `/api/app`,
+`/api/system`, `/api/detach`, `/api/freeze`, `/api/input` and locator requests.
+Deliberate error responses (`404 NO_SNAPSHOT` on detached boot, `503` attach
+failure, `409 APP_SWITCH_REQUIRES_ATTACH`, `422 LOCATOR_INVALID`) are counted
+in named fields on `watchPage` and must be asserted explicitly by the test that
+triggers them; everything else still fails the no-console-error rule.
 
 `check-ids.mjs` and `check-assets.mjs` keep the static contract checks (every
 `byId()` exists, no duplicate HTML ids, D-pad/Flutter/visual-fallback strings)

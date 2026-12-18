@@ -462,6 +462,46 @@ Evidence: `target/device-setup/tizen-rd7/evidence/` (status, snapshots, view,
 locator results, screenshot error, app list, attach failures, logs and UI
 screenshots).
 
+## Inspector mock-UI device switching, input and locator specs (2026-12-18)
+
+No devices are reachable from the current network, so the remaining
+device-only RD-7/INS-R15 checks stay open; this pass extended the no-device
+browser regression instead. `crates/impresario-master/tests/inspector-ui`
+gained three mock-API specs and corresponding `mock-server.mjs` support (no SPA
+source or committed asset changed):
+
+- `tests/device-switching.spec.mjs`: platform-filtered app lists,
+  device-first attach/detach (including `app: null`), a deliberate attach
+  `503` with the Tizen SDB `0 debug` failure text followed by Attach-button
+  retry, the Tizen `409 APP_SWITCH_REQUIRES_ATTACH` answer followed by an
+  automatic `/api/attach` re-attach (first attempt fails with the same SDB
+  error, retry succeeds, then switching back via Activate), Android in-session
+  launch/activate/terminate/background, Notifications/Settings system actions,
+  and the no-app Home remote key.
+- `tests/input.spec.mjs`: D-pad buttons, Escape/Ctrl+Enter/Ctrl+Arrow
+  shortcuts, remote-key select, type with/without a node ref, tap and scroll
+  refs, client-side refusal with no selection, freeze/unfreeze via toggle and
+  `F` with `/api/freeze` and disabled controls, and the read-only lease banner,
+  disabled controls and filtered palette with zero `/api/input` calls.
+- `tests/locators.spec.mjs`: ranked suggestions, resolve/verify/clear, tree
+  match highlighting, invalid-locator `422` errors and the locator filter in
+  the element search.
+- `mock-server.mjs` now has `switching` (detached Tizen/Android devices,
+  per-platform apps, one-shot YouTube attach failure) and `readonly` (lease
+  owner `run-42`) scenarios, POST handlers for `/api/attach`, `/api/app`,
+  `/api/system`, `/api/detach`, `/api/freeze`, `/api/input`,
+  `/api/locator/resolve` and `/api/locator/verify`, and call-body logs under
+  `/__test/state`. `tests/support.mjs` `watchPage` counts deliberate error
+  responses per class (`404 NO_SNAPSHOT` on detached boot, `503` attach,
+  `409 APP_SWITCH_REQUIRES_ATTACH`, `422` locator) and those tests assert the
+  counts.
+
+Local Windows evidence (mock API only): `node --check` on the changed JS files,
+inspector-ui `npm run check` (110 `byId` refs / 123 HTML ids, asset contract
+PASS) and `npm test` 16 passed / 2 visual skipped on Windows (CI runs the
+Linux visual baselines). These are mock-UI checks, not device acceptance; the
+partial Tizen RD-7 pass and the open RD-7/INS-R15 device checks are unchanged.
+
 ## Dependabot rescan (2026-12-16)
 
 Dependabot's rescan of `master` now reports two open moderate alerts instead of

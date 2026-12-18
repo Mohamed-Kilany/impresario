@@ -100,12 +100,66 @@ function documentJson(scene) {
 
 function createMockInspector() {
   let scenario = 'default';
+  let attached = true;
+  let attachedDeviceName = 'smoke-tv';
+  let currentApp = null;
+  let devices = [];
+  let configuredApps = [];
+  let lease = { mode: 'interactive', owner: null };
+  let frozen = false;
+  let exposeSystemActions = false;
+  let attachFailures = {};
+  let calls = { attach: [], app: [], system: [], detach: [], input: [], freeze: [] };
   let scenes = new Map();
   let edits = new Map();
   let undo = new Map();
   let editSeq = 0;
   let revSeq = 1;
   const requests = [];
+
+  function systemActionsFor(platform) {
+    const actions = [];
+    if (platform === 'android' || platform === 'androidtv') actions.push('notifications');
+    if (['android', 'androidtv', 'ios', 'tvos'].includes(platform)) actions.push('settings');
+    return actions;
+  }
+
+  function resetRuntime(name) {
+    attached = true;
+    attachedDeviceName = 'smoke-tv';
+    currentApp = null;
+    devices = [{ name: 'smoke-tv', platform: 'android', type: 'android', ip: '127.0.0.1' }];
+    configuredApps = [{
+      name: 'smoke-app',
+      description: 'mock app',
+      ids: { android: 'com.example.smoke' },
+    }];
+    lease = { mode: 'interactive', owner: null };
+    frozen = false;
+    exposeSystemActions = false;
+    attachFailures = {};
+    calls = { attach: [], app: [], system: [], detach: [], input: [], freeze: [] };
+    if (name === 'switching') {
+      attached = false;
+      attachedDeviceName = null;
+      devices = [
+        { name: 'living-room-tv', platform: 'tizen', type: 'tizen', ip: '192.168.93.17' },
+        { name: 'pixel-phone', platform: 'android', type: 'android', ip: '192.168.93.22' },
+      ];
+      configuredApps = [
+        { name: 'stc-tv', description: 'mock Tizen TV app', ids: { tizen: 'aMu5lvXNXE.JawwyTV' } },
+        { name: 'youtube', description: 'mock Tizen YouTube', ids: { tizen: '9Ur5IzDKqV.TizenYouTube' } },
+        { name: 'smoke-app', description: 'mock Android app', ids: { android: 'com.example.smoke' } },
+      ];
+      // Mirror the real Tizen failure once: the first YouTube attach fails
+      // with the SDB `0 debug` close, and a retry can succeed.
+      attachFailures = { 'living-room-tv|youtube': 1 };
+      exposeSystemActions = true;
+    } else if (name === 'readonly') {
+      lease = { mode: 'readonly', owner: 'run-42' };
+      exposeSystemActions = true;
+    }
+  }
 
   // Literal branches keep scenario selection out of dynamic dispatch: the
   // CodeQL js/unvalidated-dynamic-method-call query flags invoking a callable
@@ -115,8 +169,11 @@ function createMockInspector() {
     if (name === 'default') scene = scenarioDefault();
     else if (name === 'missing') scene = scenarioMissing();
     else if (name === 'ambiguous') scene = scenarioAmbiguous();
+    else if (name === 'switching') scene = scenarioDefault();
+    else if (name === 'readonly') scene = scenarioDefault();
     else throw new Error('unknown scenario');
     scenario = name;
+    resetRuntime(name);
     scenes = new Map();
     edits = new Map();
     undo = new Map();
@@ -360,20 +417,119 @@ function createMockInspector() {
     return { path: scene.path, scene: documentJson(scene) };
   }
 
+  function attachedPlatform() {
+    const device = devices.find((candidate) => candidate.name === attachedDeviceName);
+    return device ? device.platform : 'android';
+  }
+
   function status() {
+    if (!attached) {
+      return {
+        attached: false,
+        device: null,
+        platform: null,
+        rev: 0,
+        nodes: 0,
+        settled: false,
+        frozen: false,
+        readonly: false,
+        lease: null,
+        layer: null,
+        error: null,
+        app: null,
+        system_actions: [],
+      };
+    }
+    const platform = attachedPlatform();
+    const readonly = lease.mode === 'readonly';
     return {
       attached: true,
-      device: 'smoke-tv',
-      platform: 'android',
+      device: attachedDeviceName,
+      platform,
       rev: 1,
       nodes: 2,
       settled: true,
       frozen: false,
-      readonly: false,
-      lease: 'interactive',
+      readonly,
+      lease: clone(lease),
       layer: 'native',
       error: null,
+      app: currentApp,
+      system_actions: exposeSystemActions ? systemActionsFor(platform) : [],
     };
+  }
+
+  function statusPayload() {
+    return {
+      ok: true,
+      status: status(),
+      frozen,
+      poll_interval_ms: 500,
+      keys: ['ok', 'back', 'up', 'down', 'left', 'right', 'home', 'play', 'pause'],
+    };
+  }
+
+  function devicesJson() {
+    return {
+      devices: devices.map((device) => {
+        const isAttached = attached && device.name === attachedDeviceName;
+        return {
+          name: device.name,
+          platform: device.platform,
+          type: device.type,
+          ip: device.ip,
+          attached: isAttached,
+          lease: isAttached ? lease.mode : 'none',
+        };
+      }),
+      attached: attached ? attachedDeviceName : null,
+      app: currentApp,
+    };
+  }
+
+  function appsJson(url) {
+    const requested = url.searchParams.get('platform') || (attached ? attachedPlatform() : null);
+    if (requested && !['android', 'androidtv', 'ios', 'tvos', 'tizen', 'webos', 'web'].includes(requested)) {
+      throw error(400, 'BAD_REQUEST', "unknown platform '" + requested + "'");
+    }
+    const apps = configuredApps
+      .filter((app) => !requested || Boolean(app.ids && Object.prototype.hasOwnProperty.call(app.ids, requested)))
+      .map((app) => ({
+        name: app.name,
+        description: app.description,
+        ids: clone(app.ids || {}),
+      }));
+    return { apps, current: currentApp, platform: requested };
+  }
+
+  function resolveLocator(locator, verify) {
+    const value = String(locator || '').trim();
+    if (!value) throw error(422, 'LOCATOR_INVALID', 'locator is empty');
+    if (!/(^|\s)(role|text|name|testid|id|css|xpath|region|state|index|nth|level|value)\s*=|^focused$|>>|within\(/i.test(value)) {
+      throw error(422, 'LOCATOR_INVALID', 'expected role=, text=, testid=, within(...) or >> chains');
+    }
+    if (/=\s*$/.test(value)) {
+      throw error(422, 'LOCATOR_INVALID', "expected a value after '=' at the end of the locator");
+    }
+    let matches = [];
+    if (value === 'role=button[name="Play"]' || value === 'role=button') {
+      matches = [{ id: 1, role: 'button', name: 'Play', visible: true }];
+    } else if (value === 'role=textbox[name="Search"]' || value === 'role=textbox') {
+      matches = [{ id: 2, role: 'textbox', name: 'Search', visible: true }];
+    } else if (value.includes('Play')) {
+      matches = [{ id: 1, role: 'button', name: 'Play', visible: true }];
+    } else if (value.includes('Search')) {
+      matches = [{ id: 2, role: 'textbox', name: 'Search', visible: true }];
+    }
+    const count = matches.length;
+    const unique = count === 1;
+    const visible = matches.length > 0 && Boolean(matches[0].visible);
+    const result = { locator: value, rev: 1, count, unique, matches };
+    if (verify) {
+      result.visible = visible;
+      result.stable = unique && visible;
+    }
+    return result;
   }
 
   function snapshot() {
@@ -403,8 +559,8 @@ function createMockInspector() {
     return {
       rev: 1,
       device_id: 'smoke',
-      device_name: 'smoke-tv',
-      platform: 'android',
+      device_name: attachedDeviceName || 'smoke-tv',
+      platform: attached ? attachedPlatform() : 'android',
       screen: {
         logical_w: 960,
         logical_h: 540,
@@ -468,6 +624,15 @@ function createMockInspector() {
     });
   }
 
+  async function readJsonBody(req, res) {
+    try {
+      return await readBody(req);
+    } catch {
+      send(res, 400, { ok: false, error: { code: 'BAD_REQUEST', message: 'invalid JSON body' } });
+      return null;
+    }
+  }
+
   function asset(res, file, type) {
     fs.readFile(path.join(ASSETS, file), (error, data) => {
       if (error) return send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: 'asset not found' } });
@@ -494,6 +659,8 @@ function createMockInspector() {
         scenes: [...scenes.values()],
         edits: [...edits.keys()],
         requests: requests.slice(-80),
+        calls: clone(calls),
+        status: status(),
       });
     }
     if (route === '/__test/scenario' && req.method === 'POST') {
@@ -506,46 +673,181 @@ function createMockInspector() {
       }
     }
 
-    if (route === '/api/status') {
+    if (route === '/api/attach' && req.method === 'POST') {
+      const body = await readJsonBody(req, res);
+      if (body === null) return;
+      if (!body || typeof body !== 'object') {
+        return sendError(res, error(400, 'BAD_REQUEST', 'the request body must be a JSON object'));
+      }
+      calls.attach.push(clone(body));
+      const name = typeof body.device === 'string' ? body.device.trim() : '';
+      if (!name) return sendError(res, error(400, 'BAD_REQUEST', "'device' is required"));
+      const device = devices.find((candidate) => candidate.name === name);
+      if (!device) return sendError(res, error(404, 'DEVICE_ERROR', "unknown device '" + name + "'"));
+      let app = null;
+      if (body.app !== undefined && body.app !== null) {
+        if (typeof body.app !== 'string') {
+          return sendError(res, error(400, 'BAD_REQUEST', "'app' must be a configured app name or null"));
+        }
+        if (body.app.trim()) app = body.app;
+      }
+      if (app !== null) {
+        const configured = configuredApps.find((candidate) => candidate.name === app);
+        if (!configured) return sendError(res, error(404, 'UNKNOWN_APP', "unknown app '" + app + "'"));
+        if (!configured.ids || !configured.ids[device.platform]) {
+          return sendError(res, error(422, 'NOT_SUPPORTED', "NOT_SUPPORTED: app '" + app + "' has no id for platform '" + device.platform + "'"));
+        }
+      }
+      const failureKey = name + '|' + (app || '');
+      if ((attachFailures[failureKey] || 0) > 0) {
+        attachFailures[failureKey] -= 1;
+        const detail = app === 'youtube'
+          ? "transport error: SDB protocol: device closed 'shell:0 debug 9Ur5IzDKqV.TizenYouTube' before OKAY"
+          : 'transport error: device attach failed';
+        return sendError(res, error(503, 'DEVICE_ERROR', detail));
+      }
+      attached = true;
+      attachedDeviceName = name;
+      currentApp = app;
+      return send(res, 200, { ok: true, data: statusPayload() });
+    }
+    if (route === '/api/app' && req.method === 'POST') {
+      const body = await readJsonBody(req, res);
+      if (body === null) return;
+      if (!body || typeof body !== 'object') return sendError(res, error(400, 'BAD_REQUEST', 'the request body must be a JSON object'));
+      calls.app.push(clone(body));
+      if (!attached) return sendError(res, error(503, 'DEVICE_ERROR', 'no device is attached'));
+      if (lease.mode === 'readonly') {
+        return sendError(res, error(409, 'LEASE_READONLY', "LEASE_READONLY: run '" + (lease.owner || 'a run') + "' owns the device; app control is disabled"));
+      }
+      if (!Object.prototype.hasOwnProperty.call(body, 'app')) {
+        return sendError(res, error(400, 'BAD_REQUEST', "'app' is required (a configured app name or null)"));
+      }
+      let app = null;
+      if (body.app !== null) {
+        if (typeof body.app !== 'string') {
+          return sendError(res, error(400, 'BAD_REQUEST', "'app' must be a configured app name or null"));
+        }
+        if (body.app.trim()) app = body.app;
+      }
+      const op = body.op === undefined ? 'launch' : body.op;
+      if (!['launch', 'activate', 'terminate', 'background'].includes(op)) {
+        return sendError(res, error(400, 'BAD_REQUEST', "unknown app op '" + op + "' (expected launch, activate, terminate or background)"));
+      }
+      if (app === null) {
+        currentApp = null;
+        return send(res, 200, { ok: true, data: statusPayload() });
+      }
+      const platform = attachedPlatform();
+      if (op === 'background' && ['web', 'webos', 'tizen'].includes(platform)) {
+        return sendError(res, error(422, 'NOT_SUPPORTED', "NOT_SUPPORTED: app background is not supported on '" + platform + "'"));
+      }
+      const configured = configuredApps.find((candidate) => candidate.name === app);
+      if (!configured) return sendError(res, error(404, 'UNKNOWN_APP', "unknown app '" + app + "'"));
+      if (!configured.ids || !configured.ids[platform]) {
+        return sendError(res, error(422, 'NOT_SUPPORTED', "NOT_SUPPORTED: app '" + app + "' has no id for platform '" + platform + "'"));
+      }
+      const switching = currentApp !== app;
+      if (switching && ['tizen', 'webos'].includes(platform)) {
+        return sendError(res, error(409, 'APP_SWITCH_REQUIRES_ATTACH', "APP_SWITCH_REQUIRES_ATTACH: this platform binds one app per session; re-attach with app '" + app + "'"));
+      }
+      if (op === 'launch' || op === 'activate') currentApp = app;
+      else if (op === 'background') currentApp = null;
+      else if (op === 'terminate') currentApp = switching ? currentApp : null;
+      return send(res, 200, { ok: true, data: statusPayload() });
+    }
+    if (route === '/api/system' && req.method === 'POST') {
+      const body = await readJsonBody(req, res);
+      if (body === null) return;
+      if (!body || typeof body !== 'object') return sendError(res, error(400, 'BAD_REQUEST', 'the request body must be a JSON object'));
+      calls.system.push(clone(body));
+      if (!attached) return sendError(res, error(503, 'DEVICE_ERROR', 'no device is attached'));
+      if (lease.mode === 'readonly') {
+        return sendError(res, error(409, 'LEASE_READONLY', "LEASE_READONLY: run '" + (lease.owner || 'a run') + "' owns the device; system control is disabled"));
+      }
+      const action = body.action;
+      if (action !== 'notifications' && action !== 'settings') {
+        return sendError(res, error(400, 'BAD_REQUEST', "'action' is required (notifications or settings)"));
+      }
+      const platform = attachedPlatform();
+      if (!systemActionsFor(platform).includes(action)) {
+        return sendError(res, error(422, 'NOT_SUPPORTED', "NOT_SUPPORTED: system " + action + " is not supported on '" + platform + "'"));
+      }
+      currentApp = null;
+      return send(res, 200, { ok: true, data: statusPayload() });
+    }
+    if (route === '/api/detach' && req.method === 'POST') {
+      const body = await readJsonBody(req, res);
+      if (body === null) return;
+      calls.detach.push(clone(body));
+      attached = false;
+      attachedDeviceName = null;
+      currentApp = null;
+      return send(res, 200, { ok: true, data: statusPayload() });
+    }
+    if (route === '/api/freeze' && req.method === 'POST') {
+      const body = await readJsonBody(req, res);
+      if (body === null) return;
+      if (!body || typeof body !== 'object') return sendError(res, error(400, 'BAD_REQUEST', 'the request body must be a JSON object'));
+      calls.freeze.push(clone(body));
+      if (typeof body.frozen !== 'boolean') {
+        return sendError(res, error(400, 'BAD_REQUEST', "'frozen' must be true or false"));
+      }
+      frozen = body.frozen;
+      return send(res, 200, { ok: true, data: statusPayload() });
+    }
+    if (route === '/api/input' && req.method === 'POST') {
+      const body = await readJsonBody(req, res);
+      if (body === null) return;
+      if (!body || typeof body !== 'object') return sendError(res, error(400, 'BAD_REQUEST', 'the request body must be a JSON object'));
+      calls.input.push(clone(body));
+      if (!attached) return sendError(res, error(503, 'DEVICE_ERROR', 'no device is attached'));
+      if (lease.mode === 'readonly') {
+        return sendError(res, error(409, 'LEASE_READONLY', "LEASE_READONLY: run '" + (lease.owner || 'a run') + "' owns the device; input is disabled"));
+      }
+      if (!body.kind) return sendError(res, error(400, 'BAD_REQUEST', "'kind' is required"));
       return send(res, 200, {
         ok: true,
-        data: {
-          status: status(),
-          frozen: false,
-          poll_interval_ms: 500,
-          keys: ['ok', 'back', 'up', 'down', 'left', 'right', 'play', 'pause'],
-        },
+        data: { ok: true, rev: 1, status: status(), view: null },
       });
+    }
+    if ((route === '/api/locator/resolve' || route === '/api/locator/verify') && req.method === 'POST') {
+      const body = await readJsonBody(req, res);
+      if (body === null) return;
+      if (!body || typeof body !== 'object') return sendError(res, error(400, 'BAD_REQUEST', 'the request body must be a JSON object'));
+      try {
+        return send(res, 200, {
+          ok: true,
+          data: resolveLocator(body.locator, route === '/api/locator/verify'),
+        });
+      } catch (wrapped) {
+        if (wrapped && wrapped.body) return sendError(res, wrapped);
+        return sendError(res, error(400, 'BAD_REQUEST', 'invalid locator request'));
+      }
+    }
+
+    if (route === '/api/status') {
+      return send(res, 200, { ok: true, data: statusPayload() });
     }
     if (route === '/api/devices') {
-      return send(res, 200, {
-        ok: true,
-        data: {
-          devices: [{ name: 'smoke-tv', platform: 'android', type: 'android', attached: true, lease: 'interactive' }],
-          attached: 'smoke-tv',
-          app: null,
-        },
-      });
+      return send(res, 200, { ok: true, data: devicesJson() });
     }
     if (route === '/api/apps') {
-      return send(res, 200, {
-        ok: true,
-        data: {
-          apps: [
-            {
-              name: 'smoke-app',
-              description: 'mock app',
-              ids: { android: 'com.example.smoke' },
-            },
-          ],
-          current: null,
-        },
-      });
+      try {
+        return send(res, 200, { ok: true, data: appsJson(url) });
+      } catch (wrapped) {
+        if (wrapped && wrapped.body) return sendError(res, wrapped);
+        return sendError(res, error(400, 'BAD_REQUEST', 'invalid apps request'));
+      }
     }
     if (route === '/api/snapshot') {
+      if (!attached) {
+        return sendError(res, error(404, 'NO_SNAPSHOT', 'no snapshot has been acquired yet; attach a device first'));
+      }
       return send(res, 200, { ok: true, data: snapshot() });
     }
     if (route === '/api/screenshot') {
+      if (!attached) return sendError(res, error(404, 'NO_SCREENSHOT', 'no device is attached'));
       return send(res, 200, PNG, 'image/png');
     }
     if (route === '/api/events') {
@@ -655,7 +957,11 @@ function createMockInspector() {
     return send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: 'unknown route ' + route } });
   }
 
-  return { server: http.createServer(handler), resetScenario, state: () => ({ scenario, scenes: [...scenes.values()] }) };
+  return {
+    server: http.createServer(handler),
+    resetScenario,
+    state: () => ({ scenario, scenes: [...scenes.values()], calls: clone(calls), status: status() }),
+  };
 }
 
 export { createMockInspector };

@@ -1,7 +1,7 @@
 # INSPECTOR.md — Impresario Element Inspector
 
 Single source of truth for the inspector: product design, architecture, feature
-status, backlog, verification and decisions. Last updated **2026-12-16**.
+status, backlog, verification and decisions. Last updated **2026-12-18**.
 
 This document replaces `TASK-INSPECTOR.md`, `INSPECTOR-NOTES.md` and the
 Element Inspector section of `REMAINING-TASKS.md`. Those files are retired (see
@@ -307,7 +307,7 @@ tree); cross-origin web frames stay opaque; Apple has no push events.
 | RD-3 | Command palette, shortcuts dialog, theme toggle, details tabs, tabbed inspector | **Done 2026-12-14** | `Ctrl+K`/`?`/`F`/`/` and tab switching covered by local smoke |
 | RD-4 | Locator lab and scene studio presentation | **Done 2026-12-14** | Structured results, ranked candidate cards, full-panel scene composer; scene flow smoke still green |
 | RD-5 | Documentation consolidation into `INSPECTOR.md`; retire old inspector docs | **Done 2026-12-14** | `TASK-INSPECTOR.md` and `INSPECTOR-NOTES.md` deleted; `REMAINING-TASKS.md` §1 moved here with non-inspector sections preserved |
-| RD-6 | Committed Playwright suite against the mock server + SPA stack migration (TypeScript/Preact-or-Solid/Vite) | **Done 2026-12-17** | Playwright suite committed under `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, axe accessibility, Linux visual baselines) and the SPA migrated to TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/stale-asset gate (I-240, PR #89). Mock-UI checks only: no device acceptance and no screen-reader pass |
+| RD-6 | Committed Playwright suite against the mock server + SPA stack migration (TypeScript/Preact-or-Solid/Vite) | **Done 2026-12-17** | Playwright suite committed under `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, axe accessibility, Linux visual baselines) and the SPA migrated to TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/stale-asset gate (I-240, PR #89). Extended 2026-12-18 with mock-UI device-switching/re-attach, input/freeze/read-only and locator-lab specs. Mock-UI checks only: no device acceptance and no screen-reader pass |
 | RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Partial (Tizen 2026-12-17)** | CI `e15fbbb` attached to the Tizen STC TV and verified the redesigned API/UI through tabs, selection, locator resolve/verify and D-pad input; cross-app re-attach not verified (YouTube `0 debug` closed, then SDB auth failures and TV offline), and other platforms remain. Evidence in §8.1 / `target/device-setup/tizen-rd7/evidence/` |
 | RD-8 | Accessibility audit (keyboard traps, focus order, screen-reader labels, RTL labels in details/tree) | **Done 2026-12-16** | `tests/accessibility.spec.mjs`: axe scans in both themes (four panels, scene table, palette, shortcuts), Tab/Shift+Tab traps with Escape close and focus restore, tablist arrow/Home/End roving tabindex, focusable tree rows with `aria-selected`/`aria-level`/`aria-expanded`, labelled search inputs and raw-JSON region, contrast-token fixes, and RTL-safe (`unicode-bidi: plaintext`) names/values. Automated only: no screen-reader pass. PR #83 |
 | RD-9 | Visual-regression snapshots for the mock UI (dark/light, elements/locators/scenes/session, mobile) | **Done 2026-12-16** | `tests/visual.spec.mjs` captures the four panels in both themes, palette and shortcuts, and the narrow stacked layout (top plus an inspector element capture). 14 committed `-linux.png` baselines are generated on the CI `ubuntu-latest` runner with pinned Chromium; non-Linux runs skip unless `IMPRESARIO_VISUAL_LOCAL=1`. The captures exposed and fixed two narrow-layout defects (sidebar `flex-shrink` to 1px, appbar flex-basis overlap). PR #85 |
@@ -322,7 +322,7 @@ Open items first; completed items are kept as one-line evidence records.
 | INS-R7 | Android WebView bridge and Apple WKWebView bridge | **Partial**: same-origin web iframe traversal is CI-verified; Android/Apple WebView content is only in the platform accessibility tree. Bridges not implemented |
 | INS-R11 | Appium Inspector baseline and full device benchmark | **Deferred**: no Appium/device baseline available; only the mock core benchmark exists. Run on real hardware when available |
 | INS-R13 | Owner review of `CLI.md`, `WEB.md`, `MCP.md`, `INSPECTOR.md` | **Deferred**: owner review |
-| INS-R14 | Committed Playwright suite + SPA stack migration | **Done** = RD-6 (2026-12-17). The suite lives in `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, axe accessibility and Linux visual baselines against the mock API), with `check-ids.mjs`/`check-assets.mjs`; the SPA source is TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/drift checks in the `inspector UI` job (I-240, PR #89) |
+| INS-R14 | Committed Playwright suite + SPA stack migration | **Done** = RD-6 (2026-12-17). The suite lives in `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, device switching/re-attach, input/freeze/read-only, locator lab, axe accessibility and Linux visual baselines against the mock API), with `check-ids.mjs`/`check-assets.mjs`; the SPA source is TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/drift checks in the `inspector UI` job (I-240, PR #89). The 2026-12-18 mock specs are UI regression only and do not close any device acceptance gap (RD-7/INS-R15) |
 | INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV and Apple TV passes 2026-12-13 (device-first attach, switching/activate, Home, Settings, Apple notifications `UNSUPPORTED_ACTION`, navigation follow I-230, tvOS type #66). Tizen redesigned-shell partial pass 2026-12-17: attach with app, status/snapshot/view/locator/D-pad input verified; cross-app re-attach remains open (YouTube `0 debug` refused, then SDB auth failures/TV offline). Remaining: iOS/SpringBoard attach + switch + Settings/notifications, webOS/Tizen `APP_SWITCH_REQUIRES_ATTACH` re-attach check, web live URL switch, Android phone device-first attach and Android notifications/settings, then the rest of the redesigned-shell pass on the CI artifact |
 | INS-R2 | Shared sessions, leases, scheduler preemption | **Done** for file leases: `readonly`/`exclusive`/`block_run`, HTTP 409 `LEASE_READONLY`, status/SPA surfacing. Shared device sessions/resident scheduler out of scope |
 | INS-R3 | In-page push binding instead of polling | **Done**: ES5 `MutationObserver` + listeners → `Runtime.addBinding`; connector `Watch` long-poll; polling fallback |
@@ -409,10 +409,10 @@ Open items first; completed items are kept as one-line evidence records.
 
 ### 9.2 Committed Playwright suite (mock API, `inspector UI` CI job)
 
-`crates/impresario-master/tests/inspector-ui` — **7 specs pass locally
-2026-12-16** (plus 2 visual specs that skip off Linux) against the real
-embedded assets and an in-memory mock of the inspector JSON API; no device,
-workspace or Rust build is touched.
+`crates/impresario-master/tests/inspector-ui` — **18 tests: 16 pass locally
+2026-12-18, 2 visual skip off Linux** against the real embedded assets and an
+in-memory mock of the inspector JSON API; no device, workspace or Rust build is
+touched. (The 2026-12-16 baseline was 7 passing plus 2 visual skips.)
 
 - **Shell:** SPA boot, panel tab switching without losing live state, Session
   diagnostics (`Attached`), scene-panel placement in the right column.
@@ -420,12 +420,34 @@ workspace or Rust build is touched.
   it; `?` opens the shortcuts dialog and `Escape` closes it (and restores
   focus); `/` focuses the element filter and `Shift+Esc` clears it from inside
   the field.
+- **Device switching / re-attach (2026-12-18):** `device-switching.spec.mjs`
+  covers platform-filtered app lists, device-first attach/detach (including
+  `null` app), a mock attach `503` with the exact Tizen SDB `0 debug` failure
+  followed by Attach-button retry, Tizen `409 APP_SWITCH_REQUIRES_ATTACH`
+  followed by automatic `/api/attach` (first attempt failing, retry succeeding,
+  then switching back via Activate), Android in-session
+  launch/activate/terminate/background, supported Notifications/Settings
+  actions, and the no-app Home remote key. The mock `switching`/`readonly`
+  scenarios and call logs live in `mock-server.mjs`; expected HTTP failures are
+  counted by name in `watchPage` and asserted by the tests that cause them.
+  Mock UI only: the device acceptance gaps for RD-7/INS-R15 stay open.
+- **Input / freeze / read-only (2026-12-18):** `input.spec.mjs` covers D-pad
+  buttons, the global keyboard map (`Escape`, `Ctrl+Enter`, `Ctrl+Arrow`),
+  remote-key select, text entry with/without selection and Enter, tap/scroll
+  refs, client-side refusal with no selection, freeze/unfreeze (`F` and toggle)
+  with `/api/freeze` calls and disabled controls, and the read-only lease
+  banner, disabled controls and filtered palette with zero `/api/input` calls.
+- **Locators (2026-12-18):** `locators.spec.mjs` covers ranked suggestions,
+  resolve/verify/clear, match highlighting, invalid-locator `422` errors and
+  the tree filter running a locator including invalid grammar.
 - **Scene authoring:** selection seeds locator/row/column, preview → commit →
   verify writes a row, empty-cell fill, occupied-cell replacement with the
   inline confirmation, rename, remove, undo, new-scene creation,
   missing-column and ambiguous-column handling.
-- **Error rule:** zero `prompt()`/`confirm()` calls, zero page/console errors
-  and exactly one deliberate `409 SCENE_CONFIRM_REQUIRED`.
+- **Error rule:** zero `prompt()`/`confirm()` calls, zero unexpected
+  page/console errors; deliberate error responses are counted per class and
+  exactly one deliberate `409 SCENE_CONFIRM_REQUIRED` appears in the scene
+  flow.
 - **Accessibility (RD-8):** axe scans with WCAG 2.1 A/AA and best-practice
   tags are empty in both themes for the four panels, the open scene table, the
   palette and the shortcuts dialog; Tab/Shift+Tab stay inside both overlays,
@@ -447,7 +469,12 @@ The RD-6 migration keeps the same browser suite against the Vite-built assets.
 Local evidence 2026-12-17: `npm ci`, `npm run check` (0 TypeScript errors),
 `npm run build` (stable committed assets), `node --check`, inspector-ui
 `npm run check` (110 refs / 123 ids, asset contract PASS) and `npm test`
-(7 passed, 2 visual skipped on Windows). The `inspector UI` CI job builds the
+(7 passed, 2 visual skipped on Windows).
+Local evidence 2026-12-18 for the new mock specs: `node --check` on the mock,
+support and spec files, inspector-ui `npm run check` (110 refs / 123 ids,
+asset contract PASS) and `npm test` (16 passed, 2 visual skipped on Windows;
+CI verifies the Linux visual baselines). No SPA source or committed asset
+changed. The `inspector UI` CI job builds the
 SPA and rejects committed-asset drift before the static checks and Playwright
 run, so the mock-UI suite exercises the generated bundle. These are mock-UI
 checks, not device acceptance.
@@ -520,6 +547,20 @@ are historical references, not a second spec.
 
 ## 11. Current state (last updated 2026-12-18)
 
+- **Mock-UI switching/input/locator regression (2026-12-18):** added
+  `device-switching.spec.mjs`, `input.spec.mjs` and `locators.spec.mjs` plus
+  mock scenarios (`switching`, `readonly`), POST handlers for
+  `/api/attach`, `/api/app`, `/api/system`, `/api/detach`, `/api/freeze`,
+  `/api/input`, `/api/locator/resolve` and `/api/locator/verify`, and call
+  body logging in `/__test/state`. The new specs cover the Tizen
+  `APP_SWITCH_REQUIRES_ATTACH` re-attach path with an injected SDB `503`
+  failure and recovery, attach/detach, Android in-session app/system actions,
+  D-pad/keyboard/text/tap/scroll input, freeze gating, read-only lease gating
+  and the locator lab/tree filter. Local evidence (Windows, mock API only):
+  `node --check` on the changed files, inspector-ui `npm run check` (110 refs /
+  123 ids, asset contract PASS) and `npm test` 16 passed / 2 visual skipped.
+  No SPA source or committed asset changed. This is mock-UI coverage only; no
+  device acceptance, RD-7 and INS-R15 remain partial/open.
 - **Tizen RD-7 partial device pass (2026-12-17/18):** the CI Windows artifact
   from master run `50013723380` at `e15fbbb` attached to the Samsung Tizen TV
   (`UA55CU8500UXSA`, Tizen 9.0, DUID `P7CIFS3MU3C26`, `192.168.93.17`) as
@@ -637,6 +678,20 @@ are historical references, not a second spec.
 
 ## 12. Change log
 
+- **2026-12-18 (mock-UI device switching/input/locator specs):** extended the
+  committed mock-API Playwright suite with `device-switching.spec.mjs`
+  (platform-filtered apps, attach/detach, SDB attach `503` + retry, Tizen
+  `APP_SWITCH_REQUIRES_ATTACH` re-attach with failure recovery and round trip,
+  Android in-session app/system actions, no-app Home key), `input.spec.mjs`
+  (D-pad/shortcut/remote/type/tap/scroll input, freeze and read-only gating)
+  and `locators.spec.mjs` (resolve/verify/clear, tree match highlights,
+  invalid grammar, locator filter). `mock-server.mjs` gained `switching` and
+  `readonly` scenarios, POST endpoints for attach/app/system/detach/freeze/
+  input/locator resolve/verify and `/__test/state` call logs; `watchPage`
+  counts deliberate expected errors per class. Local Windows evidence:
+  inspector-ui `npm run check` and `npm test` 16 passed / 2 visual skipped; no
+  SPA source or asset changed. Mock-UI only; RD-7/INS-R15 device gaps stay
+  open.
 - **2026-12-18 (Tizen RD-7 partial evidence):** recorded the partial Tizen
   device pass on the redesigned shell using the CI `e15fbbb` Windows artifact
   from run `50013723380`: attach to the STC TV, status/snapshot/view,
