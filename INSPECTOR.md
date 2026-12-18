@@ -308,7 +308,7 @@ tree); cross-origin web frames stay opaque; Apple has no push events.
 | RD-4 | Locator lab and scene studio presentation | **Done 2026-12-14** | Structured results, ranked candidate cards, full-panel scene composer; scene flow smoke still green |
 | RD-5 | Documentation consolidation into `INSPECTOR.md`; retire old inspector docs | **Done 2026-12-14** | `TASK-INSPECTOR.md` and `INSPECTOR-NOTES.md` deleted; `REMAINING-TASKS.md` §1 moved here with non-inspector sections preserved |
 | RD-6 | Committed Playwright suite against the mock server + SPA stack migration (TypeScript/Preact-or-Solid/Vite) | **Done 2026-12-17** | Playwright suite committed under `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, axe accessibility, Linux visual baselines) and the SPA migrated to TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/stale-asset gate (I-240, PR #89). Mock-UI checks only: no device acceptance and no screen-reader pass |
-| RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Open** | Re-run the device-first/attach/input checks below on the redesigned assets; record evidence paths; belongs with INS-R15 |
+| RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Partial (Tizen 2026-12-17)** | CI `e15fbbb` attached to the Tizen STC TV and verified the redesigned API/UI through tabs, selection, locator resolve/verify and D-pad input; cross-app re-attach not verified (YouTube `0 debug` closed, then SDB auth failures and TV offline), and other platforms remain. Evidence in §8.1 / `target/device-setup/tizen-rd7/evidence/` |
 | RD-8 | Accessibility audit (keyboard traps, focus order, screen-reader labels, RTL labels in details/tree) | **Done 2026-12-16** | `tests/accessibility.spec.mjs`: axe scans in both themes (four panels, scene table, palette, shortcuts), Tab/Shift+Tab traps with Escape close and focus restore, tablist arrow/Home/End roving tabindex, focusable tree rows with `aria-selected`/`aria-level`/`aria-expanded`, labelled search inputs and raw-JSON region, contrast-token fixes, and RTL-safe (`unicode-bidi: plaintext`) names/values. Automated only: no screen-reader pass. PR #83 |
 | RD-9 | Visual-regression snapshots for the mock UI (dark/light, elements/locators/scenes/session, mobile) | **Done 2026-12-16** | `tests/visual.spec.mjs` captures the four panels in both themes, palette and shortcuts, and the narrow stacked layout (top plus an inspector element capture). 14 committed `-linux.png` baselines are generated on the CI `ubuntu-latest` runner with pinned Chromium; non-Linux runs skip unless `IMPRESARIO_VISUAL_LOCAL=1`. The captures exposed and fixed two narrow-layout defects (sidebar `flex-shrink` to 1px, appbar flex-basis overlap). PR #85 |
 
@@ -323,7 +323,7 @@ Open items first; completed items are kept as one-line evidence records.
 | INS-R11 | Appium Inspector baseline and full device benchmark | **Deferred**: no Appium/device baseline available; only the mock core benchmark exists. Run on real hardware when available |
 | INS-R13 | Owner review of `CLI.md`, `WEB.md`, `MCP.md`, `INSPECTOR.md` | **Deferred**: owner review |
 | INS-R14 | Committed Playwright suite + SPA stack migration | **Done** = RD-6 (2026-12-17). The suite lives in `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, axe accessibility and Linux visual baselines against the mock API), with `check-ids.mjs`/`check-assets.mjs`; the SPA source is TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/drift checks in the `inspector UI` job (I-240, PR #89) |
-| INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV and Apple TV passes 2026-12-13 (device-first attach, switching/activate, Home, Settings, Apple notifications `UNSUPPORTED_ACTION`, navigation follow I-230, tvOS type #66). Remaining: iOS/SpringBoard attach + switch + Settings/notifications, webOS/Tizen `APP_SWITCH_REQUIRES_ATTACH` re-attach check, web live URL switch, Android phone device-first attach and Android notifications/settings, then re-run the redesigned shell on the CI artifact |
+| INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV and Apple TV passes 2026-12-13 (device-first attach, switching/activate, Home, Settings, Apple notifications `UNSUPPORTED_ACTION`, navigation follow I-230, tvOS type #66). Tizen redesigned-shell partial pass 2026-12-17: attach with app, status/snapshot/view/locator/D-pad input verified; cross-app re-attach remains open (YouTube `0 debug` refused, then SDB auth failures/TV offline). Remaining: iOS/SpringBoard attach + switch + Settings/notifications, webOS/Tizen `APP_SWITCH_REQUIRES_ATTACH` re-attach check, web live URL switch, Android phone device-first attach and Android notifications/settings, then the rest of the redesigned-shell pass on the CI artifact |
 | INS-R2 | Shared sessions, leases, scheduler preemption | **Done** for file leases: `readonly`/`exclusive`/`block_run`, HTTP 409 `LEASE_READONLY`, status/SPA surfacing. Shared device sessions/resident scheduler out of scope |
 | INS-R3 | In-page push binding instead of polling | **Done**: ES5 `MutationObserver` + listeners → `Runtime.addBinding`; connector `Watch` long-poll; polling fallback |
 | INS-R4 | Runner execution of canonical `LOCATOR` cells | **Done**: web/webOS/Tizen connector rewrite to unique CSS; Android/Apple master-side snapshot + `NODE_REF` with revision validation; hardware-accepted Android, tvOS execution awaits profile renewal |
@@ -342,6 +342,18 @@ Open items first; completed items are kept as one-line evidence records.
   cold attach 421 ms / 53 nodes, viewport 96–132 nodes after Home; prepare
   hang fixed in `04aa928`; run `20261208-083542-f176` 11/11. `/api/screenshot`
   returns `NO_SCREENSHOT`; signing/install/uninstall blocked by `IMP-SIGN-002`.
+- **Tizen RD-7 partial (2026-12-17/18):** CI `50013723380` at `e15fbbb`,
+  Samsung Tizen 9.0 `192.168.93.17`, STC TV `aMu5lvXNXE.JawwyTV`. Attached
+  `stc-tv` on port 7317 (`session-1`, `layer: a`, settled, 282 ms / 7 nodes
+  rev 1, later 89 nodes rev 17), served assets 200, locator resolve/verify,
+  D-pad right input, `/api/screenshot` 404 `NO_SCREENSHOT`; live Playwright
+  reached tabs, selection and the Locators tab before the re-attach wait
+  failed. Cross-app re-attach not verified: YouTube attach 503 (`SDB protocol:
+  device closed 'shell:0 debug 9Ur5IzDKqV.TizenYouTube' before OKAY`), then
+  SDB auth failures (`early eof`, os error 10054) and the TV left the network
+  (ping/ARP/TCP 26101 dead on 2026-12-18). Evidence:
+  `target/device-setup/tizen-rd7/evidence/`; prepared live script in the
+  ignored `target/device-setup/tizen-rd7/live-ui-check.cjs`.
 - **Flutter A51:** 2026-12-02 Layer B harness 11 nodes, `testid=counter.increment`
   unique+visible, tap-by-ref changed count, enrichment `ElevatedButton` /
   `main.dart:44:22`, visual `region=0.0243,0.0923,0.7292,0.6927` fragile.
@@ -506,8 +518,36 @@ Source comments that still cite `TASK-INSPECTOR` section numbers (for example
 fallback) map to the architecture and feature sections of this document; they
 are historical references, not a second spec.
 
-## 11. Current state (last updated 2026-12-17)
+## 11. Current state (last updated 2026-12-18)
 
+- **Tizen RD-7 partial device pass (2026-12-17/18):** the CI Windows artifact
+  from master run `50013723380` at `e15fbbb` attached to the Samsung Tizen TV
+  (`UA55CU8500UXSA`, Tizen 9.0, DUID `P7CIFS3MU3C26`, `192.168.93.17`) as
+  `samsung-tv` with `--app stc-tv --port 7317` from
+  `target/device-setup/tizen-rd7/workspace/` (`device check`: 905 apps,
+  `IMP-SIGN-002`; starting without `--app` stays unattached with
+  `device unavailable: Tizen app is required for a native run`). Verified on
+  the redesigned shell: `/api/status` attached (`app: stc-tv`, `platform:
+  tizen`, `layer: a`, session `session-1`, `settled: true`, 282 ms / 7 nodes
+  rev 1; later snapshot 89 nodes rev 17), `/api/view`,
+  `/api/apps?platform=tizen` (`stc-tv`, `youtube`), locator resolve/verify
+  (`role=heading[name="My profile"]` unique `e96`, `text=My profile` 11
+  matches, `role=image[name="title-logo"]` unique `e31`, `role=video` 0),
+  served assets 200 and `/api/screenshot` 404 `NO_SCREENSHOT`. The live
+  Playwright run rendered the attached UI (`02-ui-attached.png`), switched all
+  four tabs with the live tree mounted, selected a node, resolved/verified the
+  heading locator and sent D-pad right (`03-ui-after-input.png`) before failing
+  at the YouTube re-attach wait (no result JSON). Cross-app re-attach is still
+  open: `POST /api/attach` with `app: youtube` returned HTTP 503 `DEVICE_ERROR`
+  (`transport error: SDB protocol: device closed 'shell:0 debug
+  9Ur5IzDKqV.TizenYouTube' before OKAY`), follow-up `stc-tv` attach hit SDB
+  auth failures (`SDB I/O: early eof`, then os error 10054) and the TV left the
+  network (`192.168.93.17` unreachable by ping/ARP/TCP 26101 on 2026-12-18,
+  host on a different network with a working gateway), so `browser`/`netflix`
+  and the full round trip were not tested. Evidence:
+  `target/device-setup/tizen-rd7/evidence/`; updated live script in the ignored
+  `target/device-setup/tizen-rd7/live-ui-check.cjs` (`node --check` passes).
+  No install/uninstall/screenshot/playback/screen-reader claim.
 - **SPA stack migration done (RD-6, 2026-12-17, PR #89):** the embedded
   inspector SPA is now TypeScript + Preact + Vite, sourced under
   `crates/impresario-master/spa/`; Vite writes the flat committed assets in
@@ -588,12 +628,24 @@ are historical references, not a second spec.
   both-theme captures remain historical evidence in the ignored `target/` tree.
   **CI:** PR runs `49735553750` (suite), `49741469156` (accessibility) and
   `49759247736` (visual) passed all jobs and the aggregate; the #76 gate was
-  `49482297437` at `d39f001`. No device run yet; RD-7 remains.
+  `49482297437` at `d39f001`. Mock-UI runs only; the partial Tizen device pass
+  is recorded above and RD-7 remains open.
 - **Sequencing:** `REMAINING-TASKS.md` is blocked on hardware/credentials/owner
-  input; pick up RD-7 (device pass) plus INS-R1/R7/R11/R13/R15. RD-6 is done.
+  input; pick up the remaining RD-7 / INS-R15 device checks (Tizen cross-app
+  re-attach, iOS/SpringBoard, webOS re-attach, web switch, Android system
+  panels) plus INS-R1/R7/R11/R13/R15. RD-6 is done.
 
 ## 12. Change log
 
+- **2026-12-18 (Tizen RD-7 partial evidence):** recorded the partial Tizen
+  device pass on the redesigned shell using the CI `e15fbbb` Windows artifact
+  from run `50013723380`: attach to the STC TV, status/snapshot/view,
+  locator resolve/verify, served assets, `/api/screenshot` `NO_SCREENSHOT` and
+  the live Playwright steps through tabs/selection/locator/D-pad input were
+  verified; cross-app re-attach was not verified because YouTube `0 debug`
+  closed, SDB auth then failed and the TV left the network. Evidence under
+  `target/device-setup/tizen-rd7/evidence/`; no code or generated assets
+  changed; RD-7 and INS-R15 remain open.
 - **2026-12-17 (SPA stack migration):** RD-6, branch
   `inspector/rd6-stack-migration`, PR #89: TypeScript + Preact + Vite source
   under `crates/impresario-master/spa/`, Vite-generated committed flat assets,

@@ -218,8 +218,33 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-17)
+## Current state (last updated 2026-12-18)
 
+- **Tizen RD-7 partial device pass (2026-12-17/18):** the CI Windows artifact
+  from master run `50013723380` at `e15fbbb` attached to the Samsung Tizen TV
+  (`UA55CU8500UXSA`, Tizen 9.0, DUID `P7CIFS3MU3C26`, `192.168.93.17`) as
+  `samsung-tv` with `--app stc-tv --port 7317` from the dedicated workspace
+  `target/device-setup/tizen-rd7/workspace/` (`device check` 905 apps,
+  `IMP-SIGN-002`; starting without `--app` stays unattached:
+  `device unavailable: Tizen app is required for a native run`). Verified over
+  the real TV on the redesigned shell: `/api/status` attached (`session-1`,
+  `layer: a`, settled, 282 ms / 7 nodes rev 1, later snapshot 89 nodes rev 17),
+  `/api/view`, `/api/apps?platform=tizen`, locator resolve/verify
+  (`role=heading[name="My profile"]` unique `e96`, `text=My profile` 11,
+  `role=image[name="title-logo"]` unique `e31`, `role=video` 0),
+  `/assets/app.js`/`app.css` 200 and `/api/screenshot` 404 `NO_SCREENSHOT`. The
+  live Playwright run rendered the attached UI (`02-ui-attached.png`), switched
+  all four tabs with the live tree mounted, selected a node, resolved/verified
+  the heading locator and sent D-pad right (`03-ui-after-input.png`) before
+  failing at the YouTube re-attach wait. Cross-app re-attach is unverified:
+  `POST /api/attach` with `app: youtube` returned HTTP 503
+  (`SDB protocol: device closed 'shell:0 debug 9Ur5IzDKqV.TizenYouTube' before
+  OKAY`), then `stc-tv` hit SDB auth failures (`early eof`, os error 10054) and
+  the TV left the network (ping/ARP/TCP 26101 dead on 2026-12-18 from a host on
+  a different network), so `browser`/`netflix` were not tried. Evidence in
+  `target/device-setup/tizen-rd7/evidence/`; prepared live script in the ignored
+  `target/device-setup/tizen-rd7/live-ui-check.cjs`. No signing/install,
+  screenshot, playback or screen-reader claim.
 - **Inspector SPA stack migration (RD-6, 2026-12-17, PR #89):** the
   hand-written vanilla SPA moved to TypeScript + Preact + Vite (I-240,
   superseding I-223's no-build stack choice) under
@@ -450,28 +475,33 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   an asset-contract pin check, a 16-check headless-Chrome smoke against the mock
   API, plus dark/light captures in the ignored `target/inspector-smoke/`. CI run
   `49482297437` at `d39f001` passed all jobs and the aggregate gate; dependency
-  review `49482297489` and Rust advisories `49482297737` passed. No device run
-  yet: the SPA stack migration later completed as RD-6 (I-240, PR #89), and the
-  redesigned shell still needs a CI-artifact device pass (RD-7); the Playwright
-  suite landed in #81, the accessibility scan in #83, and the visual baselines
-  in #85.
+  review `49482297489` and Rust advisories `49482297737` passed. The SPA stack
+  migration later completed as RD-6 (I-240, PR #89), and the Tizen partial
+  CI-artifact device pass is recorded above; the rest of RD-7 remains open. The
+  Playwright suite landed in #81, the accessibility scan in #83, and the visual
+  baselines in #85.
 - **Working tree:** the Playwright suite (#81 `c4e7cd1`), accessibility audit
   (#83 `5f17a29`), visual baselines (#85 `d0c9f92`), the inspector redesign
   (`9d5a288`), the tvOS history typing fix (`afef856`), the RD-6 SPA stack
   migration (#89 `e15fbbb`) and security #87 (`70aa19c`)/#88 (`5a263cf`) are
-  merged on `master`; this docs follow-up records the #89 merge, CI evidence
-  and the Dec 17 security state. The only intentionally untracked file remains
+  merged on `master`; this docs update records the partial Tizen RD-7 evidence
+  and keeps RD-7/INS-R15 open. The only intentionally untracked file remains
   `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
-  iOS/SpringBoard check, webOS/Tizen re-attach, the web switch, Android
-  notifications/settings, and a device pass on the redesigned shell.
+  iOS/SpringBoard check, webOS/Tizen re-attach (Tizen attach/UI partial pass
+  only; cross-app re-attach open), the web switch, Android
+  notifications/settings, and the rest of the redesigned-shell pass on the
+  other platforms.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
-  signing-profile and screenshot gaps above still apply.
-- **Next:** re-run the device-first/attach/input checks on the redesigned shell
-  (RD-7) and the remaining INS-R15 checks (iOS/SpringBoard, webOS/Tizen
-  re-attach, web switch, Android system panels) on the CI Windows artifact.
+  signing-profile and screenshot gaps above still apply. The 2026-12-17
+  redesigned-shell partial pass is recorded above; cross-app re-attach remains
+  open.
+- **Next:** when hardware is reachable again, resume RD-7 and the remaining
+  INS-R15 checks on the CI Windows artifact: finish Tizen cross-app re-attach
+  (`browser`/`netflix` or a second app name bound to the STC TV id), plus
+  iOS/SpringBoard, webOS re-attach, the web switch and Android system panels.
   Clear the SEC-R3 migrations and the SEC-R4/SEC-R5 upstream blockers
   (including rsa #31) before removing any Dependabot ignore or audit allowlist
   entry.
