@@ -405,6 +405,63 @@ baselines), dependency review `50012264327`, Rust advisories `50012264523`;
 master CI `50013723380` and CodeQL `50013723456` passed at `e15fbbb`. Mock-UI
 only: no device acceptance and no screen-reader pass.
 
+## Tizen RD-7 partial device pass (2026-12-17/18)
+
+The redesigned inspector shell was attached to the Samsung Tizen TV
+(`UA55CU8500UXSA`, Tizen 9.0, DUID `P7CIFS3MU3C26`, `192.168.93.17`) with the
+CI Windows artifact from master run `50013723380` at `e15fbbb` (downloaded to
+`target/device-setup/windows-e15fbbb/`) and a dedicated workspace under
+`target/device-setup/tizen-rd7/workspace/`. `device check` succeeded (Tizen 9.0,
+905 apps, `IMP-SIGN-002` signing-profile warning). Started from the workspace
+with `--device samsung-tv --app stc-tv --port 7317`; without `--app` the
+inspector stayed unattached with `device unavailable: Tizen app is required for
+a native run`.
+
+Confirmed over the real TV on the redesigned SPA/API:
+
+- `/api/status`: attached to `samsung-tv` with `app: stc-tv`, `platform: tizen`,
+  `layer: a`, session `session-1`, `settled: true`; the first recorded status
+  had `acquisition_ms: 282` (7 nodes, rev 1) and a later snapshot reached 89
+  nodes (rev 17). `/api/view` and `/api/apps?platform=tizen` (`stc-tv`,
+  `youtube`) returned live data.
+- `/api/locator/resolve` and `/api/locator/verify`: `role=heading[name="My
+  profile"]` resolved uniquely (`e96`, 1 visible match), `text=My profile`
+  matched 11 nodes, `role=image[name="title-logo"]` resolved uniquely (`e31`),
+  and `role=video` returned 0 (`unique: false`, `stable: false`).
+- `/api/screenshot` returned HTTP 404 `NO_SCREENSHOT` (the known Tizen
+  executor gap).
+- The served assets `/`, `/assets/app.js` and `/assets/app.css` returned 200.
+- The live Playwright run reached the attached redesigned shell
+  (`02-ui-attached.png`), switched all four tabs with the live tree still
+  mounted, selected a node with details, resolved/verified the heading locator
+  in the Locators tab, and sent D-pad `right` through `/api/input`
+  (`03-ui-after-input.png`). The old script then failed waiting for a YouTube
+  re-attach and did not write its result JSON.
+
+Not verified / blockers:
+
+- Tizen cross-app re-attach (INS-R15) is still open. The live script switched to
+  `youtube` and timed out waiting for the new app/tree; the recorded `POST
+  /api/attach` with `app: youtube` returned HTTP 503 `DEVICE_ERROR`:
+  `transport error: SDB protocol: device closed 'shell:0 debug
+  9Ur5IzDKqV.TizenYouTube' before OKAY`. A follow-up re-attach to `stc-tv` hit
+  SDB authentication failures (`SDB I/O: early eof`, then `An existing connection
+  was forcibly closed by the remote host. (os error 10054)`), and a later retry
+  timed out (`Tizen SDB connect did not finish within 10s`) as the TV left the
+  network. On 2026-12-18 `192.168.93.17` did not answer ping or ARP and TCP
+  26101 timed out from a host on a different network (gateway reachable), so
+  `browser`/`netflix` and the full re-attach round trip were not tested. The
+  prepared live script was updated in the ignored
+  `target/device-setup/tizen-rd7/live-ui-check.cjs` (parameterized second app,
+  always-written result JSON, Attach-button recovery; `node --check` passes).
+- No Tizen `app check`/install/uninstall (missing Samsung signing profile
+  `IMP-SIGN-002`), no executor screenshot, no playback/resume, and no
+  screen-reader pass are claimed.
+
+Evidence: `target/device-setup/tizen-rd7/evidence/` (status, snapshots, view,
+locator results, screenshot error, app list, attach failures, logs and UI
+screenshots).
+
 ## Dependabot rescan (2026-12-16)
 
 Dependabot's rescan of `master` now reports two open moderate alerts instead of
