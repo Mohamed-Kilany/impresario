@@ -1489,6 +1489,118 @@ async fn run_frame_suite(backend: &str) {
     chrome.kill().await;
 }
 
+/// Flutter web Layer A: `Semantics(identifier:)` (ImpresarioTag) becomes a
+/// pointer-events:none `flt-semantics` wrapper around the tappable child.
+/// The snapshot exposes the wrapper's `testid` and the child's button role;
+/// tapping the wrapper must hit the child the way a real pointer at the
+/// wrapper's centre does.
+async fn run_flutter_web_semantics_suite(backend: &str) {
+    let Some(mut chrome) = start_chrome("flutter-semantics.html").await else {
+        eprintln!(
+            "skipping Flutter web semantics suite ({backend}): no Chromium found (set CHROME_BIN)"
+        );
+        return;
+    };
+    let endpoint = format!("ws://{}:{}", chrome.host, chrome.port);
+    let mut harness = Harness::start(None).await;
+    let response = harness
+        .handshake(Handshake {
+            platform: pb::Platform::Web as i32,
+            endpoint,
+            app_url: String::new(),
+            options: suite_options(backend, "flutter-semantics.html"),
+            token: None,
+            protocol: "1.0.0".to_string(),
+        })
+        .await
+        .expect("flutter web semantics handshake rpc");
+    assert!(
+        response.accepted,
+        "[{backend}] flutter web semantics handshake rejected: {:?}",
+        response.error
+    );
+    let session_id = response.session_id.clone();
+    let mut web = Driver::open(&mut harness.client, &session_id).await;
+    web.check_visible(css("body"), 5_000).await;
+
+    let mut inspector = harness.inspector.clone();
+    let snapshot = inspector
+        .snapshot(
+            harness.request_with_session(&session_id, pb::InspectorSnapshotRequest::default()),
+        )
+        .await
+        .expect("flutter web semantics snapshot")
+        .into_inner();
+    assert!(
+        snapshot.error.is_none(),
+        "[{backend}] flutter snapshot error: {:?}",
+        snapshot.error
+    );
+    assert!(
+        snapshot
+            .degraded
+            .iter()
+            .all(|entry| !entry.contains("FLUTTER_SEMANTICS_OFF")),
+        "[{backend}] Flutter semantics reported off: {:?}",
+        snapshot.degraded
+    );
+    let wrapper = snapshot
+        .nodes
+        .iter()
+        .find(|node| node.test_id == "counter.increment")
+        .unwrap_or_else(|| panic!("[{backend}] missing counter.increment node"));
+    assert_eq!(
+        wrapper.role, "generic",
+        "[{backend}] Flutter web identifier wrapper role"
+    );
+    let child = snapshot
+        .nodes
+        .iter()
+        .find(|node| node.parent_id == wrapper.id && node.role == "button")
+        .unwrap_or_else(|| panic!("[{backend}] missing tappable child under wrapper"));
+    assert_ne!(child.id, wrapper.id);
+
+    let tapped = inspector
+        .input(harness.request_with_session(
+            &session_id,
+            pb::InspectorInputRequest {
+                kind: pb::InspectorInputKind::Tap as i32,
+                node_id: wrapper.id,
+                ..pb::InspectorInputRequest::default()
+            },
+        ))
+        .await
+        .expect("flutter wrapper tap")
+        .into_inner();
+    assert!(
+        tapped.ok,
+        "[{backend}] Flutter wrapper tap failed: {tapped:?}"
+    );
+    web.text_is(css("#flutter-result"), "tapped-1").await;
+
+    let after = inspector
+        .snapshot(
+            harness.request_with_session(&session_id, pb::InspectorSnapshotRequest::default()),
+        )
+        .await
+        .expect("flutter web post-tap snapshot")
+        .into_inner();
+    let value = after
+        .nodes
+        .iter()
+        .find(|node| node.test_id == "counter.value")
+        .unwrap_or_else(|| panic!("[{backend}] missing counter.value node"));
+    assert_eq!(
+        value.text, "Count: 1",
+        "[{backend}] Flutter value did not update after the wrapper tap"
+    );
+
+    harness.shutdown(&session_id).await;
+    let closed = web.await_closed().await;
+    assert_eq!(closed.reason, "shutdown");
+    chrome.kill().await;
+}
+
 /// INS-R3: the connector installs a CDP page binding and answers
 /// `Inspector.Watch` from a connector-owned counter, without traversing the
 /// DOM. A DOM mutation wakes the long-poll; an idle page times out.
@@ -2004,6 +2116,17 @@ async fn frame_suite_raw_backend() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn frame_suite_chromiumoxide_backend() {
     run_frame_suite("chromiumoxide").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn flutter_web_semantics_suite_raw_backend() {
+    run_flutter_web_semantics_suite("raw").await;
+}
+
+#[cfg(feature = "chromiumoxide-backend")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn flutter_web_semantics_suite_chromiumoxide_backend() {
+    run_flutter_web_semantics_suite("chromiumoxide").await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

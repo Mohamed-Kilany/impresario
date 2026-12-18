@@ -794,20 +794,37 @@ pub const INSPECTOR_SCRIPT: &str = r##"window.__impresarioInspector = (function 
     catch (error) { try { el.scrollIntoView(); } catch (error2) { return false; } }
     return true;
   }
+  function hitTarget(el) {
+    var style = styleOf(el);
+    if (!style || style.pointerEvents !== 'none') { return el; }
+    var bounds = mapRectToTop(ownerDocument(el), rectOf(el));
+    if (bounds.w <= 0 || bounds.h <= 0) { return el; }
+    var hit = deepElementFromPoint(bounds.x + bounds.w / 2, bounds.y + bounds.h / 2);
+    if (!hit) { return el; }
+    var current = hit;
+    var guard = 0;
+    while (current && current !== el && guard < 64) {
+      current = composedParent(current);
+      guard += 1;
+    }
+    if (current === el) { return hit; }
+    return el;
+  }
   function clickElement(el) {
     if (!el) { return { ok: false, error: 'the node is no longer present' }; }
     scrollIntoView(el);
-    try { if (el.focus) { el.focus(); } } catch (error) { }
+    var target = hitTarget(el);
+    try { if (target.focus) { target.focus(); } } catch (error) { }
     try {
-      if (el.click) { el.click(); return { ok: true }; }
+      if (target.click) { target.click(); return { ok: true }; }
     } catch (error) { }
     try {
-      var doc = ownerDocument(el);
-      var win = ownerWindow(el);
+      var doc = ownerDocument(target);
+      var win = ownerWindow(target);
       var event = null;
       try { event = new win.MouseEvent('click', { bubbles: true, cancelable: true, view: win }); }
       catch (error) { event = doc.createEvent('MouseEvents'); event.initEvent('click', true, true); }
-      el.dispatchEvent(event);
+      target.dispatchEvent(event);
       return { ok: true };
     } catch (error) { return { ok: false, error: String(error) }; }
   }
@@ -2089,6 +2106,21 @@ mod tests {
             INSPECTOR_SCRIPT.contains("child && child.documentElement"),
             "the tree walk must descend into a frame document"
         );
+    }
+
+    #[test]
+    fn inspector_script_taps_through_pointer_events_wrapper() {
+        for token in [
+            "function hitTarget(el)",
+            "style.pointerEvents !== 'none'",
+            "composedParent(current)",
+            "var target = hitTarget(el)",
+        ] {
+            assert!(
+                INSPECTOR_SCRIPT.contains(token),
+                "pointer-events tap support is missing {token}"
+            );
+        }
     }
 
     #[test]
