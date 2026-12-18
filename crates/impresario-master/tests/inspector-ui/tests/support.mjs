@@ -16,19 +16,52 @@ export async function startMock() {
 
 // Replaces prompt()/confirm() and records browser-side failures before any SPA
 // script runs, so an accidental dialog or uncaught error fails the test.
+// Deliberate HTTP error responses stay counted in the matching expected field
+// and must be asserted explicitly by the test that triggers them.
 export async function watchPage(page) {
-  const issues = { dialogs: [], pageErrors: [], consoleErrors: [], expectedConflicts: 0 };
+  const issues = {
+    dialogs: [],
+    pageErrors: [],
+    consoleErrors: [],
+    expectedConflicts: 0,
+    expectedAppSwitchConflicts: 0,
+    expectedAttachFailures: 0,
+    expectedLocatorFailures: 0,
+    expectedNoSnapshot: 0,
+  };
   page.on('pageerror', (error) => issues.pageErrors.push(String(error)));
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
     const text = message.text();
     const location = message.location() || {};
+    const url = String(location.url || '');
     // Replacing an occupied cell intentionally answers 409 so the SPA can ask
     // for inline confirmation; Chrome logs that response as a console error.
-    const expectedConflict = text.includes('409 (Conflict)') &&
-      String(location.url || '').includes('/api/scenes/preview');
-    if (expectedConflict) {
+    if (text.includes('409 (Conflict)') && url.includes('/api/scenes/preview')) {
       issues.expectedConflicts += 1;
+      return;
+    }
+    // Native TV transports answer APP_SWITCH_REQUIRES_ATTACH (409) so the SPA
+    // can follow up with /api/attach.
+    if (text.includes('409 (Conflict)') && url.includes('/api/app')) {
+      issues.expectedAppSwitchConflicts += 1;
+      return;
+    }
+    // A deliberate failed attach (device/SDB error) is answered 503.
+    if (text.includes('503 (Service Unavailable)') && url.includes('/api/attach')) {
+      issues.expectedAttachFailures += 1;
+      return;
+    }
+    // Invalid locator checks answer 422 LOCATOR_INVALID.
+    if (text.includes('422') &&
+        (url.includes('/api/locator/resolve') || url.includes('/api/locator/verify'))) {
+      issues.expectedLocatorFailures += 1;
+      return;
+    }
+    // Booting with no attachment asks for a snapshot and truthfully gets 404
+    // NO_SNAPSHOT; the SPA renders the empty state from that answer.
+    if (text.includes('404 (Not Found)') && url.includes('/api/snapshot')) {
+      issues.expectedNoSnapshot += 1;
       return;
     }
     issues.consoleErrors.push(text);
