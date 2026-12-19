@@ -126,7 +126,7 @@ bundled into the runtime extension; the rest are build/test tooling.
 | `@vscode/vsce` | 3.9.2 | MIT | VSIX packaging | chosen, build-only - I-136 |
 | `@vscode/test-electron` | 2.5.2 | MIT | real extension-host tests | chosen, test-only - I-136; downloads a VS Code test build, never shipped |
 | `mocha` | 10.8.2 | MIT | extension-host test runner | chosen, test-only - I-136 |
-| `@types/vscode` | 1.85.0 | MIT | VS Code API types (pinned to `engines.vscode`) | chosen, build-only - I-136 |
+| `@types/vscode` | 1.150.0 | MIT | VS Code API types (pinned to `engines.vscode`) | chosen, build-only - I-136; moved with `engines.vscode` 1.150.0 in I-242 |
 | `@types/node` | 20.19.43 | MIT | Node API types | chosen, build-only - I-136 |
 
 ## Inspector SPA and UI test dependencies (npm)

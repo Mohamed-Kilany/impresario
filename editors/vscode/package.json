@@ -6,7 +6,7 @@
   "publisher": "impresario",
   "license": "MIT OR Apache-2.0",
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.150.0"
   },
   "categories": [
     "Programming Languages",
@@ -157,7 +157,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "@types/vscode": "1.85.0",
+    "@types/vscode": "1.150.0",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
