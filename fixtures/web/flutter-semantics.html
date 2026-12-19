@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Impresario Flutter web semantics fixture</title>
+<style>
+  body { font-family: sans-serif; margin: 16px; }
+  #flutter-host { position: relative; width: 200px; height: 88px; }
+  .mirror { color: #555; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1 id="flutter-page-title">Flutter web semantics fixture</h1>
+
+<div id="flutter-host">
+  <!-- Mirrors the DOM Flutter web generates for Semantics(identifier: ...)
+       (ImpresarioTag) wrapping a button: the identifier lives on a
+       pointer-events:none flt-semantics container and the tappable child
+       carries the role. A real pointer at the container centre hits the child. -->
+  <flt-semantics id="flutter-wrapper"
+    flt-semantics-identifier="counter.increment"
+    style="position:absolute;left:0;top:0;width:200px;height:40px;pointer-events:none;">
+    <flt-semantics id="flutter-button" role="button" tabindex="0" flt-tappable
+      style="position:absolute;left:0;top:0;width:200px;height:40px;pointer-events:all;">Increment</flt-semantics>
+  </flt-semantics>
+  <flt-semantics id="flutter-value"
+    flt-semantics-identifier="counter.value"
+    style="position:absolute;left:0;top:48px;width:200px;height:24px;pointer-events:auto;">Count: 0</flt-semantics>
+</div>
+<div id="flutter-result" class="mirror">-</div>
+
+<script>
+(function () {
+  var count = 0;
+  var value = document.getElementById('flutter-value');
+  var result = document.getElementById('flutter-result');
+  document.getElementById('flutter-button').addEventListener('click', function () {
+    count += 1;
+    value.textContent = 'Count: ' + count;
+    result.textContent = 'tapped-' + count;
+  });
+})();
+</script>
+</body>
+</html>
