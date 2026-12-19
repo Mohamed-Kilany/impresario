@@ -9,7 +9,7 @@
 
 mod common;
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -933,6 +933,7 @@ struct FakeInspector {
     rev: Arc<(Mutex<u64>, Condvar)>,
     waiting: Arc<AtomicUsize>,
     stopping: Arc<AtomicBool>,
+    input_bodies: Arc<Mutex<Vec<Value>>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -949,10 +950,12 @@ impl FakeInspector {
         let rev = Arc::new((Mutex::new(7_u64), Condvar::new()));
         let waiting = Arc::new(AtomicUsize::new(0));
         let stopping = Arc::new(AtomicBool::new(false));
+        let input_bodies = Arc::new(Mutex::new(Vec::new()));
         let thread = {
             let rev = Arc::clone(&rev);
             let waiting = Arc::clone(&waiting);
             let stopping = Arc::clone(&stopping);
+            let input_bodies = Arc::clone(&input_bodies);
             std::thread::spawn(move || {
                 while !stopping.load(Ordering::SeqCst) {
                     match listener.accept() {
@@ -962,8 +965,15 @@ impl FakeInspector {
                             let rev = Arc::clone(&rev);
                             let waiting = Arc::clone(&waiting);
                             let stopping = Arc::clone(&stopping);
+                            let input_bodies = Arc::clone(&input_bodies);
                             std::thread::spawn(move || {
-                                handle_fake_inspector(stream, &rev, &waiting, &stopping);
+                                handle_fake_inspector(
+                                    stream,
+                                    &rev,
+                                    &waiting,
+                                    &stopping,
+                                    &input_bodies,
+                                );
                             });
                         }
                         Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
@@ -979,8 +989,13 @@ impl FakeInspector {
             rev,
             waiting,
             stopping,
+            input_bodies,
             thread: Some(thread),
         }
+    }
+
+    fn input_bodies(&self) -> Vec<Value> {
+        self.input_bodies.lock().expect("input bodies lock").clone()
     }
 
     /// Write the discovery file the MCP bridge reads from `IMPRESARIO_HOME`.
@@ -1023,6 +1038,7 @@ fn handle_fake_inspector(
     rev: &Arc<(Mutex<u64>, Condvar)>,
     waiting: &AtomicUsize,
     stopping: &AtomicBool,
+    input_bodies: &Arc<Mutex<Vec<Value>>>,
 ) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
@@ -1031,19 +1047,46 @@ fn handle_fake_inspector(
     if reader.read_line(&mut request).is_err() {
         return;
     }
+    let mut content_length = 0_usize;
     loop {
         let mut header = String::new();
         match reader.read_line(&mut header) {
             Ok(0) => break,
             Ok(_) if header == "\r\n" || header == "\n" => break,
-            Ok(_) => {}
+            Ok(_) => {
+                if let Some((name, value)) = header.split_once(':') {
+                    if name.eq_ignore_ascii_case("content-length") {
+                        content_length = value.trim().parse().unwrap_or(0);
+                    }
+                }
+            }
             Err(_) => break,
         }
     }
+    let mut raw_body = vec![0_u8; content_length];
+    if content_length > 0 && reader.read_exact(&mut raw_body).is_err() {
+        return;
+    }
+    let request_body = serde_json::from_slice::<Value>(&raw_body).ok();
+    let method = request.split_whitespace().next().unwrap_or("");
     let target = request.split_whitespace().nth(1).unwrap_or("/");
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let body = match path {
-        "/api/status" => {
+    let body = match (method, path) {
+        ("POST", "/api/input") => {
+            if let Some(value) = request_body {
+                input_bodies.lock().expect("input bodies lock").push(value);
+            }
+            let rev = *rev.0.lock().expect("rev lock");
+            json!({
+                "ok": true,
+                "data": {
+                    "ok": true,
+                    "rev": rev,
+                    "status": fake_attachment(rev),
+                },
+            })
+        }
+        (_, "/api/status") => {
             let rev = *rev.0.lock().expect("rev lock");
             json!({
                 "ok": true,
@@ -1053,7 +1096,7 @@ fn handle_fake_inspector(
                 },
             })
         }
-        "/api/view" => {
+        (_, "/api/view") => {
             let rev = *rev.0.lock().expect("rev lock");
             json!({
                 "ok": true,
@@ -1065,7 +1108,7 @@ fn handle_fake_inspector(
                 },
             })
         }
-        "/api/wait" => {
+        (_, "/api/wait") => {
             waiting.fetch_add(1, Ordering::SeqCst);
             let since = query_value(query, "since").unwrap_or(0);
             let timeout = query_value(query, "timeout_ms")
@@ -1226,6 +1269,49 @@ fn inspector_view_is_listed_read_and_subscribable() {
     assert_eq!(result_of(&unsubscribed), &json!({}));
     let again = mcp.request(10, "resources/unsubscribe", json!({ "uri": VIEW_URI }));
     assert_eq!(result_of(&again), &json!({}));
+
+    mcp.assert_clean();
+}
+
+#[test]
+fn inspector_hide_keyboard_posts_keyboard_input() {
+    let fake = FakeInspector::start();
+    let temp = tempfile::tempdir().expect("tempdir");
+    write_workspace(temp.path(), "", &[], &[]);
+    let home = temp.path().join("home");
+    std::fs::create_dir_all(&home).expect("create home");
+    fake.write_state(&home);
+
+    let mut mcp = Mcp::spawn_with_home(temp.path(), Some(home.as_path()));
+    let initialize = mcp.request(
+        1,
+        "initialize",
+        json!({
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": { "name": "impresario-tests", "version": "0" },
+        }),
+    );
+    assert!(result_of(&initialize)["capabilities"]["tools"].is_object());
+    mcp.notify("notifications/initialized");
+
+    let tools = result_of(&mcp.request(2, "tools/list", json!({}))).clone();
+    let names: Vec<&str> = tools["tools"]
+        .as_array()
+        .expect("tools array")
+        .iter()
+        .filter_map(|tool| tool.get("name").and_then(Value::as_str))
+        .collect();
+    assert!(
+        names.contains(&"inspector_hide_keyboard"),
+        "inspector_hide_keyboard missing from tools/list"
+    );
+
+    let hide = mcp.tools_call(3, "inspector_hide_keyboard", json!({}));
+    let data = structured(&hide);
+    assert_eq!(data["ok"], json!(true));
+    assert_eq!(data["rev"], json!(7));
+    assert_eq!(fake.input_bodies(), vec![json!({ "kind": "keyboard" })]);
 
     mcp.assert_clean();
 }

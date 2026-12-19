@@ -224,8 +224,9 @@ Scene errors are structured (`SCENE_CONFLICT`, `SCENE_CONFIRM_REQUIRED`,
 ### 4.3 MCP
 
 `impresario mcp` exposes the inspector tools (devices, attach/detach, compact
-view, wait-for-change, screenshot, find, describe, suggest, verify, input,
-scene list/create/add/fill/replace/validate, visual region). The live view is
+view, wait-for-change, screenshot, find, describe, suggest, verify, input
+including `inspector_hide_keyboard`, scene list/create/add/fill/replace/validate,
+visual region). The live view is
 also the subscribable MCP resource `impresario://inspector/{device}/view`.
 Errors are structured for agent recovery (`AMBIGUOUS_COLUMN`, `STALE_REF`,
 `NOT_INSPECTABLE`, `FLUTTER_SEMANTICS_OFF`, `CONFLICT`, `DEVICE_BUSY_READONLY`).
@@ -564,6 +565,14 @@ are historical references, not a second spec.
 
 ## 11. Current state (last updated 2026-12-19)
 
+- **MCP keyboard hide (2026-12-19):** added `inspector_hide_keyboard`, a
+  no-argument MCP tool that posts the inspector's `kind: keyboard` input
+  through the attached session (43 MCP tools total: 21 workspace/run/resident +
+  22 inspector; the local AI inspector-act toolset has 7 tools). The
+  `tools` definitions unit test pins the count and a new `mcp_stdio.rs` test
+  spawns the real binary against the fake inspector to assert the tool is
+  listed and sends exactly `{"kind":"keyboard"}`. This is offline/API wiring
+  only; no device was contacted and physical keyboard-hide remains deferred.
 - **Flutter web Layer A host-browser acceptance + wrapper tap fix
   (2026-12-18/19, PR #93):** Flutter web puts `Semantics(identifier:)` on a
   `pointer-events:none` `flt-semantics` wrapper around the tappable child, so
@@ -722,6 +731,11 @@ are historical references, not a second spec.
 
 ## 12. Change log
 
+- **2026-12-19 (MCP keyboard-hide tool):** added `inspector_hide_keyboard`
+  posting `{"kind":"keyboard"}` to `/api/input`; updated the MCP tool catalog
+  and local AI inspector-act toolset to 43/7 tools. Covered by the MCP
+  definitions count test and a `mcp_stdio.rs` fake-inspector integration test
+  (offline only; no device acceptance).
 - **2026-12-18/19 (Flutter web Layer A host-browser acceptance + wrapper tap
   fix):** `clickElement` hit-tests `pointer-events:none` Flutter semantics
   wrappers so tap by `testid=` ref reaches the tappable child; added

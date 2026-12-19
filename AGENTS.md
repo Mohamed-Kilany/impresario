@@ -220,6 +220,15 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-19)
 
+- **MCP keyboard-hide tool (2026-12-19):** added `inspector_hide_keyboard`
+  (no arguments), which posts `POST /api/input {"kind":"keyboard"}` through an
+  attached inspector; the MCP catalog is now 43 tools (21 workspace/run/resident
+  + 22 `inspector_*`) and the gitignored local AI inspector-act toolset has 7
+  tools. The MCP definitions count test pins 43 tools, and a new
+  `tests/mcp_stdio.rs` fake-inspector test spawns the real binary to assert the
+  tool is listed and sends exactly `{"kind":"keyboard"}`. Offline/API wiring
+  only; no device was contacted and physical keyboard-hide acceptance stays
+  deferred (AI-D5). CI is the compile/test gate.
 - **Flutter web Layer A host-browser acceptance + wrapper tap fix
   (2026-12-18/19, PR #93):** Flutter web puts `Semantics(identifier:)` on a
   `pointer-events:none` `flt-semantics` wrapper around the tappable child, so
