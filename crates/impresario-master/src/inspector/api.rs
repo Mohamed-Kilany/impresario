@@ -285,6 +285,7 @@ fn health_json(shared: &Shared) -> Value {
         "error": status.error,
         "lease": status.lease,
         "layer": status.layer,
+        "bridge_endpoint": status.bridge_endpoint,
     })
 }
 
