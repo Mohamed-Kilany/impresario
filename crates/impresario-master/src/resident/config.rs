@@ -6,7 +6,7 @@ use std::str::FromStr as _;
 use impresario_core::home::Home;
 use impresario_core::resident::{ResidentSections, Schedule, Watcher};
 use yaml_edit::path::YamlPath as _;
-use yaml_edit::{YamlFile, YamlNode, YamlValue};
+use yaml_edit::{YamlFile, YamlNode};
 
 /// Which configuration layer a mutating command writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -373,10 +373,7 @@ pub fn set_enabled(path: &Path, kind: Kind, name: &str, enabled: bool) -> Result
     let file = parse_file(&source, path)?;
     let document = file.ensure_document();
     document
-        .try_set_path(
-            &format!("{}[{index}].enabled", kind.key()),
-            YamlValue::parse_raw(if enabled { "true" } else { "false" }),
-        )
+        .try_set_path(&format!("{}[{index}].enabled", kind.key()), enabled)
         .map_err(|error| {
             format!(
                 "cannot update {} in {}: {error}",

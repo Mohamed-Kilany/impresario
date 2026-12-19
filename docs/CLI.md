@@ -633,9 +633,9 @@ impresario run --profile smoke              # explicit flags still win
 
 Saving/replacing uses a targeted text splice of the `profiles:` block: the
 candidate is parsed and the whole file is re-read after the edit, so unrelated
-comments, ordering and CRLF endings survive. `yaml-edit` 0.3.2 mis-indents a
-block mapping inserted under an existing block key, which is why this one path
-does not use it (I-127); all other settings edits still use `yaml-edit`.
+comments, ordering and CRLF endings survive. This path deliberately keeps the
+splice (I-127) instead of relying on block-mapping insertion; all other settings
+edits use `yaml-edit` 0.3.6 (I-243).
 
 ## Test explorer and file operations
 
