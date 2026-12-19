@@ -1,7 +1,7 @@
 # INSPECTOR.md — Impresario Element Inspector
 
 Single source of truth for the inspector: product design, architecture, feature
-status, backlog, verification and decisions. Last updated **2026-12-18**.
+status, backlog, verification and decisions. Last updated **2026-12-19**.
 
 This document replaces `TASK-INSPECTOR.md`, `INSPECTOR-NOTES.md` and the
 Element Inspector section of `REMAINING-TASKS.md`. Those files are retired (see
@@ -267,7 +267,7 @@ scheduler remain out of scope.
 | web / webOS / Tizen | Connector CDP viewport script; same-origin iframe nesting; cross-origin opaque | `Runtime.addBinding` push via `MutationObserver` and listeners; polling fallback | Tap/type/scroll/key/swipe, JS keys, hide keyboard | Fixture suites + LG webOS TV 2026-12-01/02, Samsung Tizen STC TV 2026-12-08 (Tizen `/api/screenshot` returns `NO_SCREENSHOT`) |
 | Android / Android TV | UiAutomator viewport capture; `resource-id` → testid; Compose `testTagsAsResourceId` | Poll at `inspector.fps` | Tap/type/scroll/focus/Select/keyboard hide; D-pad | Galaxy A51 and Android TV 2026-11-15/16; Layer B A51 2026-12-02; switching Android TV 2026-12-13 |
 | iOS / tvOS | XCUITest runner viewport snapshot; device-first OS target (SpringBoard/PineBoard) | Fingerprint polling | D-pad/focus/Select, type (tvOS keyboard-focus fix #66), scroll, Home/System Settings | iPhone/tvOS 2026-11-15/16; Apple TV switching/settings 2026-12-13 |
-| Flutter | Layer A semantics / Layer B bridge / widget enrichment / visual fallback | Same as host platform | Same as host platform | Android A51 harness 2026-12-02; iOS/web pending (INS-R1) |
+| Flutter | Layer A semantics / Layer B bridge / widget enrichment / visual fallback | Same as host platform | Same as host platform | Android A51 harness 2026-12-02; Flutter web Layer A host-browser 2026-12-18; iOS pending (INS-R1) |
 
 Known platform limits: Android WebView and Apple WKWebView devtools DOM bridges
 are not implemented (content appears only through the platform accessibility
@@ -318,12 +318,12 @@ Open items first; completed items are kept as one-line evidence records.
 
 | ID | Item | Status / next action |
 |---|---|---|
-| INS-R1 | Flutter acquisition: package, semantics, host adapter, enrichment, visual fallback | **Partial**: Layer A/B, widget enrichment and visual fallback are implemented; Android A51 Layer B + visual acceptance passed 2026-12-02. Remaining: iOS/web Layer B acceptance (release-only Doo build cannot be rebuilt; needs a QA build/harness) |
+| INS-R1 | Flutter acquisition: package, semantics, host adapter, enrichment, visual fallback | **Partial**: Layer A/B, widget enrichment and visual fallback are implemented; Android A51 Layer B + visual acceptance passed 2026-12-02; Flutter web Layer A host-browser acceptance (semantics, locator, wrapper tap, visual fallback, screenshot, detach) passed 2026-12-18 with CI artifact `c5646a4`. Remaining: iOS Layer B acceptance (release-only Doo build cannot be rebuilt; needs a QA build/harness); web has no Layer B bridge (`dart:io` no-op); web widget enrichment untested |
 | INS-R7 | Android WebView bridge and Apple WKWebView bridge | **Partial**: same-origin web iframe traversal is CI-verified; Android/Apple WebView content is only in the platform accessibility tree. Bridges not implemented |
 | INS-R11 | Appium Inspector baseline and full device benchmark | **Deferred**: no Appium/device baseline available; only the mock core benchmark exists. Run on real hardware when available |
 | INS-R13 | Owner review of `CLI.md`, `WEB.md`, `MCP.md`, `INSPECTOR.md` | **Deferred**: owner review |
 | INS-R14 | Committed Playwright suite + SPA stack migration | **Done** = RD-6 (2026-12-17). The suite lives in `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, device switching/re-attach, input/freeze/read-only, locator lab, axe accessibility and Linux visual baselines against the mock API), with `check-ids.mjs`/`check-assets.mjs`; the SPA source is TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/drift checks in the `inspector UI` job (I-240, PR #89). The 2026-12-18 mock specs are UI regression only and do not close any device acceptance gap (RD-7/INS-R15) |
-| INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV and Apple TV passes 2026-12-13 (device-first attach, switching/activate, Home, Settings, Apple notifications `UNSUPPORTED_ACTION`, navigation follow I-230, tvOS type #66). Tizen redesigned-shell partial pass 2026-12-17: attach with app, status/snapshot/view/locator/D-pad input verified; cross-app re-attach remains open (YouTube `0 debug` refused, then SDB auth failures/TV offline). Remaining: iOS/SpringBoard attach + switch + Settings/notifications, webOS/Tizen `APP_SWITCH_REQUIRES_ATTACH` re-attach check, web live URL switch, Android phone device-first attach and Android notifications/settings, then the rest of the redesigned-shell pass on the CI artifact |
+| INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV and Apple TV passes 2026-12-13 (device-first attach, switching/activate, Home, Settings, Apple notifications `UNSUPPORTED_ACTION`, navigation follow I-230, tvOS type #66). Tizen redesigned-shell partial pass 2026-12-17: attach with app, status/snapshot/view/locator/D-pad input verified; cross-app re-attach remains open (YouTube `0 debug` refused, then SDB auth failures/TV offline). Flutter web Layer A host-browser live URL switch passed 2026-12-18 (CI `c5646a4`, `/api/app` launch `impresario_example`). Remaining: iOS/SpringBoard attach + switch + Settings/notifications, webOS/Tizen `APP_SWITCH_REQUIRES_ATTACH` re-attach check, Android phone device-first attach and Android notifications/settings, then the rest of the redesigned-shell pass on the CI artifact |
 | INS-R2 | Shared sessions, leases, scheduler preemption | **Done** for file leases: `readonly`/`exclusive`/`block_run`, HTTP 409 `LEASE_READONLY`, status/SPA surfacing. Shared device sessions/resident scheduler out of scope |
 | INS-R3 | In-page push binding instead of polling | **Done**: ES5 `MutationObserver` + listeners → `Runtime.addBinding`; connector `Watch` long-poll; polling fallback |
 | INS-R4 | Runner execution of canonical `LOCATOR` cells | **Done**: web/webOS/Tizen connector rewrite to unique CSS; Android/Apple master-side snapshot + `NODE_REF` with revision validation; hardware-accepted Android, tvOS execution awaits profile renewal |
@@ -354,6 +354,19 @@ Open items first; completed items are kept as one-line evidence records.
   (ping/ARP/TCP 26101 dead on 2026-12-18). Evidence:
   `target/device-setup/tizen-rd7/evidence/`; prepared live script in the
   ignored `target/device-setup/tizen-rd7/live-ui-check.cjs`.
+- **Flutter web Layer A (host browser, 2026-12-18/19):** CI Windows
+  artifact from run `50350883068` at `c5646a4` (PR #93) against the real
+  Flutter 3.47.5 example release web build served on loopback, host Chromium.
+  Attached `flutter_web` on Layer A, `/api/app` live URL switch, home snapshot
+  rev 3 / 15 nodes / `degraded: []`, unique+visible+stable
+  `testid=counter.increment` and `testid=counter.value`, wrapper tap ref `e22`
+  changed `Count: 0` -> `Count: 1` (rev 4), `visual.open` to the visual
+  fallback page (rev 5, 10 nodes, `ExcludeSemantics` text absent),
+  `region=0.1445,0.2259,0.4817,0.4518` (fragile, tree available, 6 overlaps),
+  1298x830 PNG screenshot (23,029 bytes), Back to home (rev 6) and detach.
+  Evidence: `target/device-setup/flutter-web/evidence/pr93-50350883068-c5646a4/`.
+  Host-browser evidence only; no physical device and web Layer B does not
+  apply.
 - **Flutter A51:** 2026-12-02 Layer B harness 11 nodes, `testid=counter.increment`
   unique+visible, tap-by-ref changed count, enrichment `ElevatedButton` /
   `main.dart:44:22`, visual `region=0.0243,0.0923,0.7292,0.6927` fragile.
@@ -474,7 +487,11 @@ Local evidence 2026-12-18 for the new mock specs: `node --check` on the mock,
 support and spec files, inspector-ui `npm run check` (110 refs / 123 ids,
 asset contract PASS) and `npm test` (16 passed, 2 visual skipped on Windows;
 CI verifies the Linux visual baselines). No SPA source or committed asset
-changed. The `inspector UI` CI job builds the
+changed. PR #92 merged as `07a9174`: PR CI `50346299990` passed all jobs plus
+the aggregate (`inspector UI` 18 passed including the Linux visual baselines),
+dependency review `50346300129` and Rust advisories `50346300255` passed;
+master CI `50348546280` and CodeQL `50348546030` passed. The `inspector UI` CI
+job builds the
 SPA and rejects committed-asset drift before the static checks and Playwright
 run, so the mock-UI suite exercises the generated bundle. These are mock-UI
 checks, not device acceptance.
@@ -545,8 +562,30 @@ Source comments that still cite `TASK-INSPECTOR` section numbers (for example
 fallback) map to the architecture and feature sections of this document; they
 are historical references, not a second spec.
 
-## 11. Current state (last updated 2026-12-18)
+## 11. Current state (last updated 2026-12-19)
 
+- **Flutter web Layer A host-browser acceptance + wrapper tap fix
+  (2026-12-18/19, PR #93):** Flutter web puts `Semantics(identifier:)` on a
+  `pointer-events:none` `flt-semantics` wrapper around the tappable child, so
+  inspector tap by ref on `testid=counter.increment` clicked the wrapper and
+  did nothing. `clickElement` now hit-tests a `pointer-events:none` node's
+  centre and clicks the descendant hit target when the point lands inside it
+  (`c5646a4`); `fixtures/web/flutter-semantics.html` and
+  `flutter_web_semantics_suite_raw_backend` cover it (CI cargo test log `ok`).
+  PR CI `50350883068` passed all jobs plus the aggregate; dependency review
+  `50350883178` and Rust advisories `50350883081` passed. Host-browser
+  acceptance with that run's CI Windows artifact against the real Flutter
+  3.47.5 example release web build on loopback and host Chromium passed:
+  attach on Layer A, `/api/app` live URL switch, home snapshot rev 3 / 15
+  nodes / `degraded: []`, unique+visible+stable `testid=` locators, wrapper tap
+  `e22` `Count: 0` -> `Count: 1` (rev 4), visual-fallback page rev 5 / 10 nodes
+  with the `ExcludeSemantics` target absent,
+  `region=0.1445,0.2259,0.4817,0.4518` (fragile, tree available, 6 overlaps),
+  1298x830 PNG screenshot (23,029 bytes), Back (rev 6) and detach. Evidence in
+  the ignored `target/device-setup/flutter-web/evidence/pr93-50350883068-c5646a4/`.
+  Host-browser evidence only, not physical-device acceptance; web Layer B does
+  not apply. PR #93 merged as `ec332ae`; master CI `50490377599` and CodeQL
+  `50490377565` passed.
 - **Mock-UI switching/input/locator regression (2026-12-18):** added
   `device-switching.spec.mjs`, `input.spec.mjs` and `locators.spec.mjs` plus
   mock scenarios (`switching`, `readonly`), POST handlers for
@@ -559,8 +598,12 @@ are historical references, not a second spec.
   and the locator lab/tree filter. Local evidence (Windows, mock API only):
   `node --check` on the changed files, inspector-ui `npm run check` (110 refs /
   123 ids, asset contract PASS) and `npm test` 16 passed / 2 visual skipped.
-  No SPA source or committed asset changed. This is mock-UI coverage only; no
-  device acceptance, RD-7 and INS-R15 remain partial/open.
+  No SPA source or committed asset changed. PR #92 merged as `07a9174`: PR CI
+  `50346299990` passed all jobs plus the aggregate (`inspector UI` 18 passed
+  including the Linux visual baselines), dependency review `50346300129` and
+  Rust advisories `50346300255` passed; master CI `50348546280` and CodeQL
+  `50348546030` passed. This is mock-UI coverage only; no device acceptance,
+  RD-7 and INS-R15 remain partial/open.
 - **Tizen RD-7 partial device pass (2026-12-17/18):** the CI Windows artifact
   from master run `50013723380` at `e15fbbb` attached to the Samsung Tizen TV
   (`UA55CU8500UXSA`, Tizen 9.0, DUID `P7CIFS3MU3C26`, `192.168.93.17`) as
@@ -673,11 +716,25 @@ are historical references, not a second spec.
   is recorded above and RD-7 remains open.
 - **Sequencing:** `REMAINING-TASKS.md` is blocked on hardware/credentials/owner
   input; pick up the remaining RD-7 / INS-R15 device checks (Tizen cross-app
-  re-attach, iOS/SpringBoard, webOS re-attach, web switch, Android system
-  panels) plus INS-R1/R7/R11/R13/R15. RD-6 is done.
+  re-attach, iOS/SpringBoard, webOS re-attach, Android system panels) plus
+  INS-R1/R7/R11/R13/R15. RD-6 is done and Flutter web Layer A host-browser
+  acceptance is recorded above.
 
 ## 12. Change log
 
+- **2026-12-18/19 (Flutter web Layer A host-browser acceptance + wrapper tap
+  fix):** `clickElement` hit-tests `pointer-events:none` Flutter semantics
+  wrappers so tap by `testid=` ref reaches the tappable child; added
+  `fixtures/web/flutter-semantics.html` and
+  `flutter_web_semantics_suite_raw_backend`. PR #93 CI `50350883068` passed
+  all jobs plus the aggregate (cargo test log shows the new fixture test `ok`),
+  dependency review `50350883178`, Rust advisories `50350883081`; merged as
+  `ec332ae`. Host-browser acceptance with the CI Windows artifact against the
+  real Flutter 3.47.5 web example passed attach, live URL switch, 15-node
+  semantics, locator verify, wrapper tap count 0 -> 1, visual fallback, region
+  locator, 1298x830 PNG, Back and detach; evidence in the ignored
+  `target/device-setup/flutter-web/evidence/pr93-50350883068-c5646a4/`. Host
+  browser only; no physical device and web Layer B is not applicable.
 - **2026-12-18 (mock-UI device switching/input/locator specs):** extended the
   committed mock-API Playwright suite with `device-switching.spec.mjs`
   (platform-filtered apps, attach/detach, SDB attach `503` + retry, Tizen
@@ -690,8 +747,11 @@ are historical references, not a second spec.
   input/locator resolve/verify and `/__test/state` call logs; `watchPage`
   counts deliberate expected errors per class. Local Windows evidence:
   inspector-ui `npm run check` and `npm test` 16 passed / 2 visual skipped; no
-  SPA source or asset changed. Mock-UI only; RD-7/INS-R15 device gaps stay
-  open.
+  SPA source or asset changed. PR #92 merged as `07a9174`; PR CI
+  `50346299990` passed all jobs plus the aggregate (18 Playwright tests
+  including the Linux visual baselines), dependency review `50346300129` and
+  Rust advisories `50346300255` passed; master CI `50348546280` and CodeQL
+  `50348546030` passed. Mock-UI only; RD-7/INS-R15 device gaps stay open.
 - **2026-12-18 (Tizen RD-7 partial evidence):** recorded the partial Tizen
   device pass on the redesigned shell using the CI `e15fbbb` Windows artifact
   from run `50013723380`: attach to the STC TV, status/snapshot/view,

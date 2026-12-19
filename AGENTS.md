@@ -218,8 +218,46 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-18)
+## Current state (last updated 2026-12-19)
 
+- **Flutter web Layer A host-browser acceptance + wrapper tap fix
+  (2026-12-18/19, PR #93):** Flutter web puts `Semantics(identifier:)` on a
+  `pointer-events:none` `flt-semantics` wrapper around the tappable child, so
+  tapping `testid=counter.increment` by node ref clicked the wrapper and did
+  nothing. `clickElement` now hit-tests a pointer-events:none node's centre and
+  clicks the descendant hit target when the point lands inside it;
+  `fixtures/web/flutter-semantics.html` and
+  `flutter_web_semantics_suite_raw_backend` pin it (CI cargo test log `ok`).
+  PR CI `50350883068` at `c5646a4` passed all jobs plus the aggregate,
+  dependency review `50350883178` and Rust advisories `50350883081`; merged as
+  `ec332ae`. Host-browser acceptance with that run's CI Windows artifact
+  against the real Flutter 3.47.5 example release web build served on loopback
+  and host Chromium passed: attach on Layer A, `/api/app` live URL switch
+  (`impresario_example`), home snapshot rev 3 / 15 nodes / `degraded: []`,
+  unique+visible+stable `testid=counter.increment` and `testid=counter.value`,
+  wrapper tap ref `e22` `Count: 0` -> `Count: 1` (rev 4), `visual.open` to the
+  visual-fallback page (rev 5, 10 nodes, `ExcludeSemantics` text absent),
+  `region=0.1445,0.2259,0.4817,0.4518` (fragile, tree available, 6 overlaps),
+  1298x830 PNG screenshot (23,029 bytes), Back (rev 6) and detach. Evidence in
+  the ignored `target/device-setup/flutter-web/evidence/pr93-50350883068-c5646a4/`.
+  Host-browser evidence only, not physical-device acceptance; web Layer B does
+  not apply (`dart:io` is unavailable). PR #93 merged as `ec332ae`; master CI
+  `50490377599` and CodeQL `50490377565` passed.
+- **Mock-UI Playwright specs merged (2026-12-18, PR #92):**
+  `device-switching.spec.mjs` (platform-filtered apps, attach/detach, SDB
+  attach `503` + retry, Tizen `APP_SWITCH_REQUIRES_ATTACH` re-attach with
+  recovery, Android in-session app/system actions, Home), `input.spec.mjs`
+  (D-pad/keyboard/remote/type/tap/scroll, freeze and read-only lease gating)
+  and `locators.spec.mjs` (resolve/verify/clear, match highlights, invalid
+  grammar, tree filter) were added with `mock-server.mjs`
+  `switching`/`readonly` scenarios, POST handlers and expected-error counters.
+  Local Windows evidence: `node --check`, `npm run check` (110 refs / 123 ids,
+  asset contract PASS) and `npm test` 16 passed / 2 visual skipped. PR #92
+  merged as `07a9174`: PR CI `50346299990` passed all jobs plus the aggregate
+  (`inspector UI` 18 passed including Linux visual baselines), dependency
+  review `50346300129`, Rust advisories `50346300255`; master CI `50348546280`
+  and CodeQL `50348546030` passed. Mock-UI coverage only; no device acceptance,
+  RD-7/INS-R15 device gaps stay open.
 - **Tizen RD-7 partial device pass (2026-12-17/18):** the CI Windows artifact
   from master run `50013723380` at `e15fbbb` attached to the Samsung Tizen TV
   (`UA55CU8500UXSA`, Tizen 9.0, DUID `P7CIFS3MU3C26`, `192.168.93.17`) as
@@ -483,16 +521,19 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 - **Working tree:** the Playwright suite (#81 `c4e7cd1`), accessibility audit
   (#83 `5f17a29`), visual baselines (#85 `d0c9f92`), the inspector redesign
   (`9d5a288`), the tvOS history typing fix (`afef856`), the RD-6 SPA stack
-  migration (#89 `e15fbbb`) and security #87 (`70aa19c`)/#88 (`5a263cf`) are
-  merged on `master`; this docs update records the partial Tizen RD-7 evidence
-  and keeps RD-7/INS-R15 open. The only intentionally untracked file remains
+  migration (#89 `e15fbbb`), security #87 (`70aa19c`)/#88 (`5a263cf`), the
+  mock-UI switching/input/locator specs (#92 `07a9174`) and the Flutter web
+  wrapper tap fix (#93 `ec332ae`) are merged on `master`; this docs update
+  records their CI evidence, the Flutter web Layer A host-browser acceptance
+  and the partial Tizen RD-7 evidence, and keeps the physical-device RD-7 /
+  INS-R15 gaps open. The only intentionally untracked file remains
   `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
   iOS/SpringBoard check, webOS/Tizen re-attach (Tizen attach/UI partial pass
-  only; cross-app re-attach open), the web switch, Android
-  notifications/settings, and the rest of the redesigned-shell pass on the
-  other platforms.
+  only; cross-app re-attach open), Android notifications/settings, and the
+  rest of the redesigned-shell pass on the other platforms; Flutter web Layer A
+  host-browser live URL switch is done above (web has no Layer B bridge).
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile and screenshot gaps above still apply. The 2026-12-17
@@ -501,7 +542,6 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 - **Next:** when hardware is reachable again, resume RD-7 and the remaining
   INS-R15 checks on the CI Windows artifact: finish Tizen cross-app re-attach
   (`browser`/`netflix` or a second app name bound to the STC TV id), plus
-  iOS/SpringBoard, webOS re-attach, the web switch and Android system panels.
-  Clear the SEC-R3 migrations and the SEC-R4/SEC-R5 upstream blockers
-  (including rsa #31) before removing any Dependabot ignore or audit allowlist
-  entry.
+  iOS/SpringBoard, webOS re-attach and Android system panels. Clear the SEC-R3
+  migrations and the SEC-R4/SEC-R5 upstream blockers (including rsa #31)
+  before removing any Dependabot ignore or audit allowlist entry.
