@@ -161,7 +161,7 @@ a system `adb`.
 | ID | Item | Status |
 |---|---|---|
 | AI-R1 | Bundle model, llama.cpp, Python, MCP host and inspector scripts; relative paths and contained home | done 2026-11-16 — `ai.cmd doctor` PASS |
-| AI-R2 | Five toolsets partition the live 42 tools exactly (authoring 12, automation 9, inspector-read 9, inspector-act 6, scenes 6) | done 2026-11-16 - doctor reports missing=[] extra=[]; updated 2026-12-01 for `inspector_region_locator` in the gitignored local `ai/` stack |
+| AI-R2 | Five toolsets partition the live 43 tools exactly (authoring 12, automation 9, inspector-read 9, inspector-act 7, scenes 6) | done 2026-11-16 - doctor reports missing=[] extra=[]; updated 2026-12-01 for `inspector_region_locator` and 2026-12-19 for `inspector_hide_keyboard` in the gitignored local `ai/` stack |
 | AI-R3 | Compact catalog plus one validated `call_tool` dispatcher instead of full schemas | done — 128-token dispatcher; real MCP schemas enforced locally |
 | AI-R4 | CPU profile: 131k context, q8_0 KV, 8 threads, `-fa on`, thinking off | done — rendered authoring prompt about 4,100 tokens; 5.08 GiB resident at full window |
 | AI-R5 | Cache-aware prompt: constant tool schema, changing catalog at the tail | done — a toolset switch processed 683–2,231 tokens, not the full prompt |
@@ -179,12 +179,13 @@ Device evidence is deferred to the device network:
 | AI-D2 | iPhone/tvOS separate runs and Apple device regression | deferred |
 | AI-D3 | Wi-Fi acceptance on all four targets | deferred |
 | AI-D4 | `.112` Flutter inspector acceptance (never the 10-act suite) | deferred |
-| AI-D5 | Keyboard-hide scene run through `impresario_run` (MCP has no keyboard-hide input) | deferred |
+| AI-D5 | Keyboard-hide device acceptance on a physical device (`inspector_hide_keyboard` and the `.scene` `keyboard hide` path through `impresario_run`) | deferred - MCP tool is implemented and covered offline; no device is reachable on this network |
 | AI-D6 | `impresario_devices_check` / `inspector_attach` evidence from this host | deferred — the current network has no devices |
 
 Local limits: a 2B model sometimes needs one or two ledger corrections; the
-inspector toolsets require an operator-started inspector; `keyboard hide` is
-only available as a `.scene` action, not an MCP call.
+inspector toolsets require an operator-started inspector. `keyboard hide` is
+available as the MCP `inspector_hide_keyboard` tool and as a `.scene` action;
+physical-device acceptance is still deferred, and `back` is not a substitute.
 
 ## 7. Security and dependency automation
 

@@ -90,7 +90,7 @@ the live snapshot; the tools discover its loopback URL and token from
 revision. Without a running inspector they fail with a message that names the
 missing state file.
 
-The catalog has 42 tools: 21 workspace/run/resident tools and 21 `inspector_*`
+The catalog has 43 tools: 21 workspace/run/resident tools and 22 `inspector_*`
 tools. `inspector_region_locator` is the visual fallback: it returns a
 normalized, always-fragile `region=` locator and reports whether a tree-based
 option exists; it does no OCR and stores no template hash.
@@ -112,6 +112,7 @@ option exists; it does no OCR and stores no template hash.
 | `inspector_scroll` | `ref`/`id?`, `direction?`, `count?` | Scroll a container (or the primary scroller) and return the delta. |
 | `inspector_key` | `key`, `count?` | Press a remote key and return the delta. |
 | `inspector_type` | `text`, `ref`/`id?` | Focus a field, insert text and return the delta. |
+| `inspector_hide_keyboard` | — | Dismiss the on-screen keyboard through the inspector's keyboard-hide input and return the delta; distinct from pressing the back key. |
 | `inspector_scene_list` | — | Scene files in the workspace with sizes. |
 | `inspector_scene_create` | `path`, `name`, `platforms?` | Create an in-memory scene draft; commit it with the editor tools or the UI. |
 | `inspector_scene_add_element` | `path`, `row`, `locator`, `column?`, `platform?`, `seed?`, `commit?`, `base_revision?` | Preview (and optionally commit) an add-element edit. |

@@ -556,6 +556,15 @@ pub(crate) fn type_text(server: &Server, arguments: &Value) -> ToolOutput {
     output(result)
 }
 
+/// `inspector_hide_keyboard`
+pub(crate) fn hide_keyboard(server: &Server, _arguments: &Value) -> ToolOutput {
+    let result = (|| {
+        let session = Session::discover(server)?;
+        session.post("/api/input", &json!({ "kind": "keyboard" }))
+    })();
+    output(result)
+}
+
 /// `inspector_scene_list`
 pub(crate) fn scene_list(server: &Server, _arguments: &Value) -> ToolOutput {
     let result = Session::discover(server).and_then(|session| session.get("/api/scenes"));

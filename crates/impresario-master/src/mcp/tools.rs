@@ -756,6 +756,14 @@ pub(crate) fn definitions() -> Vec<Value> {
             },
         }),
         json!({
+            "name": "inspector_hide_keyboard",
+            "title": "Hide inspector keyboard",
+            "description": "Dismiss the on-screen keyboard through the inspector's \
+        interactive lease for platforms that expose a keyboard-hide input. This is \
+        distinct from pressing the back key; failures carry the wire error code.",
+            "inputSchema": { "type": "object", "additionalProperties": false },
+        }),
+        json!({
             "name": "inspector_scene_list",
             "title": "List scenes",
             "description": "List .scene files under the configured scenes directory with \
@@ -922,6 +930,7 @@ pub(crate) fn call(server: &Server, params: &Value) -> RpcResult {
         "inspector_scroll" => inspector_tools::scroll(server, &arguments),
         "inspector_key" => inspector_tools::key(server, &arguments),
         "inspector_type" => inspector_tools::type_text(server, &arguments),
+        "inspector_hide_keyboard" => inspector_tools::hide_keyboard(server, &arguments),
         "inspector_scene_list" => inspector_tools::scene_list(server, &arguments),
         "inspector_scene_create" => inspector_tools::scene_create(server, &arguments),
         "inspector_scene_add_element" => inspector_tools::scene_add_element(server, &arguments),
@@ -1022,7 +1031,7 @@ mod tests {
     #[test]
     fn definitions_are_unique_and_schemaful() {
         let tools = definitions();
-        assert_eq!(tools.len(), 42);
+        assert_eq!(tools.len(), 43);
         let mut names = std::collections::BTreeSet::new();
         for tool in &tools {
             let name = tool["name"].as_str().expect("name").to_string();
