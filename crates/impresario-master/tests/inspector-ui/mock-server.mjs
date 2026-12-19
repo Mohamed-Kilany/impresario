@@ -108,6 +108,8 @@ function createMockInspector() {
   let lease = { mode: 'interactive', owner: null };
   let frozen = false;
   let exposeSystemActions = false;
+  let flutterBridgeEndpoint = null;
+  let layerName = 'native';
   let attachFailures = {};
   let calls = { attach: [], app: [], system: [], detach: [], input: [], freeze: [] };
   let scenes = new Map();
@@ -137,6 +139,8 @@ function createMockInspector() {
     lease = { mode: 'interactive', owner: null };
     frozen = false;
     exposeSystemActions = false;
+    flutterBridgeEndpoint = null;
+    layerName = 'native';
     attachFailures = {};
     calls = { attach: [], app: [], system: [], detach: [], input: [], freeze: [] };
     if (name === 'switching') {
@@ -158,6 +162,9 @@ function createMockInspector() {
     } else if (name === 'readonly') {
       lease = { mode: 'readonly', owner: 'run-42' };
       exposeSystemActions = true;
+    } else if (name === 'flutter') {
+      flutterBridgeEndpoint = '127.0.0.1:7312';
+      layerName = 'b';
     }
   }
 
@@ -171,6 +178,7 @@ function createMockInspector() {
     else if (name === 'ambiguous') scene = scenarioAmbiguous();
     else if (name === 'switching') scene = scenarioDefault();
     else if (name === 'readonly') scene = scenarioDefault();
+    else if (name === 'flutter') scene = scenarioDefault();
     else throw new Error('unknown scenario');
     scenario = name;
     resetRuntime(name);
@@ -442,7 +450,7 @@ function createMockInspector() {
     }
     const platform = attachedPlatform();
     const readonly = lease.mode === 'readonly';
-    return {
+    const result = {
       attached: true,
       device: attachedDeviceName,
       platform,
@@ -452,11 +460,13 @@ function createMockInspector() {
       frozen: false,
       readonly,
       lease: clone(lease),
-      layer: 'native',
+      layer: layerName,
       error: null,
       app: currentApp,
       system_actions: exposeSystemActions ? systemActionsFor(platform) : [],
     };
+    if (flutterBridgeEndpoint) result.bridge_endpoint = flutterBridgeEndpoint;
+    return result;
   }
 
   function statusPayload() {
