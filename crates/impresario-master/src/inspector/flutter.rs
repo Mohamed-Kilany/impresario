@@ -68,6 +68,11 @@ impl FlutterLayerB {
         }
     }
 
+    /// Endpoint (`host:port`) this attachment's bridge client talks to.
+    pub(crate) fn endpoint(&self) -> &str {
+        &self.bridge.endpoint
+    }
+
     /// Try one snapshot. A failure never propagates: the caller falls back to
     /// the agent's Layer A acquisition.
     pub(crate) async fn snapshot(
@@ -646,6 +651,12 @@ mod tests {
         assert_eq!(response.platform, pb::Platform::Unspecified as i32);
         let snapshot = crate::inspector::convert::snapshot_from_proto(&response, &device());
         assert_eq!(snapshot.platform, Platform::Android);
+    }
+
+    #[test]
+    fn bridge_exposes_its_configured_endpoint() {
+        let bridge = FlutterLayerB::new("127.0.0.1:7312", None);
+        assert_eq!(bridge.endpoint(), "127.0.0.1:7312");
     }
 
     #[test]

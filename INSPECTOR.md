@@ -246,6 +246,10 @@ Errors are structured for agent recovery (`AMBIGUOUS_COLUMN`, `STALE_REF`,
 - Visual fallback: `POST /api/visual/region` and MCP `inspector_region_locator`
   normalize a logical-pixel rectangle to a fragile `region=` locator. No OCR or
   template hash is implemented or claimed.
+- Host UI hint: `/api/status` includes the resolved `bridge_endpoint` when a
+  bridge endpoint is configured or forwarded; the device card and Session tab
+  show the active layer and endpoint. Covered by the Rust endpoint unit test and
+  the mock-API `flutter-bridge.spec.mjs` spec; no device acceptance is claimed.
 
 ### 4.5 Leases and conflicts
 
@@ -423,10 +427,11 @@ Open items first; completed items are kept as one-line evidence records.
 
 ### 9.2 Committed Playwright suite (mock API, `inspector UI` CI job)
 
-`crates/impresario-master/tests/inspector-ui` — **18 tests: 16 pass locally
-2026-12-18, 2 visual skip off Linux** against the real embedded assets and an
+`crates/impresario-master/tests/inspector-ui` — **20 tests: 18 pass locally
+2026-12-19, 2 visual skip off Linux** against the real embedded assets and an
 in-memory mock of the inspector JSON API; no device, workspace or Rust build is
-touched. (The 2026-12-16 baseline was 7 passing plus 2 visual skips.)
+touched. (The 2026-12-16 baseline was 7 passing plus 2 visual skips; the
+2026-12-18 mock specs brought it to 16 passing plus 2 visual skips.)
 
 - **Shell:** SPA boot, panel tab switching without losing live state, Session
   diagnostics (`Attached`), scene-panel placement in the right column.
@@ -451,6 +456,11 @@ touched. (The 2026-12-16 baseline was 7 passing plus 2 visual skips.)
   refs, client-side refusal with no selection, freeze/unfreeze (`F` and toggle)
   with `/api/freeze` calls and disabled controls, and the read-only lease
   banner, disabled controls and filtered palette with zero `/api/input` calls.
+- **Flutter bridge hint (2026-12-19):** `flutter-bridge.spec.mjs` runs the
+  `flutter` mock scenario (`layer: "b"`, `bridge_endpoint: "127.0.0.1:7312"`)
+  and checks the device card and Session tab show the Flutter bridge layer and
+  endpoint, while the default Layer A session shows neither. This is mock-UI
+  evidence only and does not close iOS Layer B or any device gap.
 - **Locators (2026-12-18):** `locators.spec.mjs` covers ranked suggestions,
   resolve/verify/clear, match highlighting, invalid-locator `422` errors and
   the tree filter running a locator including invalid grammar.
