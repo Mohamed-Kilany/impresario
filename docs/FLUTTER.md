@@ -6,8 +6,8 @@ still missing.
 
 | Layer | What it uses | Status |
 |---|---|---|
-| A — semantics tree | The platform accessibility tree (`AccessibilityNodeInfo`, iOS accessibility, Flutter web `flt-semantics`) | Wired into the inspector; detection, web placeholder activation and `FLUTTER_SEMANTICS_OFF` diagnosis are implemented |
-| B — in-app snapshot | The `impresario_flutter` package (`ext.impresario.snapshot` or a loopback bridge) | Package, example, tests and the Rust host adapter (INS-6.2) are implemented; on-device acceptance is pending |
+| A — semantics tree | The platform accessibility tree (`AccessibilityNodeInfo`, iOS accessibility, Flutter web `flt-semantics`) | Wired into the inspector; detection, web placeholder activation and `FLUTTER_SEMANTICS_OFF` diagnosis are implemented; Flutter web Layer A host-browser acceptance passed 2026-12-18 |
+| B — in-app snapshot | The `impresario_flutter` package (`ext.impresario.snapshot` or a loopback bridge) | Package, example, tests and the Rust host adapter (INS-6.2) are implemented; Android acceptance passed 2026-12-02; iOS pending; web has no Layer B bridge (`dart:io` is unavailable) |
 | C — widget inspector | In-package `WidgetInspectorService`/`RenderObject.debugSemantics` (INS-6.3), no host VM-service client | Implemented as opt-in snapshot enrichment; debug/profile only |
 
 The package lives at `sdk/flutter/impresario_flutter`. Its README is the API
@@ -253,7 +253,8 @@ device pixels was still the `1f` default and taps landed at the logical values.
 Layer A capture supplies a ratio, with JVM tests; CI run `46879084323` passed
 all nine jobs and the aggregate gate. The Honor `.55` device still freezes the
 agent (PowerGenie) and its `--app` launch crashes UiAutomation, so acceptance
-used the A51. iOS and web Layer B remain untested.
+used the A51. iOS Layer B remains untested; web has no Layer B bridge
+(`dart:io` is unavailable in a browser).
 
 ### iOS and tvOS
 
@@ -271,6 +272,23 @@ after accessibility is activated, and the connector now clicks the
 `flt-semantics-placeholder` once and retries on the next snapshot. It also
 reads `flt-semantics-identifier` as the test id.
 `ext.impresario.snapshot` is not available in a browser.
+
+Flutter web wraps `Semantics(identifier:)` in a `pointer-events:none`
+`flt-semantics` container whose tappable child carries the role. The connector
+hit-tests that container's centre so a `testid=` tap by node ref reaches the
+child; `fixtures/web/flutter-semantics.html` and
+`flutter_web_semantics_suite_raw_backend` pin this behavior (PR #93).
+
+A host-browser acceptance pass on 2026-12-18 used the CI Windows artifact from
+run `50350883068` at `c5646a4` with the real Flutter 3.47.5 example release
+build served on loopback and host Chromium: attach on Layer A, `/api/app` live
+URL switch, a 15-node semantics tree with no degradation, unique/visible/stable
+`testid=` locators, wrapper tap `Count: 0` -> `Count: 1`, the visual-fallback
+page, `region=0.1445,0.2259,0.4817,0.4518` (fragile, tree available), a
+1298x830 PNG screenshot, Back and detach. Evidence is in
+`target/device-setup/flutter-web/evidence/pr93-50350883068-c5646a4/` (ignored).
+This is host-browser evidence, not physical-device acceptance; web has no
+Layer B bridge.
 
 ### Desktop
 
@@ -349,16 +367,19 @@ ran, so CI was the Rust gate: run `46589883191` at `1441737` passed all nine
 jobs and the aggregate gate after a rerun of the proto job that had first
 stopped in `bufbuild/buf-setup-action@v1` setup on GitHub API rate limiting.
 Android hardware acceptance passed on 2026-12-02 (see "Hardware acceptance"
-above); iOS and web Layer B, widget enrichment and visual fallback remain
-untested because no such app is available. No result is claimed for those
-platforms.
+above). Flutter web Layer A (semantics, locator, wrapper tap, visual fallback,
+screenshot and detach) passed host-browser acceptance on 2026-12-18 with the
+CI Windows artifact `50350883068` at `c5646a4` and a local Flutter 3.47.5
+release web build; web Layer B is not applicable (`dart:io` is unavailable).
+iOS Layer B and widget enrichment, and web widget enrichment, remain untested;
+no physical-device result is claimed for those paths.
 
 ## Remaining work
 
 | Item | Status |
 |---|---|
-| INS-6.2 host adapter + normalizer | Implemented; Android acceptance passed on the A51; iOS/web pending |
+| INS-6.2 host adapter + normalizer | Implemented; Android acceptance passed on the A51; Flutter web Layer A host-browser acceptance passed 2026-12-18; iOS pending; web Layer B is not applicable |
 | INS-6.3 widget-inspector enrichment | Implemented in-package (opt-in, debug/profile); `ElevatedButton` and the source location were observed on the A51 |
-| INS-6.4 visual fallback | Implemented template-only (normalized `region=` via `/api/visual/region` and MCP); Android acceptance passed on the A51 |
-| On-device Layer B acceptance (Android/iOS/web) | Android passed 2026-12-02; iOS/web pending |
+| INS-6.4 visual fallback | Implemented template-only (normalized `region=` via `/api/visual/region` and MCP); Android acceptance passed on the A51; Flutter web host-browser visual fallback passed 2026-12-18 |
+| On-device Layer B acceptance (Android/iOS/web) | Android passed 2026-12-02; iOS pending; web has no Layer B bridge (Layer A host-browser acceptance passed 2026-12-18) |
 | Host UI hint for the active layer and bridge endpoint | Pending |
