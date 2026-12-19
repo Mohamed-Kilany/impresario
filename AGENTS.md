@@ -190,7 +190,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-240). Track open non-inspector work by ID in
+  (current last id is I-243). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -220,13 +220,23 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-19)
 
+- **yaml-edit 0.3.6 CST migration (2026-12-19, SEC-R3):** `yaml-edit` is
+  pinned to `=0.3.6` (I-243) and the deprecated `YamlValue` API is gone from
+  the workspace. `settings::edit_set` builds list values with
+  `SequenceBuilder`/`build_document` and passes the CST sequence to
+  `try_set_path`; `resident::config::set_enabled` passes a `bool` scalar
+  through `AsYaml`. The other lossless edit paths already used CST nodes and
+  builders. The yaml-edit ignore was removed from `.github/dependabot.yml`;
+  rustls and setup-swift remain open in SEC-R3. Local scoped hint:
+  `cargo test -p impresario-core --locked --jobs 1 --lib settings::` passed
+  12/12; CI is the compile/test gate. No device was involved.
 - **VS Code minimum moved to 1.150 (2026-12-19, SEC-R3):** `engines.vscode`
   is now `^1.150.0` and `@types/vscode` is `1.150.0` (I-242), moving the API
   types and minimum together as SEC-R3 required; the dependabot ignore stays
   because they must keep moving together. `npm run check` and `npm audit`
   passed locally in `editors/vscode`; the editor CI job (WASM build, corpus,
-  extension host, VSIX package) is the gate. yaml-edit, rustls and setup-swift
-  remain open in SEC-R3.
+  extension host, VSIX package) is the gate. rustls and setup-swift remain
+  open in SEC-R3; yaml-edit moved to 0.3.6 (I-243).
 - **MCP keyboard-hide tool (2026-12-19):** added `inspector_hide_keyboard`
   (no arguments), which posts `POST /api/input {"kind":"keyboard"}` through an
   attached inspector; the MCP catalog is now 43 tools (21 workspace/run/resident
@@ -512,8 +522,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   signing module to `rsa` 0.9's re-exported digest-0.10 SHA-2 and hand-formatted
   the inspector SHA-256 revision; #62 moved the direct pin to 0.11.3. The lock
   still carries `sha2` 0.10.9 / `rsa` 0.9.10 transitively; rsa 0.10 is the
-  SEC-R4 migration. yaml-edit, rustls and setup-swift v3 stay held back by
-  `.github/dependabot.yml` until SEC-R3; `@types/vscode` moved together with
+  SEC-R4 migration. rustls and setup-swift v3 stay held back by
+  `.github/dependabot.yml` until SEC-R3; `yaml-edit` moved to `=0.3.6` with
+  its ignore removed (I-243), `@types/vscode` moved together with
   `engines.vscode` to 1.150.0 (I-242, 2026-12-19) and its ignore remains so
   the two keep moving together, and `rsa` is ignored
   (#56 `bef1fdb`) until SEC-R4.
@@ -540,12 +551,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   (#83 `5f17a29`), visual baselines (#85 `d0c9f92`), the inspector redesign
   (`9d5a288`), the tvOS history typing fix (`afef856`), the RD-6 SPA stack
   migration (#89 `e15fbbb`), security #87 (`70aa19c`)/#88 (`5a263cf`), the
-  mock-UI switching/input/locator specs (#92 `07a9174`) and the Flutter web
-  wrapper tap fix (#93 `ec332ae`) are merged on `master`; this docs update
-  records their CI evidence, the Flutter web Layer A host-browser acceptance
-  and the partial Tizen RD-7 evidence, and keeps the physical-device RD-7 /
-  INS-R15 gaps open. The only intentionally untracked file remains
-  `logos/impresario-big.png`.
+  mock-UI switching/input/locator specs (#92 `07a9174`), the Flutter web
+  wrapper tap fix (#93 `ec332ae`), the MCP keyboard-hide tool (#95 `4c7fc32`)
+  and the VS Code 1.150 minimum (#96 `d435ee4`) are merged on `master`; this
+  docs update records their CI evidence, the Flutter web Layer A host-browser
+  acceptance and the partial Tizen RD-7 evidence, and keeps the
+  physical-device RD-7 / INS-R15 gaps open. The only intentionally untracked
+  file remains `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
   iOS/SpringBoard check, webOS/Tizen re-attach (Tizen attach/UI partial pass

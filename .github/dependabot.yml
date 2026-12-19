@@ -63,10 +63,6 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     ignore:
-      # yaml-edit is pinned exactly. 0.3.6 deprecates the YamlValue API in
-      # favour of CST types, so the lossless YAML edit paths need a dedicated
-      # migration (SEC-R3) rather than a drive-by dependency bump.
-      - dependency-name: "yaml-edit"
       # rustls 0.23.48 deprecates the ring provider that this workspace
       # deliberately uses. Moving to aws-lc-rs needs a cross-target native
       # build decision (SEC-R3) before the bump is safe.

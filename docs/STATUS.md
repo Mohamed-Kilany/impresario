@@ -561,6 +561,18 @@ web Layer B, no iOS/Android/desktop Flutter acceptance and no screen-reader
 pass are claimed. The local Flutter build and static server are host fixtures;
 the inspector/connector came from CI.
 
+## yaml-edit 0.3.6 CST migration (2026-12-19)
+
+`yaml-edit` moves from 0.3.2 to `=0.3.6` (I-243, SEC-R3), dropping the
+deprecated `YamlValue` API. `settings::edit_set` builds list values with
+`SequenceBuilder`/`build_document` and passes the CST sequence to
+`try_set_path`; `resident::config::set_enabled` passes a `bool` scalar through
+`AsYaml`. The other lossless edit paths already used CST nodes/builders. The
+yaml-edit ignore is removed from `.github/dependabot.yml`; rustls and
+setup-swift remain open in SEC-R3. Local scoped hint: `cargo test -p
+impresario-core --locked --jobs 1 --lib settings::` 12 passed. CI is the
+compile/test gate; no device was involved.
+
 ## VS Code minimum and API types moved to 1.150 (2026-12-19)
 
 The VS Code extension now declares `engines.vscode: ^1.150.0` and pins

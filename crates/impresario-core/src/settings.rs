@@ -954,19 +954,22 @@ pub fn edit_set(source: &str, def: &SettingDef, value: &SettingValue) -> Result<
                 .map_err(|error| error.to_string())?;
         }
         SettingValue::List(values) => {
-            let sequence = values
-                .iter()
-                .map(|value| {
-                    yaml_edit::YamlValue::Scalar(yaml_edit::ScalarValue::string(value.clone()))
-                })
-                .collect();
-            // yaml-edit 0.3.2 serializes a replacement of an *indentless*
+            let mut sequence = yaml_edit::SequenceBuilder::new();
+            for value in values {
+                sequence = sequence.item(value.as_str());
+            }
+            let sequence_document = sequence.build_document();
+            let Some(sequence) = sequence_document.as_sequence() else {
+                return Err("cannot build the settings list".to_string());
+            };
+            // yaml-edit 0.3.2 serialized a replacement of an *indentless*
             // block sequence (`key:\n- item`) as `key: - item\n- item`, which
-            // is not valid YAML. Removing the old node first makes it emit a
-            // fresh block sequence instead.
+            // is not valid YAML. Keeping the remove-then-set order preserves
+            // the lossless replacement behavior across the 0.3.6 CST migration
+            // (I-101, I-243).
             let _ = document.try_remove_path(def.key);
             document
-                .try_set_path(def.key, yaml_edit::YamlValue::Sequence(sequence))
+                .try_set_path(def.key, sequence)
                 .map_err(|error| error.to_string())?;
         }
     }
