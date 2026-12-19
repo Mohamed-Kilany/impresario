@@ -570,8 +570,28 @@ deprecated `YamlValue` API. `settings::edit_set` builds list values with
 `AsYaml`. The other lossless edit paths already used CST nodes/builders. The
 yaml-edit ignore is removed from `.github/dependabot.yml`; rustls and
 setup-swift remain open in SEC-R3. Local scoped hint: `cargo test -p
-impresario-core --locked --jobs 1 --lib settings::` 12 passed. CI is the
-compile/test gate; no device was involved.
+impresario-core --locked --jobs 1 --lib settings::` 12 passed. PR #97 merged as
+`129433c`: PR CI `50495031038` and master CI `50496159099` passed all jobs, and
+CodeQL `50496159048` passed. No device was involved.
+
+## Flutter bridge host UI hint (2026-12-19)
+
+`/api/status` (`status.bridge_endpoint`) and `/healthz` now report the resolved
+Flutter Layer B bridge endpoint (`host:port`) when one was configured or
+forwarded for the attachment; `null`/absent means Layer A only.
+`FlutterLayerB::endpoint()` exposes the endpoint with a unit test, and the SPA
+shows the active acquisition layer and resolved endpoint in the device card and
+Session tab. The mock inspector gained a `flutter` scenario and
+`tests/flutter-bridge.spec.mjs` covers Layer B (`layer: "b"`,
+`bridge_endpoint: "127.0.0.1:7312"`) and the default Layer A session showing no
+bridge hint; the default status shape is unchanged, so the Linux visual
+baselines are unaffected. Host/mock evidence only: SPA `npm run check` and
+`npm run build`; inspector-ui `npm run check` (110 `byId` refs / 123 ids,
+asset contract PASS); inspector-ui `npm test` ran 20 tests (18 passed locally
+on Windows, 2 Linux-only visual skipped); `cargo fmt --all -- --check` passed.
+PR #104 CI `50496181508` passed all jobs plus the aggregate and merged as
+`72ade0d`; master CI `50498073262` and CodeQL `50498073263` passed. No
+physical-device acceptance is claimed.
 
 ## VS Code minimum and API types moved to 1.150 (2026-12-19)
 

@@ -220,6 +220,20 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-19)
 
+- **Flutter bridge host UI hint (2026-12-19, PR #104):** `/api/status`
+  (`status.bridge_endpoint`) and `/healthz` expose the resolved Flutter Layer B
+  bridge endpoint (`host:port`) for an attachment when a bridge was configured
+  or forwarded; absent means Layer A only. `FlutterLayerB::endpoint()` has a
+  unit test, and the SPA shows the active layer and resolved endpoint in the
+  device card and Session tab. The mock inspector has a `flutter` scenario and
+  `tests/flutter-bridge.spec.mjs` covers Layer B and default Layer A rendering.
+  Host/mock evidence only: SPA `npm run check`/`build`, inspector-ui
+  `npm run check` (110 refs / 123 ids, asset contract PASS), `npm test`
+  20 tests (18 passed locally on Windows, 2 Linux-only visual skipped) and
+  `cargo fmt --all -- --check`; PR CI `50496181508` passed all jobs plus the
+  aggregate and merged as `72ade0d` (master CI `50498073262` / CodeQL
+  `50498073263` passed). No device was involved and no physical-device
+  acceptance is claimed.
 - **yaml-edit 0.3.6 CST migration (2026-12-19, SEC-R3):** `yaml-edit` is
   pinned to `=0.3.6` (I-243) and the deprecated `YamlValue` API is gone from
   the workspace. `settings::edit_set` builds list values with
@@ -229,7 +243,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   builders. The yaml-edit ignore was removed from `.github/dependabot.yml`;
   rustls and setup-swift remain open in SEC-R3. Local scoped hint:
   `cargo test -p impresario-core --locked --jobs 1 --lib settings::` passed
-  12/12; CI is the compile/test gate. No device was involved.
+  12/12. PR #97 merged as `129433c`: PR CI `50495031038` and master CI
+  `50496159099` passed all jobs, and CodeQL `50496159048` passed. No device was
+  involved.
 - **VS Code minimum moved to 1.150 (2026-12-19, SEC-R3):** `engines.vscode`
   is now `^1.150.0` and `@types/vscode` is `1.150.0` (I-242), moving the API
   types and minimum together as SEC-R3 required; the dependabot ignore stays
@@ -552,12 +568,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   (`9d5a288`), the tvOS history typing fix (`afef856`), the RD-6 SPA stack
   migration (#89 `e15fbbb`), security #87 (`70aa19c`)/#88 (`5a263cf`), the
   mock-UI switching/input/locator specs (#92 `07a9174`), the Flutter web
-  wrapper tap fix (#93 `ec332ae`), the MCP keyboard-hide tool (#95 `4c7fc32`)
-  and the VS Code 1.150 minimum (#96 `d435ee4`) are merged on `master`; this
-  docs update records their CI evidence, the Flutter web Layer A host-browser
-  acceptance and the partial Tizen RD-7 evidence, and keeps the
-  physical-device RD-7 / INS-R15 gaps open. The only intentionally untracked
-  file remains `logos/impresario-big.png`.
+  wrapper tap fix (#93 `ec332ae`), the MCP keyboard-hide tool (#95 `4c7fc32`),
+  the VS Code 1.150 minimum (#96 `d435ee4`), the yaml-edit 0.3.6 migration
+  (#97 `129433c`) and the Flutter bridge host UI hint (#104 `72ade0d`) are
+  merged on `master`; this docs update records their CI evidence, the Flutter
+  web Layer A host-browser acceptance and the partial Tizen RD-7 evidence, and
+  keeps the physical-device RD-7 / INS-R15 gaps open. The only intentionally
+  untracked file remains `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
   iOS/SpringBoard check, webOS/Tizen re-attach (Tizen attach/UI partial pass
