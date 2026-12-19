@@ -108,8 +108,9 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     ignore:
-      # @types/vscode must not exceed engines.vscode (^1.85.0). The editor is
-      # built against the minimum supported API; these move together.
+      # @types/vscode must not exceed engines.vscode (^1.150.0, moved together
+      # in I-242). The editor is built against the minimum supported API;
+      # these move together.
       - dependency-name: "@types/vscode"
         update-types:
           - version-update:semver-minor

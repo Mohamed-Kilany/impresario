@@ -220,6 +220,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-19)
 
+- **VS Code minimum moved to 1.150 (2026-12-19, SEC-R3):** `engines.vscode`
+  is now `^1.150.0` and `@types/vscode` is `1.150.0` (I-242), moving the API
+  types and minimum together as SEC-R3 required; the dependabot ignore stays
+  because they must keep moving together. `npm run check` and `npm audit`
+  passed locally in `editors/vscode`; the editor CI job (WASM build, corpus,
+  extension host, VSIX package) is the gate. yaml-edit, rustls and setup-swift
+  remain open in SEC-R3.
 - **MCP keyboard-hide tool (2026-12-19):** added `inspector_hide_keyboard`
   (no arguments), which posts `POST /api/input {"kind":"keyboard"}` through an
   attached inspector; the MCP catalog is now 43 tools (21 workspace/run/resident
@@ -505,8 +512,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   signing module to `rsa` 0.9's re-exported digest-0.10 SHA-2 and hand-formatted
   the inspector SHA-256 revision; #62 moved the direct pin to 0.11.3. The lock
   still carries `sha2` 0.10.9 / `rsa` 0.9.10 transitively; rsa 0.10 is the
-  SEC-R4 migration. yaml-edit, rustls, setup-swift v3 and @types/vscode stay
-  held back by `.github/dependabot.yml` until SEC-R3, and `rsa` is ignored
+  SEC-R4 migration. yaml-edit, rustls and setup-swift v3 stay held back by
+  `.github/dependabot.yml` until SEC-R3; `@types/vscode` moved together with
+  `engines.vscode` to 1.150.0 (I-242, 2026-12-19) and its ignore remains so
+  the two keep moving together, and `rsa` is ignored
   (#56 `bef1fdb`) until SEC-R4.
 - **Inspector redesign (2026-12-14, merged 2026-12-15 as #76 `9d5a288`):** the
   embedded SPA was rebuilt as an enterprise workspace: app bar, connection/remote

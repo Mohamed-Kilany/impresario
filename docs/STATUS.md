@@ -561,6 +561,17 @@ web Layer B, no iOS/Android/desktop Flutter acceptance and no screen-reader
 pass are claimed. The local Flutter build and static server are host fixtures;
 the inspector/connector came from CI.
 
+## VS Code minimum and API types moved to 1.150 (2026-12-19)
+
+The VS Code extension now declares `engines.vscode: ^1.150.0` and pins
+`@types/vscode` 1.150.0 (I-242), clearing the `@types/vscode`/`engines.vscode`
+part of SEC-R3; the dependabot ignore remains because the two move together.
+No extension code changed. Local `npm run check` (strict `tsc --noEmit` + ESLint)
+and `npm audit --audit-level=high` passed in `editors/vscode`; the editor CI job
+(which rebuilds the WASM service, runs the corpus/extension-host tests and
+packages the VSIX) is the verification gate. yaml-edit, rustls and setup-swift
+remain open in SEC-R3.
+
 ## MCP keyboard-hide input (2026-12-19)
 
 `impresario mcp` now exposes `inspector_hide_keyboard` (no arguments), which
@@ -741,8 +752,9 @@ and push triggers are limited to `master`. Upload-artifact v7 (`#19`), the Gradl
 (`#20`), the npm group (`#22`) and the reduced cargo group (`#23`) merged after
 fully green checks; `#22`/`#23` ran CI `48774882127`/`48775186057` and CodeQL
 `48774882168`/`48775186140` green, and `#23` carries the `rpassword` advisory
-fix. yaml-edit, rustls, setup-swift v3 and `@types/vscode` are held back with
-documented reasons in SEC-R3.
+fix. yaml-edit, rustls and setup-swift v3 are held back with documented reasons
+in SEC-R3; `@types/vscode`/`engines.vscode` moved together to 1.150.0 on
+2026-12-19 (I-242).
 
 ## Rust advisory triage and PR-first workflow (2026-12-11)
 
