@@ -23,10 +23,20 @@ isideload fork still use zip 7/8, below the patched 9.0.5.
   features are unused by `apple-codesign` (parsing uses `goblin`) and pulled
   `ruzstd` 0.7.3 (RUSTSEC-2026-0344); the Mach-O builder uses only the object
   write types (`macho`, `endian`, `pod`, `bytes_of`).
+- `Cargo.toml` + `src/cryptography.rs`: `p256` moves from 0.13.2 to 0.14.0
+  and the direct `elliptic-curve` 0.13.8 dependency is removed. The vendored
+  `InMemoryEcdsaKey` now stores a concrete `p256::SecretKey` instead of a
+  generic `elliptic_curve::SecretKey<C>`; PKCS#8 parsing uses
+  `p256::SecretKey::from_sec1_der(value.private_key)`, and PKCS#8 encoding
+  delegates to p256 0.14's `EncodePrivateKey` before re-parsing the bytes into
+  the crate's `pkcs8` 0.10 `SecretDocument` so `x509-certificate` 0.24
+  interop and the emitted PKCS#8 bytes stay identical. This removes
+  elliptic-curve 0.13.8 and crypto-bigint 0.5.5 (RUSTSEC-2026-0387, I-245).
 - `src/error.rs`: the `ZipError` variant is gated on `notarize`, matching the
   module gate in `src/lib.rs`.
 
-The rest of `src/` is byte-identical to the published crate. The notarize
+Apart from `src/error.rs` and the ECDSA key wrapper change in
+`src/cryptography.rs`, `src/` is byte-identical to the published crate. The notarize
 feature still uses the same zip API surface (`ZipWriter`,
 `SimpleFileOptions`, `CompressionMethod`, `ZipError`); it is not enabled in
 this workspace, so it is not part of the CI build.

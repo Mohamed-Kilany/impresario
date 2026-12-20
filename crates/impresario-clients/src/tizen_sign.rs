@@ -24,11 +24,10 @@ use impresario_core::home::Home;
 use p12_keystore::{Certificate, KeyStore, Pkcs12ImportPolicy};
 use rsa::pkcs1v15::{Signature as RsaSignature, SigningKey, VerifyingKey};
 use rsa::pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePublicKey};
-use rsa::signature::hazmat::{PrehashSigner, PrehashVerifier};
 use rsa::signature::{SignatureEncoding, Signer, Verifier};
 use rsa::{RsaPrivateKey, RsaPublicKey};
-// p256 0.14 uses signature 3 / pkcs8 0.11 while rsa 0.9 and p384 0.13 still
-// use signature 2 / pkcs8 0.10. Import the p256 traits explicitly so its key
+// p256 0.14 and p384 0.14 use signature 3 / pkcs8 0.11 while rsa 0.9 still
+// uses signature 2 / pkcs8 0.10. Import the p256 traits explicitly so its key
 // parsing, signing and verification resolve against the right crate versions.
 use p256::ecdsa::signature::hazmat::{
     PrehashSigner as P256PrehashSigner, PrehashVerifier as P256PrehashVerifier,
@@ -36,6 +35,13 @@ use p256::ecdsa::signature::hazmat::{
 use p256::pkcs8::{
     DecodePrivateKey as P256DecodePrivateKey, DecodePublicKey as P256DecodePublicKey,
     EncodePublicKey as P256EncodePublicKey,
+};
+use p384::ecdsa::signature::hazmat::{
+    PrehashSigner as P384PrehashSigner, PrehashVerifier as P384PrehashVerifier,
+};
+use p384::pkcs8::{
+    DecodePrivateKey as P384DecodePrivateKey, DecodePublicKey as P384DecodePublicKey,
+    EncodePublicKey as P384EncodePublicKey,
 };
 // RSA 0.9's PKCS#1 v1.5 signing/verifying types are generic over digest 0.10,
 // while the workspace `sha2` moved to 0.11. Take SHA-2 from rsa's re-export so
@@ -144,7 +150,7 @@ impl SigningKeyMaterial {
         if let Ok(key) = <p256::SecretKey as P256DecodePrivateKey>::from_pkcs8_der(der) {
             return Ok(Self::P256(key));
         }
-        if let Ok(key) = p384::SecretKey::from_pkcs8_der(der) {
+        if let Ok(key) = <p384::SecretKey as P384DecodePrivateKey>::from_pkcs8_der(der) {
             return Ok(Self::P384(key));
         }
         Err(SignError::UnsupportedKey(
@@ -164,9 +170,7 @@ impl SigningKeyMaterial {
                 .map_err(|error| SignError::UnsupportedKey(error.to_string()))?
                 .as_bytes()
                 .to_vec(),
-            Self::P384(key) => key
-                .public_key()
-                .to_public_key_der()
+            Self::P384(key) => P384EncodePublicKey::to_public_key_der(&key.public_key())
                 .map_err(|error| SignError::UnsupportedKey(error.to_string()))?
                 .as_bytes()
                 .to_vec(),
@@ -198,9 +202,9 @@ impl SigningKeyMaterial {
             Self::P384(key) => {
                 let signing_key = p384::ecdsa::SigningKey::from(key);
                 let digest = Sha512::digest(data);
-                let signature: p384::ecdsa::Signature = signing_key
-                    .sign_prehash(&digest)
-                    .map_err(|error| SignError::UnsupportedKey(error.to_string()))?;
+                let signature: p384::ecdsa::Signature =
+                    P384PrehashSigner::sign_prehash(&signing_key, &digest)
+                        .map_err(|error| SignError::UnsupportedKey(error.to_string()))?;
                 Ok(signature.to_bytes().to_vec())
             }
         }
@@ -929,11 +933,15 @@ fn verify_signature(
                         P256PrehashVerifier::verify_prehash(&public, &digest, &signature).is_ok()
                     })
             } else if let Ok(public) =
-                p384::ecdsa::VerifyingKey::from_public_key_der(parsed.public_key().raw)
+                <p384::ecdsa::VerifyingKey as P384DecodePublicKey>::from_public_key_der(
+                    parsed.public_key().raw,
+                )
             {
                 p384::ecdsa::Signature::from_slice(&signature)
                     .ok()
-                    .is_some_and(|signature| public.verify_prehash(&digest, &signature).is_ok())
+                    .is_some_and(|signature| {
+                        P384PrehashVerifier::verify_prehash(&public, &digest, &signature).is_ok()
+                    })
             } else {
                 return Err(SignError::Invalid(format!(
                     "{expected_id}: certificate is not a P-256 or P-384 key"

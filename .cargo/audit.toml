@@ -2,8 +2,7 @@
 #
 # Every entry below is inherited from a stack with no compatible release yet:
 #
-# - apple-codesign 0.29.0 (vendored) still pins rsa 0.9. Its p256 0.13 also
-#   keeps crypto-bigint 0.5.5 in the graph.
+# - apple-codesign 0.29.0 (vendored) still pins rsa 0.9.
 # - curve25519-dalek 4.1.3 has no patched 4.x release; the fix is 5.1.0, which
 #   libadb 0.6 and apple-codesign's spake2/x25519-dalek do not use yet.
 #
@@ -20,6 +19,9 @@
 # RUSTSEC-2026-0344 (ruzstd 0.7.3) was removed in I-244: apple-codesign builds
 # object 0.36.7 without its default read/compression features, so ruzstd and
 # twox-hash are no longer in Cargo.lock.
+# RUSTSEC-2026-0387 (crypto-bigint 0.5.5) was removed in I-245: the workspace
+# and vendored apple-codesign moved p256/p384 to 0.14, so elliptic-curve 0.13.8
+# and crypto-bigint 0.5.5 left Cargo.lock.
 #
 # This is a per-advisory allowlist, not a blanket ignore. Do not add an ID
 # without the same kind of note. Remove an ID as soon as a compatible release
@@ -27,7 +29,6 @@
 # so re-read this list whenever the dependency graph changes.
 [advisories]
 ignore = [
-  "RUSTSEC-2026-0387", # crypto-bigint 0.5.5 (apple-codesign / p256 0.13)
   "RUSTSEC-2026-0620", # curve25519-dalek 4.1.3 (libadb pairing, spake2)
   "RUSTSEC-2023-0071", # rsa 0.9.10 (apple-codesign, idevice, libadb)
 ]
