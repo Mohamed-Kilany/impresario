@@ -715,9 +715,10 @@ elliptic-curve 0.13.8, ff 0.13.1, group 0.13.0, p256 0.13.2, p384 0.13.1,
 primeorder 0.13.6, rfc6979 0.4.0, sec1 0.7.3), and `.cargo/audit.toml`
 removes RUSTSEC-2026-0387 (3 -> 2 accepted advisories: curve25519-dalek 4.1.3
 and rsa 0.9.10). Local scoped hints: `cargo test -p impresario-clients
---locked --jobs 1 ecdsa_p256_and_p384_profiles_sign_and_verify` passed and a
-temporary `impresario-apple-device` integration check parsed/signed an
-secp256r1 PKCS#8 key and round-tripped it through `InMemorySigningKeyPair`;
+--locked --jobs 1 ecdsa_p256_and_p384_profiles_sign_and_verify` passed, and
+`apple_codesign_ecdsa_p256_key_roundtrip` in
+`crates/impresario-apple-device/src/sign.rs` pins the exact secp256r1 PKCS#8
+roundtrip, public key and `InMemorySigningKeyPair` roundtrip in workspace CI;
 `cargo fmt --all -- --check` is clean. CI's workspace tests and Rust
 advisories job are the gate. No device was involved.
 

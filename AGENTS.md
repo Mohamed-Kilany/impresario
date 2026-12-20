@@ -275,9 +275,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   elliptic-curve 0.13.8, ecdsa 0.16.9, p256 0.13.2, p384 0.13.1 and sec1
   0.7.3; `.cargo/audit.toml` removes RUSTSEC-2026-0387 (3 -> 2 accepted
   advisories). Local hints: targeted `ecdsa_p256_and_p384_profiles_sign_and_verify`
-  passed and a temporary apple-codesign secp256r1 parse/sign/roundtrip check
-  passed; CI is the gate. No device was involved; SEC-R4 now only tracks
-  rsa 0.9.10.
+  passed and the new `apple_codesign_ecdsa_p256_key_roundtrip` test in
+  `crates/impresario-apple-device/src/sign.rs` pins the PKCS#8/public-key
+  roundtrip in CI; CI is the gate. No device was involved; SEC-R4 now only
+  tracks rsa 0.9.10.
 - **SEC-R4 apple-codesign ruzstd removal (2026-12-20):** vendored
   `apple-codesign` now builds `object` 0.36.7 with `default-features = false`
   and only `features = ["write"]`, dropping `ruzstd` 0.7.3 and `twox-hash`
