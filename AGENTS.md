@@ -139,8 +139,8 @@ validate`, `impresario fmt --check`, and a dry-run such as
 - Dependabot security updates are enabled and arrive as PRs through the same
   gate; grouped version updates remain weekly. Groups live in
   `.github/dependabot.yml`. Ignored bumps and their migration work are tracked
-  as SEC-R3; do not remove an ignore without doing the migration and letting CI
-  verify it.
+  as SEC-R3/SEC-R4; do not remove an ignore without doing the migration and
+  letting CI verify it.
 - Security policy: `.github/SECURITY.md`; GitHub private vulnerability
   reporting is enabled, so reports stay private until an advisory is published.
 
@@ -194,13 +194,12 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-243). Track open non-inspector work by ID in
+  (current last id is I-246). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
 - `docs/STATUS.md`'s "Current priority and parked work (2026-11-04)" header is
-  old; newer dated sections and git history are more current. `IMPRESARIO.md`'s
-  "no GitHub remote / CI" note is stale: origin is GitHub and CI is active.
+  old; newer dated sections and git history are more current.
 
 ## Environment and device rules
 
@@ -251,7 +250,8 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `INSPECTOR.md` §8.1 and `docs/STATUS.md`.
 - **p256 0.14 migration (2026-12-20, PR #103):** `p256` moved from 0.13.2 to
   0.14.0, which uses the signature 3 / pkcs8 0.11 / spki 0.8 traits while
-  `rsa` 0.9 and `p384` 0.13 still use the 2.x / 0.10 / 0.7 family.
+  `rsa` 0.9 and `p384` 0.13 still used the 2.x / 0.10 / 0.7 family (p384
+  followed to 0.14 in #108 below).
   `crates/impresario-clients/src/tizen_sign.rs` now imports the p256
   pkcs8/spki and signature hazmat traits under aliases (`P256DecodePrivateKey`,
   `P256DecodePublicKey`, `P256EncodePublicKey`, `P256PrehashSigner`,
@@ -265,29 +265,43 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `50612742971` passed; merged as `9ee0bd6`. Local scoped
   `cargo check -p impresario-clients -p impresario-apple-auth --tests --jobs 1`
   was a hint only; no device was involved.
-- **SEC-R4 p256/p384 0.14 migration (2026-12-20):** workspace `p384` moved
-  0.13.1 -> 0.14.0 and vendored `apple-codesign` `p256` 0.13.2 -> 0.14.0
-  (I-245), replacing the generic elliptic-curve 0.13 `InMemoryEcdsaKey`
-  wrapper with a concrete `p256::SecretKey` adapter that keeps PKCS#8
-  round-trips through `x509-certificate` 0.24. `tizen_sign.rs` imports p384's
-  signature 3 / pkcs8 0.11 traits under aliases like p256 while RSA stays on
-  rsa 0.9. `Cargo.lock` drops 11 packages including crypto-bigint 0.5.5,
-  elliptic-curve 0.13.8, ecdsa 0.16.9, p256 0.13.2, p384 0.13.1 and sec1
-  0.7.3; `.cargo/audit.toml` removes RUSTSEC-2026-0387 (3 -> 2 accepted
-  advisories). Local hints: targeted `ecdsa_p256_and_p384_profiles_sign_and_verify`
-  passed and the new `apple_codesign_ecdsa_p256_key_roundtrip` test in
-  `crates/impresario-apple-device/src/sign.rs` pins the PKCS#8/public-key
-  roundtrip in CI; CI is the gate. No device was involved; SEC-R4 now only
+- **SEC-R4 p256/p384 0.14 migration (2026-12-20, PR #108, merged `ecaf1fa`):**
+  workspace `p384` moved 0.13.1 -> 0.14.0 and vendored `apple-codesign` `p256`
+  0.13.2 -> 0.14.0 (I-245), replacing the generic elliptic-curve 0.13
+  `InMemoryEcdsaKey` wrapper with a concrete `p256::SecretKey` adapter that
+  keeps PKCS#8 round-trips through `x509-certificate` 0.24. `tizen_sign.rs`
+  imports p384's signature 3 / pkcs8 0.11 traits under aliases like p256 while
+  RSA stays on rsa 0.9. `Cargo.lock` drops 11 packages including crypto-bigint
+  0.5.5, elliptic-curve 0.13.8, ecdsa 0.16.9, p256 0.13.2, p384 0.13.1 and
+  sec1 0.7.3; `.cargo/audit.toml` removes RUSTSEC-2026-0387 (3 -> 2 accepted
+  advisories). The new `apple_codesign_ecdsa_p256_key_roundtrip` test in
+  `crates/impresario-apple-device/src/sign.rs` pins the PKCS#8, public-key and
+  `InMemorySigningKeyPair` roundtrip in CI. PR CI `50655284023` passed all
+  jobs plus the aggregate, Dependency review `50655283994` and Rust advisories
+  `50655284178`; merged as `ecaf1fa`. No device was involved; SEC-R4 now only
   tracks rsa 0.9.10.
-- **SEC-R4 apple-codesign ruzstd removal (2026-12-20):** vendored
-  `apple-codesign` now builds `object` 0.36.7 with `default-features = false`
-  and only `features = ["write"]`, dropping `ruzstd` 0.7.3 and `twox-hash`
-  from `Cargo.lock`; `.cargo/audit.toml` removes RUSTSEC-2026-0344 (4 -> 3
-  accepted advisories). Recorded as I-244 in `vendor/apple-codesign/PATCHES.md`
-  and `docs/DECISIONS.md`; local scoped `cargo check -p apple-codesign
-  --locked --jobs 1` was a hint only and CI is the gate. No device was
-  involved; SEC-R4 remained open for rsa 0.9.10 and crypto-bigint 0.5.5
-  (crypto-bigint was removed later the same day in I-245).
+- **rustls 0.23.49 stays on ring (2026-12-20, I-246, SEC-R3):** `rustls` moved
+  0.23.46 -> 0.23.49 (only the `Cargo.lock` version/checksum), picking up the
+  0.23.47 security fixes. `impresario-apple-auth::init_tls()` keeps installing
+  the *ring* provider under `#[allow(deprecated)]` because rustls 0.23.48
+  deprecates ring for aws-lc-rs and enabling aws-lc-rs would add a CMake/C
+  native build to every Rust target; the crate's `Cargo.toml` records the same
+  reason and the rustls ignore was removed from `.github/dependabot.yml`. No
+  advisory count changes (`.cargo/audit.toml` stays at 2 entries). Local scoped
+  `cargo check -p impresario-apple-auth` and `cargo clippy -p
+  impresario-apple-auth --all-targets -- -D warnings` passed; CI is the gate.
+  No device involved; SEC-R3 now only tracks setup-swift v3.
+- **SEC-R4 apple-codesign ruzstd removal (2026-12-20, PR #107, merged
+  `708a7eb`):** vendored `apple-codesign` now builds `object` 0.36.7 with
+  `default-features = false` and only `features = ["write"]`, dropping `ruzstd`
+  0.7.3 and `twox-hash` from `Cargo.lock`; `.cargo/audit.toml` removes
+  RUSTSEC-2026-0344 (4 -> 3 accepted advisories). Recorded as I-244 in
+  `vendor/apple-codesign/PATCHES.md` and `docs/DECISIONS.md`. PR CI
+  `50652821592` passed all jobs plus the aggregate, Dependency review
+  `50652821661` and Rust advisories `50652821573`; master CI `50654169314` and
+  CodeQL `50654169292` passed at `708a7eb`. No device was involved; SEC-R4
+  remained open for rsa 0.9.10 and crypto-bigint 0.5.5 (crypto-bigint was
+  removed later the same day in I-245).
 - **Flutter bridge host UI hint (2026-12-19, PR #104):** `/api/status`
   (`status.bridge_endpoint`) and `/healthz` expose the resolved Flutter Layer B
   bridge endpoint (`host:port`) for an attachment when a bridge was configured
@@ -309,7 +323,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `try_set_path`; `resident::config::set_enabled` passes a `bool` scalar
   through `AsYaml`. The other lossless edit paths already used CST nodes and
   builders. The yaml-edit ignore was removed from `.github/dependabot.yml`;
-  rustls and setup-swift remain open in SEC-R3. Local scoped hint:
+  setup-swift remains open in SEC-R3 (rustls closed by I-246). Local scoped hint:
   `cargo test -p impresario-core --locked --jobs 1 --lib settings::` passed
   12/12. PR #97 merged as `129433c`: PR CI `50495031038` and master CI
   `50496159099` passed all jobs, and CodeQL `50496159048` passed. No device was
@@ -319,8 +333,8 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   types and minimum together as SEC-R3 required; the dependabot ignore stays
   because they must keep moving together. `npm run check` and `npm audit`
   passed locally in `editors/vscode`; the editor CI job (WASM build, corpus,
-  extension host, VSIX package) is the gate. rustls and setup-swift remain
-  open in SEC-R3; yaml-edit moved to 0.3.6 (I-243).
+  extension host, VSIX package) is the gate. setup-swift remains open in
+  SEC-R3; rustls closed by I-246 and yaml-edit moved to 0.3.6 (I-243).
 - **MCP keyboard-hide tool (2026-12-19):** added `inspector_hide_keyboard`
   (no arguments), which posts `POST /api/input {"kind":"keyboard"}` through an
   attached inspector; the MCP catalog is now 43 tools (21 workspace/run/resident
@@ -558,7 +572,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   production npm audit is clean and the full editor `--audit-level=high` gate
   passes; SEC-R1 is triaged (2 allowlisted entries in `.cargo/audit.toml`);
   SEC-R2 is done;
-  SEC-R3 (blocked migrations), SEC-R4 (apple-codesign/idevice/libadb
+  SEC-R3 (setup-swift v3 GPG import only), SEC-R4 (apple-codesign/idevice/libadb
   rsa 0.9.10 only) and SEC-R5 (curve25519-dalek 4.x) remain open.
 - **CI hygiene:** `buf-setup-action` gets `github.token` (anonymous API rate
   limits broke `proto` twice). CodeQL runs on master pushes and the weekly
@@ -578,7 +592,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   (tokio 1.54.2, tonic/tonic-prost/tonic-prost-build 0.14.11, tracing 0.1.45,
   tracing-subscriber 0.3.24, tar 0.4.47, p12-keystore 0.4.3; `7faf9e1`) and
   #103 p256 0.14.0 with the Tizen/App Store Connect API migration (`9ee0bd6`;
-  see the p256 bullet above). The only open Dependabot alert is rsa
+  see the p256 bullet above), followed by #107 (apple-codesign object features,
+  `708a7eb`) and #108 (p384/p256 0.14, `ecaf1fa`); rustls 0.23.49 and its
+  ignore removal are I-246. The only open Dependabot alert is rsa
   #31 (`Cargo.lock`, RUSTSEC-2023-0071 via apple-codesign, idevice, libadb and
   our direct 0.9 pin; alert re-checked 2026-12-14, medium, patched in 0.10.0);
   semver #36 in the editor lockfile was cleared by PR #87 on 2026-12-17. #45
@@ -587,8 +603,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   #48 (`sha2` 0.10→0.11) moved the Tizen signing module to `rsa` 0.9's
   re-exported digest-0.10 SHA-2 and hand-formatted the inspector SHA-256
   revision; #62 moved the direct pin to 0.11.3. The lock still carries `sha2`
-  0.10.9 / `rsa` 0.9.10 transitively; rsa 0.10 is the SEC-R4 migration. rustls
-  and setup-swift v3 stay held back by `.github/dependabot.yml` until SEC-R3;
+  0.10.9 / `rsa` 0.9.10 transitively; rsa 0.10 is the SEC-R4 migration.
+  setup-swift v3 stays held back by `.github/dependabot.yml` until SEC-R3;
+  rustls moved to 0.23.49 on ring and its ignore was removed (I-246);
   `yaml-edit` moved to `=0.3.6` with its ignore removed (I-243),
   `@types/vscode` moved together with `engines.vscode` to 1.150.0 (I-242,
   2026-12-19) and its ignore remains so the two keep moving together, and
@@ -619,11 +636,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   mock-UI switching/input/locator specs (#92 `07a9174`), the Flutter web
   wrapper tap fix (#93 `ec332ae`), the MCP keyboard-hide tool (#95 `4c7fc32`),
   the VS Code 1.150 minimum (#96 `d435ee4`), the yaml-edit 0.3.6 migration
-  (#97 `129433c`), the Flutter bridge host UI hint (#104 `72ade0d`) and the
-  Dependabot PRs #98–#103 are merged on `master`. This docs update records the
-  live three-TV validation, the p256 0.14 integration and the merge evidence
-  while keeping the physical-device RD-7 / INS-R15 gaps open. The only
-  intentionally untracked file remains `logos/impresario-big.png`.
+  (#97 `129433c`), the Flutter bridge host UI hint (#104 `72ade0d`), the
+  Dependabot PRs #98–#103, the apple-codesign object-features PR (#107
+  `708a7eb`), the p384/p256 0.14 migration (#108 `ecaf1fa`) and the rustls
+  0.23.49 ring decision (I-246) are merged on `master`. This docs update
+  records the live three-TV validation, the dependency migrations and their
+  merge evidence while keeping the physical-device RD-7 / INS-R15 gaps open.
+  The only intentionally untracked file remains `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
   iOS/SpringBoard check, Tizen cross-app re-attach (current fail path and
@@ -640,7 +659,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   INS-R15 checks on the CI Windows artifact: finish Tizen cross-app re-attach
   (`browser`/`netflix` or a second app name bound to the STC TV id), webOS
   re-attach, iOS/SpringBoard, and the browser-shell pass on Apple/Android.
-  Apple tvOS signing profiles expire `2026-12-20T10:12:56Z` and need renewal
-  first. Clear the SEC-R3 migrations and the SEC-R4/SEC-R5 upstream blockers
-  (including rsa #31) before removing any Dependabot ignore or audit allowlist
-  entry.
+  Apple tvOS signing profiles expired `2026-12-20T10:12:56Z` and need renewal
+  first. Retry setup-swift v3 when upstream fixes its GPG import, and clear the
+  SEC-R4/SEC-R5 upstream blockers (including rsa #31) before removing any
+  Dependabot ignore or audit allowlist entry.

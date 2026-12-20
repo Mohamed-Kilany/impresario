@@ -693,7 +693,10 @@ curve25519-dalek 4.1.3 via libadb/spake2, and rsa 0.9.10 via
 apple-codesign/idevice/libadb plus the direct Tizen pin). Local scoped hint:
 `cargo check -p apple-codesign --locked --jobs 1` finished and
 `cargo tree --workspace --locked -i ruzstd` reports no package; CI's workspace
-tests and Rust advisories job are the gate. No device was involved.
+tests and Rust advisories job are the gate. PR #107 CI `50652821592` passed all
+jobs plus the aggregate, Dependency review `50652821661` and Rust advisories
+`50652821573`; merged as `708a7eb`, with master CI `50654169314` and CodeQL
+`50654169292` passing. No device was involved.
 
 ## apple-codesign p256 and p384 0.14 migration (2026-12-20)
 
@@ -720,7 +723,31 @@ and rsa 0.9.10). Local scoped hints: `cargo test -p impresario-clients
 `crates/impresario-apple-device/src/sign.rs` pins the exact secp256r1 PKCS#8
 roundtrip, public key and `InMemorySigningKeyPair` roundtrip in workspace CI;
 `cargo fmt --all -- --check` is clean. CI's workspace tests and Rust
-advisories job are the gate. No device was involved.
+advisories job are the gate. PR #108 CI `50655284023` passed all jobs plus the
+aggregate, Dependency review `50655283994` and Rust advisories `50655284178`;
+merged as `ecaf1fa`. No device was involved.
+
+## rustls 0.23.49 stays on the ring provider (2026-12-20)
+
+`rustls` moves from 0.23.46 to 0.23.49 (I-246, SEC-R3), picking up the 0.23.47
+security fixes and clearing the rustls ignore from `.github/dependabot.yml`.
+rustls 0.23.48 deprecated `rustls::crypto::ring::default_provider()` in favour
+of aws-lc-rs (ring has no post-quantum key exchange) and 0.23.49 deprecated the
+implicit-provider builders. The workspace deliberately stays on ring:
+`libadb`, `russh` (ring avoids its aws-lc default's NASM requirement on
+Windows, I-99) and reqwest 0.12 already compile ring, while aws-lc-rs would add
+a CMake/C native build to every Rust target (the Windows host lacks CMake, and
+CI's Windows/Linux jobs and the macOS universal release would all need it)
+for the Apple ID/App Store Connect HTTPS client. `init_tls()` in
+`crates/impresario-apple-auth/src/lib.rs` keeps installing the ring provider
+under `#[allow(deprecated)]` with the revisit conditions recorded beside it and
+in `Cargo.toml`. `Cargo.lock` changes only the `rustls` version/checksum
+(0.23.46 -> 0.23.49); no advisory count changes (`.cargo/audit.toml` stays at
+2 entries: curve25519-dalek 4.1.3 and rsa 0.9.10). Local scoped hint:
+`cargo check -p impresario-apple-auth --locked --jobs 1` and
+`cargo clippy -p impresario-apple-auth --all-targets --locked --jobs 1 --
+-D warnings` passed; CI's clippy and workspace tests are the gate. No device
+was involved.
 
 ## Flutter bridge host UI hint (2026-12-19)
 
