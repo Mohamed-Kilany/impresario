@@ -29,6 +29,10 @@ ignored `target/inspector-smoke/` harness.
   selection, freeze/unfreeze via the toggle and `F` key with input disabled
   while frozen, and the read-only lease banner/disabled controls/palette
   filtering. No device input is sent while gated.
+- `tests/flutter-bridge.spec.mjs` — the Flutter Layer B host hint: the mock
+  `flutter` scenario reports `layer: "b"` and `bridge_endpoint`, and the test
+  checks the device card and Session tab show both; the default Layer A
+  session shows no bridge hint. Mock UI only, not device acceptance.
 - `tests/locators.spec.mjs` — the Locators tab ranked suggestions,
   resolve/verify/clear, match highlighting on the tree, invalid-locator `422`
   errors, and the element filter running a locator (including invalid grammar).
@@ -55,7 +59,7 @@ ignored `target/inspector-smoke/` harness.
   focus is cleared before each capture.
 
 `mock-server.mjs` keeps in-memory scenarios (`default`, `missing`, `ambiguous`,
-`switching`, `readonly`) and records mutation/input call bodies under
+`switching`, `readonly`, `flutter`) and records mutation/input call bodies under
 `/__test/state` so tests can assert exact `/api/attach`, `/api/app`,
 `/api/system`, `/api/detach`, `/api/freeze`, `/api/input` and locator requests.
 Deliberate error responses (`404 NO_SNAPSHOT` on detached boot, `503` attach
