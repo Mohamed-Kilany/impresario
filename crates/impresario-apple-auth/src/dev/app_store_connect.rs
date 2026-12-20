@@ -660,7 +660,7 @@ mod tests {
     use p256::pkcs8::{EncodePrivateKey, LineEnding};
 
     fn test_client() -> (AppStoreConnectClient, VerifyingKey) {
-        let secret = p256::SecretKey::random(&mut rand::rngs::OsRng);
+        let secret = p256::SecretKey::from_slice(&[7u8; 32]).unwrap();
         let pem = secret.to_pkcs8_pem(LineEnding::LF).unwrap();
         let signing = SigningKey::from(&secret);
         let verifying = VerifyingKey::from(&signing);
