@@ -3314,7 +3314,7 @@ dependencies = [
  "hmac 0.13.0",
  "http",
  "keyring",
- "p256 0.13.2",
+ "p256 0.14.0",
  "pbkdf2",
  "plist",
  "plist-macro",
@@ -3383,7 +3383,7 @@ dependencies = [
  "mdns-sd",
  "nusb",
  "p12-keystore",
- "p256 0.13.2",
+ "p256 0.14.0",
  "p384 0.13.1",
  "pkcs1 0.8.0",
  "prost",
@@ -4812,7 +4812,6 @@ dependencies = [
  "ecdsa 0.16.9",
  "elliptic-curve 0.13.8",
  "primeorder 0.13.6",
- "sha2 0.10.9",
 ]
 
 [[package]]

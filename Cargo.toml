@@ -91,9 +91,10 @@ zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate
 russh = { version = "=0.65.4", default-features = false, features = ["ring", "rsa", "flate2"] }
 russh-sftp = "=3.0.1"
 rsa = { version = "=0.9.10", features = ["sha2"] }
-# Tizen WGT ECDSA signing (P-256/P-384). These stable releases share the
-# signature 2.x traits used by rsa 0.9, so raw r||s values convert cleanly.
-p256 = { version = "=0.13.2", features = ["ecdsa", "pkcs8"] }
+# Tizen WGT ECDSA signing (P-256/P-384). p256 0.14 uses the signature 3 /
+# pkcs8 0.11 traits while p384 0.13 still shares signature 2 / pkcs8 0.10 with
+# rsa 0.9; tizen_sign imports both families and emits raw r||s directly.
+p256 = { version = "=0.14.0", features = ["ecdsa", "pkcs8"] }
 p384 = { version = "=0.13.1", features = ["ecdsa", "pkcs8"] }
 # russh/ssh-key use the 0.10 line; alias it so the webOS dev-key fallback can
 # build an ssh-key RsaKeypair without a second graph.

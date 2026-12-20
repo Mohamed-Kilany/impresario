@@ -27,6 +27,16 @@ use rsa::pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePublicKey};
 use rsa::signature::hazmat::{PrehashSigner, PrehashVerifier};
 use rsa::signature::{SignatureEncoding, Signer, Verifier};
 use rsa::{RsaPrivateKey, RsaPublicKey};
+// p256 0.14 uses signature 3 / pkcs8 0.11 while rsa 0.9 and p384 0.13 still
+// use signature 2 / pkcs8 0.10. Import the p256 traits explicitly so its key
+// parsing, signing and verification resolve against the right crate versions.
+use p256::ecdsa::signature::hazmat::{
+    PrehashSigner as P256PrehashSigner, PrehashVerifier as P256PrehashVerifier,
+};
+use p256::pkcs8::{
+    DecodePrivateKey as P256DecodePrivateKey, DecodePublicKey as P256DecodePublicKey,
+    EncodePublicKey as P256EncodePublicKey,
+};
 // RSA 0.9's PKCS#1 v1.5 signing/verifying types are generic over digest 0.10,
 // while the workspace `sha2` moved to 0.11. Take SHA-2 from rsa's re-export so
 // the RSA types and the hashes share one digest version; the digest bytes are
@@ -131,7 +141,7 @@ impl SigningKeyMaterial {
         if let Ok(key) = RsaPrivateKey::from_pkcs8_der(der) {
             return Ok(Self::Rsa(Box::new(key)));
         }
-        if let Ok(key) = p256::SecretKey::from_pkcs8_der(der) {
+        if let Ok(key) = <p256::SecretKey as P256DecodePrivateKey>::from_pkcs8_der(der) {
             return Ok(Self::P256(key));
         }
         if let Ok(key) = p384::SecretKey::from_pkcs8_der(der) {
@@ -147,17 +157,21 @@ impl SigningKeyMaterial {
             Self::Rsa(key) => key
                 .to_public_key()
                 .to_public_key_der()
-                .map_err(|error| SignError::UnsupportedKey(error.to_string()))?,
-            Self::P256(key) => key
-                .public_key()
-                .to_public_key_der()
-                .map_err(|error| SignError::UnsupportedKey(error.to_string()))?,
+                .map_err(|error| SignError::UnsupportedKey(error.to_string()))?
+                .as_bytes()
+                .to_vec(),
+            Self::P256(key) => P256EncodePublicKey::to_public_key_der(&key.public_key())
+                .map_err(|error| SignError::UnsupportedKey(error.to_string()))?
+                .as_bytes()
+                .to_vec(),
             Self::P384(key) => key
                 .public_key()
                 .to_public_key_der()
-                .map_err(|error| SignError::UnsupportedKey(error.to_string()))?,
+                .map_err(|error| SignError::UnsupportedKey(error.to_string()))?
+                .as_bytes()
+                .to_vec(),
         };
-        Ok(der.as_bytes().to_vec())
+        Ok(der)
     }
 
     fn algorithm(&self) -> &'static str {
@@ -176,9 +190,9 @@ impl SigningKeyMaterial {
             Self::P256(key) => {
                 let signing_key = p256::ecdsa::SigningKey::from(key);
                 let digest = Sha512::digest(data);
-                let signature: p256::ecdsa::Signature = signing_key
-                    .sign_prehash(&digest)
-                    .map_err(|error| SignError::UnsupportedKey(error.to_string()))?;
+                let signature: p256::ecdsa::Signature =
+                    P256PrehashSigner::sign_prehash(&signing_key, &digest)
+                        .map_err(|error| SignError::UnsupportedKey(error.to_string()))?;
                 Ok(signature.to_bytes().to_vec())
             }
             Self::P384(key) => {
@@ -906,11 +920,14 @@ fn verify_signature(
         ECDSA_SHA512 => {
             let digest = Sha512::digest(&canonical);
             let verified = if let Ok(public) =
-                p256::ecdsa::VerifyingKey::from_public_key_der(parsed.public_key().raw)
-            {
+                <p256::ecdsa::VerifyingKey as P256DecodePublicKey>::from_public_key_der(
+                    parsed.public_key().raw,
+                ) {
                 p256::ecdsa::Signature::from_slice(&signature)
                     .ok()
-                    .is_some_and(|signature| public.verify_prehash(&digest, &signature).is_ok())
+                    .is_some_and(|signature| {
+                        P256PrehashVerifier::verify_prehash(&public, &digest, &signature).is_ok()
+                    })
             } else if let Ok(public) =
                 p384::ecdsa::VerifyingKey::from_public_key_der(parsed.public_key().raw)
             {
