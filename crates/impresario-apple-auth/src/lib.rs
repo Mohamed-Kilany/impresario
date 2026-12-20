@@ -86,6 +86,15 @@ pub fn init() {
 
 /// Install the rustls crypto provider used by the reqwest backend on every
 /// platform (no SChannel/OpenSSL fallback).
+///
+/// rustls 0.23.48 deprecates the *ring* provider in favour of aws-lc-rs. The
+/// workspace deliberately stays on *ring* (I-246): `libadb`, `russh` and
+/// reqwest 0.12 already compile it, and switching the installed provider to
+/// aws-lc-rs would add a CMake/C native build to every Rust target (the
+/// Windows host and CI images lack CMake, and the macOS universal release
+/// build would need it too). Revisit when rustls drops *ring* or
+/// post-quantum TLS is required here.
+#[allow(deprecated)]
 pub fn init_tls() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }

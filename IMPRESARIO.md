@@ -25,7 +25,7 @@ next to it) instead of driving taps from the host.
 | spec + DSL | `TASK.md`, `crates/impresario-core` | scanner/parser/AST, config, validation, and the single source of truth for the platform support matrix |
 | wire contract | `proto/impresario/v1/impresario.proto`, `crates/impresario-proto` | one gRPC `Agent` service for every platform + generated Rust bindings |
 | master | `crates/impresario-master` | the `impresario` CLI: planner, parallel executor, reporters (console/JUnit/JSON/HTML), LSP server, MCP server |
-| transports | `crates/impresario-clients` | master-side `AgentClient`, per-family transports (adb, connector, apple, mock), `MockAgent` test double |
+| transports | `crates/impresario-clients` | master-side `AgentClient`, per-family transports (native Android ADB, connector, pure-Rust Apple, native webOS/Tizen, mock), `MockAgent` test double |
 | web executor | `crates/impresario-connector` | web/webOS/Tizen over CDP (raw + chromiumoxide backends, `launch:headless`) |
 | Android agent | `agents/android` | Kotlin gRPC agent + UiAutomator driver, plus a stub app under test |
 | Apple agent | `agents/apple` | Swift `AgentCore`/`ImpresarioWire`/`AgentService` + an XCUITest runner that hosts the same agent in a UI-test bundle (iOS/tvOS) |
@@ -34,8 +34,10 @@ next to it) instead of driving taps from the host.
 
 ## How it fits together
 
-1. The master plans and, per device, installs/starts the executor (`adb`,
-   `xcodebuild`, or spawning the connector) — that is the *only* platform-tool use.
+1. The master plans and, per device, installs/starts the executor (native
+   Android ADB, native webOS/Tizen protocols, pure-Rust Apple device services,
+   or spawning the connector and its managed Chromium) — that is the *only*
+   platform-tool use; there is no `adb`/`xcodebuild` shell-out.
 2. Everything after that travels over the network as gRPC to the executor:
    commands in order, results/events/logs back, screenshots out of band.
 3. The executor owns the platform semantics (touch vs. D-pad, keys, text entry,
@@ -55,19 +57,20 @@ next to it) instead of driving taps from the host.
 
 ## Verified versus not
 
-- Verified live end to end over the network: web via headless Chrome; Android on
-  a real phone and a real Android TV; the same loop driven purely through the
-  MCP server.
-- Apple: the Swift package builds and passes its unit tests (135) on Linux
-  through WSL, including the full wire protocol over loopback gRPC; the Xcode
-  runner targets need macOS and are written but unbuilt.
-- Not available here at all: macOS/Xcode, webOS/Tizen hardware, CI execution
-  (no GitHub remote), `cargo-fuzz` (needs nightly). All recorded in
-  `docs/STATUS.md`.
+- Verified live end to end over the network on web (headless Chrome), Android
+  phone/TV, webOS/Tizen TVs and Apple TV/iPhone; CI runs the Rust, Android,
+  editor, inspector and Swift-package gates, and the `Apple Xcode` workflow
+  compiles the tvOS/iOS runner targets unsigned. Device-specific evidence and
+  dates are recorded in `docs/STATUS.md`.
+- Remaining limits are tracked, not hidden: tvOS/iOS signing profiles expire
+  and need renewal, some hardware paths need credentials or an app build,
+  the fuzz target needs nightly (the stable proptest suite covers the
+  never-panics property), and some device checks need a reachable LAN. See
+  `docs/STATUS.md` "Known gaps and risks" and `REMAINING-TASKS.md`.
 
 ## Pointers
 
 - `README.md` — quick start, repository layout, requirements.
 - `TASK.md` — the spec (sections 1–18) everything is implemented against.
 - `docs/STATUS.md` — per-component state, evidence, known gaps.
-- `docs/DECISIONS.md` — every deliberate deviation, `I-01` … `I-90`.
+- `docs/DECISIONS.md` — every deliberate deviation (`I-nn`).

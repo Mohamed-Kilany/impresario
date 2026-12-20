@@ -37,6 +37,9 @@ rand = "0.8.5"
 reqwest = { version = "0.13.2", default-features = false, features = ["json", "gzip", "rustls-no-provider", "http2", "charset", "system-proxy"] }
 reqwest-middleware = "0.5.1"
 rootcause = "0.13.0"
+# ring provider intentionally kept (I-246): it avoids the aws-lc-rs CMake/C
+# native build on every target; `init_tls` allows the 0.23.48 deprecation
+# until rustls drops ring or post-quantum TLS is required.
 rustls = { version = "0.23", default-features = false, features = ["ring", "tls12", "std"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"

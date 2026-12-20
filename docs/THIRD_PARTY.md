@@ -47,7 +47,7 @@ facts only).
 | `sha2` | 0.11.3 (0.10.9 via `rsa` 0.9 for Tizen signing) | MIT OR Apache-2.0 | managed Chromium archive SHA-256, webOS package cache, Tizen WGT digests and signing-cache keys | chosen - I-123/I-139/I-142; workspace bumped in #48 (`716d585`) and #62 (`sha2` 0.11.3) |
 | `hkdf` | 0.13.0 | MIT OR Apache-2.0 | pairing: AES key derivation (S-1 plan) | **not used** - own pairing superseded (I-121) |
 | `aes-gcm` | 0.11.1 | Apache-2.0 OR MIT | global Apple session/anisette encryption (AES-256-GCM); earlier Android peer-info plan was superseded | chosen - I-151 (pairing use not shipped, I-121) |
-| `rustls` | 0.23.46 | Apache-2.0 OR ISC OR MIT | pairing TLS 1.3 channel (S-1 plan; transitive via `libadb` only) | **not a direct dependency** - I-121 |
+| `rustls` | 0.23.49 | Apache-2.0 OR ISC OR MIT | Apple ID/App Store Connect HTTPS and other TLS 1.3 channels; direct in `impresario-apple-auth` for the provider install and transitive via `libadb`, `idevice`, `reqwest` and `rustls-platform-verifier` | chosen — I-151; stays on the `ring` provider (the 0.23.48 deprecation is allowed in `init_tls`) — I-246 |
 | `tokio-rustls` | 0.26.6 | MIT OR Apache-2.0 | async TLS glue (S-1 plan) | **not used** - I-121 |
 | `rcgen` | =0.14.10 | MIT OR Apache-2.0 | generated test certificates for Tizen RSA/ECDSA signing tests (dev-dependency only) | chosen, test-only — I-141 |
 | `mdns-sd` | 0.21.6 | Apache-2.0 OR MIT | discovery of `_adb-tls-pairing` / `_adb-tls-connect` | chosen - I-121 |
