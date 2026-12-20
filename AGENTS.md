@@ -16,8 +16,12 @@ the end of every task; do not append indefinitely.**
   call a local build or test an acceptance. Reproduce the CI commands only when
   useful and treat scoped local results as hints. CI also produces the Windows
   CLI artifact and is the source of binaries used for device validation.
-- **Device validation uses the CI Windows artifact**, not a local build:
+- **Device validation uses CI artifacts**, not a local build:
   `gh run download <run-id> -n impresario-windows-x64 -D target/device-setup/windows-<sha>`.
+  Android agent validation must also use the run's `impresario-android-agent`
+  APKs via `IMPRESARIO_ANDROID_AGENT_APK`,
+  `IMPRESARIO_ANDROID_AGENT_TEST_APK` and `IMPRESARIO_ANDROID_STUB_APK`; the
+  transport otherwise resolves local Gradle debug outputs if present.
 - **Evidence honesty is a product rule.** Report only what actually ran, keep
   unverifiable results `unverifiable`, and record evidence paths. Never present
   a dry run, fixture, mock agent or `impresario mock-agent` as device acceptance.
@@ -210,16 +214,57 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   (`0 was_kill`) before `0 debug`.
 - Tizen `app check` / install / uninstall is blocked by the missing Samsung
   signing profile (`IMP-SIGN-002`) and the STC TV `.wgt`. Do not claim those.
-- Tizen `/api/screenshot` returns `NO_SCREENSHOT` (run-engine failure
-  screenshots still work). Resume `play` can take ~21 s and wedge the app JS
-  thread; formal acceptance ends paused. Cold-start focus uses
+- Tizen `/api/screenshot` returned `NO_SCREENSHOT` on 2026-12-17 but returned a
+  valid 1920x568 PNG on 2026-12-20; record exactly what each run returns rather
+  than assuming. Resume `play` can take ~21 s and wedge the app JS thread;
+  formal acceptance ends paused. Cold-start focus uses
   `Action: wait 20s` then `click => WatchNow`.
 - Apple tvOS execution needs valid provisioning profiles; after expiry, do not
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-19)
+## Current state (last updated 2026-12-20)
 
+- **Live three-TV validation (2026-12-20):** all three TVs were validated with
+  CI artifacts only—the CI `72ade0d` Windows CLI/connector pair (SHA256
+  `040E4AAE...5B92AF7D` / `A7156DB2...B00EE7DE`) plus the same run's Android
+  agent APKs supplied explicitly (an initial Android attach that picked up
+  stale local Gradle APKs was discarded). Tizen `samsung-tv` (`192.168.93.17`)
+  attached STC TV (`aMu5lvXNXE.JawwyTV`, 53 nodes rev 3), verified
+  `role=button[name="Explore"]`, sent D-pad right and returned a 1920x568 PNG
+  screenshot; `/api/app youtube` returned 409 `APP_SWITCH_REQUIRES_ATTACH`,
+  re-attach failed with 503 SDB `early eof`, then `stc-tv` re-attached after a
+  `device check` retry—cross-app re-attach remains failed/unverified. Apple TV
+  `appletv` (`192.168.93.19`): switched `products/current` to `tvos-8ef4b84`
+  (backup `current-ios-backup-20261220`; signing profiles expire
+  `2026-12-20T10:12:56Z`), device-first attach 51 nodes, launched `stc-tv`
+  (`net.gadm.tv`, 59 nodes rev 4), verified `testid`/role locators, D-pad down,
+  1920x1080 PNG screenshot, Settings (98 nodes rev 9) and return launch
+  (59 nodes rev 12), then detached. Android TV `androidtv`
+  (`192.168.93.22`, `com.intigral.jawwytv`): STC TV attach 41 nodes rev 3 with
+  `bridge_endpoint:127.0.0.1:53391`, `testid=jb_explore` visible/stable, input,
+  960x540 PNG screenshot, notifications (53 nodes rev 5), Settings (48 nodes
+  rev 9) and in-session `activate` all passed with the CI APKs. Device API/
+  session evidence only; Tizen's 2026-12-17 live Playwright pass remains the
+  only browser-shell run, and RD-7/INS-R15 stay partial. Evidence:
+  `target/device-setup/live-20261220/evidence/` (ignored); details in
+  `INSPECTOR.md` §8.1 and `docs/STATUS.md`.
+- **p256 0.14 migration (2026-12-20, PR #103):** `p256` moved from 0.13.2 to
+  0.14.0, which uses the signature 3 / pkcs8 0.11 / spki 0.8 traits while
+  `rsa` 0.9 and `p384` 0.13 still use the 2.x / 0.10 / 0.7 family.
+  `crates/impresario-clients/src/tizen_sign.rs` now imports the p256
+  pkcs8/spki and signature hazmat traits under aliases (`P256DecodePrivateKey`,
+  `P256DecodePublicKey`, `P256EncodePublicKey`, `P256PrehashSigner`,
+  `P256PrehashVerifier`) and calls them explicitly for P-256 key parsing, SPKI
+  encoding, `sign_prehash` and verification; the output stays raw `r||s`.
+  `crates/impresario-apple-auth/src/dev/app_store_connect.rs` test key
+  generation uses a fixed `SecretKey::from_slice(&[7u8; 32])` instead of
+  `rand::rngs::OsRng` because the rand_core versions differ. The `Cargo.toml`
+  comment now explains both trait families. PR CI `50612742942` passed all
+  jobs plus the aggregate, dependency review `50612742902` and Rust advisories
+  `50612742971` passed; merged as `9ee0bd6`. Local scoped
+  `cargo check -p impresario-clients -p impresario-apple-auth --tests --jobs 1`
+  was a hint only; no device was involved.
 - **Flutter bridge host UI hint (2026-12-19, PR #104):** `/api/status`
   (`status.bridge_endpoint`) and `/healthz` expose the resolved Flutter Layer B
   bridge endpoint (`host:port`) for an attachment when a bridge was configured
@@ -300,31 +345,6 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   review `50346300129`, Rust advisories `50346300255`; master CI `50348546280`
   and CodeQL `50348546030` passed. Mock-UI coverage only; no device acceptance,
   RD-7/INS-R15 device gaps stay open.
-- **Tizen RD-7 partial device pass (2026-12-17/18):** the CI Windows artifact
-  from master run `50013723380` at `e15fbbb` attached to the Samsung Tizen TV
-  (`UA55CU8500UXSA`, Tizen 9.0, DUID `P7CIFS3MU3C26`, `192.168.93.17`) as
-  `samsung-tv` with `--app stc-tv --port 7317` from the dedicated workspace
-  `target/device-setup/tizen-rd7/workspace/` (`device check` 905 apps,
-  `IMP-SIGN-002`; starting without `--app` stays unattached:
-  `device unavailable: Tizen app is required for a native run`). Verified over
-  the real TV on the redesigned shell: `/api/status` attached (`session-1`,
-  `layer: a`, settled, 282 ms / 7 nodes rev 1, later snapshot 89 nodes rev 17),
-  `/api/view`, `/api/apps?platform=tizen`, locator resolve/verify
-  (`role=heading[name="My profile"]` unique `e96`, `text=My profile` 11,
-  `role=image[name="title-logo"]` unique `e31`, `role=video` 0),
-  `/assets/app.js`/`app.css` 200 and `/api/screenshot` 404 `NO_SCREENSHOT`. The
-  live Playwright run rendered the attached UI (`02-ui-attached.png`), switched
-  all four tabs with the live tree mounted, selected a node, resolved/verified
-  the heading locator and sent D-pad right (`03-ui-after-input.png`) before
-  failing at the YouTube re-attach wait. Cross-app re-attach is unverified:
-  `POST /api/attach` with `app: youtube` returned HTTP 503
-  (`SDB protocol: device closed 'shell:0 debug 9Ur5IzDKqV.TizenYouTube' before
-  OKAY`), then `stc-tv` hit SDB auth failures (`early eof`, os error 10054) and
-  the TV left the network (ping/ARP/TCP 26101 dead on 2026-12-18 from a host on
-  a different network), so `browser`/`netflix` were not tried. Evidence in
-  `target/device-setup/tizen-rd7/evidence/`; prepared live script in the ignored
-  `target/device-setup/tizen-rd7/live-ui-check.cjs`. No signing/install,
-  screenshot, playback or screen-reader claim.
 - **Inspector SPA stack migration (RD-6, 2026-12-17, PR #89):** the
   hand-written vanilla SPA moved to TypeScript + Preact + Vite (I-240,
   superseding I-223's no-build stack choice) under
@@ -527,23 +547,29 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 - **Dependabot:** security updates were enabled 2026-12-11 and arrive as PRs.
   Alerts fell from 31 to 9 with #24-#29, and PR #70 then closed 8 of the last
   9. Follow-up version PRs #71 (setup-android v4.0.4), #72 (roxmltree 0.21.3)
-  and #73 (`md-5` 0.10.6 -> 0.11.0) merged on 2026-12-14; no Dependabot PR
-  remains open. The only open Dependabot alert is rsa #31 (`Cargo.lock`,
-  RUSTSEC-2023-0071 via apple-codesign, idevice, libadb and our direct 0.9
-  pin; alert re-checked 2026-12-14, medium, patched in 0.10.0); semver #36 in
-  the editor lockfile was cleared by PR #87 on 2026-12-17. #45
+  and #73 (`md-5` 0.10.6 -> 0.11.0) merged on 2026-12-14. On 2026-12-20 the
+  open dependency PRs merged after updating each branch onto current `master`
+  in order: #98 typescript-eslint 8.76.0 (`8368855`), #99 eslint 10.17.0 in
+  `editors/vscode` (`41e49f8`), #100 taiki-e/install-action 2.91.3 (`8610593`),
+  #101 actions/upload-artifact 4 -> 7 (`70dcedf`), #102 cargo minor-patch group
+  (tokio 1.54.2, tonic/tonic-prost/tonic-prost-build 0.14.11, tracing 0.1.45,
+  tracing-subscriber 0.3.24, tar 0.4.47, p12-keystore 0.4.3; `7faf9e1`) and
+  #103 p256 0.14.0 with the Tizen/App Store Connect API migration (`9ee0bd6`;
+  see the p256 bullet above). The only open Dependabot alert is rsa
+  #31 (`Cargo.lock`, RUSTSEC-2023-0071 via apple-codesign, idevice, libadb and
+  our direct 0.9 pin; alert re-checked 2026-12-14, medium, patched in 0.10.0);
+  semver #36 in the editor lockfile was cleared by PR #87 on 2026-12-17. #45
   (`15a99a0`) keeps the normal Monday 06:00 UTC weekly schedule and 2-PR
-  limit; #46 (`f79844a`) and #47 (`9acf60a`,
-  serde) cleared the burst backlog. #48 (`sha2` 0.10→0.11) moved the Tizen
-  signing module to `rsa` 0.9's re-exported digest-0.10 SHA-2 and hand-formatted
-  the inspector SHA-256 revision; #62 moved the direct pin to 0.11.3. The lock
-  still carries `sha2` 0.10.9 / `rsa` 0.9.10 transitively; rsa 0.10 is the
-  SEC-R4 migration. rustls and setup-swift v3 stay held back by
-  `.github/dependabot.yml` until SEC-R3; `yaml-edit` moved to `=0.3.6` with
-  its ignore removed (I-243), `@types/vscode` moved together with
-  `engines.vscode` to 1.150.0 (I-242, 2026-12-19) and its ignore remains so
-  the two keep moving together, and `rsa` is ignored
-  (#56 `bef1fdb`) until SEC-R4.
+  limit; #46 (`f79844a`) and #47 (`9acf60a`, serde) cleared the burst backlog.
+  #48 (`sha2` 0.10→0.11) moved the Tizen signing module to `rsa` 0.9's
+  re-exported digest-0.10 SHA-2 and hand-formatted the inspector SHA-256
+  revision; #62 moved the direct pin to 0.11.3. The lock still carries `sha2`
+  0.10.9 / `rsa` 0.9.10 transitively; rsa 0.10 is the SEC-R4 migration. rustls
+  and setup-swift v3 stay held back by `.github/dependabot.yml` until SEC-R3;
+  `yaml-edit` moved to `=0.3.6` with its ignore removed (I-243),
+  `@types/vscode` moved together with `engines.vscode` to 1.150.0 (I-242,
+  2026-12-19) and its ignore remains so the two keep moving together, and
+  `rsa` is ignored (#56 `bef1fdb`) until SEC-R4.
 - **Inspector redesign (2026-12-14, merged 2026-12-15 as #76 `9d5a288`):** the
   embedded SPA was rebuilt as an enterprise workspace: app bar, connection/remote
   rail, live stage, tabbed inspector (Elements, Locators, Scenes, Session),
@@ -570,25 +596,28 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   mock-UI switching/input/locator specs (#92 `07a9174`), the Flutter web
   wrapper tap fix (#93 `ec332ae`), the MCP keyboard-hide tool (#95 `4c7fc32`),
   the VS Code 1.150 minimum (#96 `d435ee4`), the yaml-edit 0.3.6 migration
-  (#97 `129433c`) and the Flutter bridge host UI hint (#104 `72ade0d`) are
-  merged on `master`; this docs update records their CI evidence, the Flutter
-  web Layer A host-browser acceptance and the partial Tizen RD-7 evidence, and
-  keeps the physical-device RD-7 / INS-R15 gaps open. The only intentionally
-  untracked file remains `logos/impresario-big.png`.
+  (#97 `129433c`), the Flutter bridge host UI hint (#104 `72ade0d`) and the
+  Dependabot PRs #98–#103 are merged on `master`. This docs update records the
+  live three-TV validation, the p256 0.14 integration and the merge evidence
+  while keeping the physical-device RD-7 / INS-R15 gaps open. The only
+  intentionally untracked file remains `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
-  iOS/SpringBoard check, webOS/Tizen re-attach (Tizen attach/UI partial pass
-  only; cross-app re-attach open), Android notifications/settings, and the
-  rest of the redesigned-shell pass on the other platforms; Flutter web Layer A
-  host-browser live URL switch is done above (web has no Layer B bridge).
+  iOS/SpringBoard check, Tizen cross-app re-attach (current fail path and
+  recovery recorded above), webOS/Tizen re-attach check, and the full
+  browser-shell pass on Apple/Android; Flutter web Layer A host-browser live
+  URL switch is done above (web has no Layer B bridge).
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
-  signing-profile and screenshot gaps above still apply. The 2026-12-17
-  redesigned-shell partial pass is recorded above; cross-app re-attach remains
-  open.
+  signing-profile gap (`IMP-SIGN-002`, no install/uninstall claim) still
+  applies; `/api/screenshot` returned a valid 1920x568 PNG on 2026-12-20. The
+  2026-12-20 pass attached STC TV, verified input/locators and recovered
+  `stc-tv` after a failed YouTube re-attach; cross-app re-attach remains open.
 - **Next:** when hardware is reachable again, resume RD-7 and the remaining
   INS-R15 checks on the CI Windows artifact: finish Tizen cross-app re-attach
-  (`browser`/`netflix` or a second app name bound to the STC TV id), plus
-  iOS/SpringBoard, webOS re-attach and Android system panels. Clear the SEC-R3
-  migrations and the SEC-R4/SEC-R5 upstream blockers (including rsa #31)
-  before removing any Dependabot ignore or audit allowlist entry.
+  (`browser`/`netflix` or a second app name bound to the STC TV id), webOS
+  re-attach, iOS/SpringBoard, and the browser-shell pass on Apple/Android.
+  Apple tvOS signing profiles expire `2026-12-20T10:12:56Z` and need renewal
+  first. Clear the SEC-R3 migrations and the SEC-R4/SEC-R5 upstream blockers
+  (including rsa #31) before removing any Dependabot ignore or audit allowlist
+  entry.

@@ -574,6 +574,108 @@ impresario-core --locked --jobs 1 --lib settings::` 12 passed. PR #97 merged as
 `129433c`: PR CI `50495031038` and master CI `50496159099` passed all jobs, and
 CodeQL `50496159048` passed. No device was involved.
 
+## Live three-TV inspector validation (2026-12-20)
+
+All three configured TVs were reachable and validated with CI artifacts only
+(no local build): the `impresario-windows-x64` artifact from master CI run
+`50498073262` at `72ade0d` (`impresario.exe` SHA256
+`040E4AAEC4CD87719E23E50B063036097065319B6A2B7950E8AED2AC5B92AF7D`, version
+1.0.0; `impresario-connector.exe` SHA256
+`A7156DB2CDE792136B02DE2807F84A031E8064BBD45D2B2AD1548DAAB00EE7DE`), and
+the `impresario-android-agent` APKs from the same run supplied via
+`IMPRESARIO_ANDROID_AGENT_APK`, `IMPRESARIO_ANDROID_AGENT_TEST_APK` and
+`IMPRESARIO_ANDROID_STUB_APK`. An initial Android TV attach that picked up
+pre-existing local Gradle debug APKs was discarded; all Android results below
+use the CI agent artifact. Evidence:
+`target/device-setup/live-20261220/evidence/` (ignored).
+
+- **Tizen TV `192.168.93.17` (`samsung-tv`):** UA55CU8500UXSA, Tizen 9.0, DUID
+  `P7CIFS3MU3C26`, 905 apps; `device check` passed with only
+  `IMP-SIGN-002` warning. Inspector attached `stc-tv`
+  (`aMu5lvXNXE.JawwyTV`) on the STC TV login screen: 53 nodes rev 3,
+  `degraded: []`; `role=button[name="Explore"]` was unique, visible and
+  stable; D-pad `right` input passed; `/api/screenshot` returned a 1920x568
+  PNG (926,398 bytes), unlike the `NO_SCREENSHOT` seen on 2026-12-17.
+  Cross-app re-attach remains failed/unverified: `/api/app` with `youtube`
+  returned 409 `APP_SWITCH_REQUIRES_ATTACH` as designed, `/api/attach` with
+  `youtube` returned 503 `DEVICE_ERROR` (`SDB authentication failed: SDB I/O:
+  early eof`), and the first `stc-tv` re-attach returned 503 os error 10054.
+  After `device check` and a retry, `stc-tv` re-attached (7 nodes) and detached
+  cleanly.
+- **Apple TV `192.168.93.19` (`appletv`):** AppleTV6,2, tvOS 26.6.1 `23L781`,
+  UDID `1145997adadd761e5d0f48a33f8666e24c4d9491`, DDI mounted, `device check`
+  passed. `~/.impresario/apple/products/current` was switched from the iOS
+  product set to `tvos-8ef4b84` (the prior iOS set preserved as
+  `current-ios-backup-20261220`); signing profiles expire
+  `2026-12-20T10:12:56Z`, so further tvOS device work needs renewal. Device-first
+  attach (no app) succeeded on the Settings/Network screen (51 nodes).
+  `/api/app` launch of `stc-tv` (`net.gadm.tv`) opened the STC TV login screen
+  (59 nodes rev 4); `testid=jawwy.PreSignUpLoginVC.exploreButton` and
+  `role=button[name="Explore"]` were unique and the testid locator verified
+  unique/visible/stable; D-pad `down` input passed; screenshot was a 1920x1080
+  PNG (2,271,392 bytes). `/api/system` `settings` opened Settings (98 nodes
+  rev 9), `/api/app` launch returned STC TV (59 nodes rev 12), and the session
+  detached cleanly.
+- **Android TV `192.168.93.22` (`androidtv`):** G03_4K_GB, Android 11,
+  1920x1080; stale `com.impresario.agent.test`, `com.impresario.agent` and
+  `com.impresario.stub` packages were uninstalled, and `device check` passed
+  with the CI APKs. Inspector attached `stc-tv` (`com.intigral.jawwytv`,
+  STC TV login) at 41 nodes rev 3 with
+  `bridge_endpoint: 127.0.0.1:53391` (Flutter Layer B status field from #104).
+  `testid=jb_explore` (unique `e33`, visible/stable) and
+  `role=button[name="Continue"]` were unique; D-pad `down` input passed; the
+  screenshot was a 960x540 PNG (868,446 bytes). `/api/system` `notifications`
+  opened the notifications panel (53 nodes rev 5), in-session
+  `/api/app {"app":"stc-tv","op":"activate"}` returned STC TV, `/api/system`
+  `settings` opened Android TV Settings (48 nodes rev 9, "Network & Internet"),
+  `activate` returned STC TV (41 nodes rev 11), and the session detached
+  cleanly. This confirms the `system_actions` capability advertised by
+  `/api/status` on the current agent.
+- **Scope:** device API/session validation only. Tizen's 2026-12-17 live
+  Playwright UI pass remains the only browser-shell run; there was no
+  browser-shell pass on Apple/Android, no screen-reader pass, and no
+  signing/install claim. Full detail and remaining gaps: `INSPECTOR.md` §8.1,
+  RD-7 and INS-R15.
+
+## Dependabot #98–#103 and p256 0.14 migration (2026-12-20)
+
+The open dependency PRs were updated onto current `master` one at a time and
+squash-merged in order after their CI passed (all jobs plus the aggregate,
+Dependency review and Rust advisories):
+
+- #98 `typescript-eslint` 8.76.0 in `editors/vscode` -> `8368855` (PR CI
+  `50500790789`, Dependency review `50500790773`, Rust advisories
+  `50500790775`).
+- #99 `eslint` 10.17.0 in `editors/vscode` -> `41e49f8` (PR CI `50608536890`,
+  Dependency review `50608536801`, Rust advisories `50608536741`).
+- #100 `taiki-e/install-action` 2.91.3 -> `8610593` (PR CI `50609830994`,
+  Dependency review `50609830976`, Rust advisories `50609831090`).
+- #101 `actions/upload-artifact` 4 -> 7 -> `70dcedf` (PR CI `50610916973`,
+  Dependency review `50610916977`, Rust advisories `50610917021`).
+- #102 cargo minor-patch group (tokio 1.54.2; tonic, tonic-prost and
+  tonic-prost-build 0.14.11; tracing 0.1.45; tracing-subscriber 0.3.24; tar
+  0.4.47; p12-keystore 0.4.3) -> `7faf9e1` (PR CI `50611682199`, Dependency
+  review `50611682141`, Rust advisories `50611682124`).
+- #103 `p256` 0.13.2 -> 0.14.0 with the code migration below -> `9ee0bd6`
+  (PR CI `50612742942`, Dependency review `50612742902`, Rust advisories
+  `50612742971`).
+
+`p256` 0.14 uses the `signature` 3 / `pkcs8` 0.11 / `spki` 0.8 traits while
+`rsa` 0.9 and `p384` 0.13 still use the `signature` 2 / `pkcs8` 0.10 / `spki`
+0.7 family, so both families now coexist explicitly.
+`crates/impresario-clients/src/tizen_sign.rs` imports the p256 pkcs8/spki and
+signature hazmat traits under aliases (`P256DecodePrivateKey`,
+`P256DecodePublicKey`, `P256EncodePublicKey`, `P256PrehashSigner`,
+`P256PrehashVerifier`) and calls them for P-256 key parsing, SPKI encoding,
+`sign_prehash` and verification; the emitted signature remains raw `r||s`.
+`crates/impresario-apple-auth/src/dev/app_store_connect.rs` generates its test
+key with a fixed `SecretKey::from_slice(&[7u8; 32])` instead of
+`rand::rngs::OsRng` because the p256/rsa rand_core versions differ. The
+`Cargo.toml` comment now documents both trait families. Local scoped
+`cargo check -p impresario-clients -p impresario-apple-auth --tests --jobs 1`
+passed as a hint only; CI was the gate. No device was involved in these
+dependency changes.
+
 ## Flutter bridge host UI hint (2026-12-19)
 
 `/api/status` (`status.bridge_endpoint`) and `/healthz` now report the resolved
