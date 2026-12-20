@@ -695,6 +695,33 @@ apple-codesign/idevice/libadb plus the direct Tizen pin). Local scoped hint:
 `cargo tree --workspace --locked -i ruzstd` reports no package; CI's workspace
 tests and Rust advisories job are the gate. No device was involved.
 
+## apple-codesign p256 and p384 0.14 migration (2026-12-20)
+
+The workspace `p384` and vendored `apple-codesign` `p256` moved to 0.14.0
+(I-245), removing `elliptic-curve 0.13.8` and `crypto-bigint 0.5.5`
+(RUSTSEC-2026-0387) from `Cargo.lock`. `Cargo.toml` pins `p384 = "=0.14.0"`,
+and `crates/impresario-clients/src/tizen_sign.rs` imports p384's pkcs8 0.11
+and signature 3 traits under explicit aliases like p256; RSA remains on
+`rsa` 0.9's signature 2 / pkcs8 0.10 family and the emitted ECDSA signature is
+still raw `r||s`. `vendor/apple-codesign/Cargo.toml` moves `p256` to 0.14.0
+and drops the direct `elliptic-curve` dependency; `src/cryptography.rs`
+replaces the generic elliptic-curve 0.13 `InMemoryEcdsaKey<C>` wrapper with a
+concrete `p256::SecretKey` wrapper, parses EC PKCS#8 through
+`p256::SecretKey::from_sec1_der`, and re-emits p256's PKCS#8 bytes as a
+`pkcs8` 0.10 `SecretDocument` so `x509-certificate` 0.24 signing-key-pair
+interop and the test-vector DER output are unchanged. `Cargo.lock` drops 11
+packages with no additions (base16ct 0.2.0, crypto-bigint 0.5.5, ecdsa 0.16.9,
+elliptic-curve 0.13.8, ff 0.13.1, group 0.13.0, p256 0.13.2, p384 0.13.1,
+primeorder 0.13.6, rfc6979 0.4.0, sec1 0.7.3), and `.cargo/audit.toml`
+removes RUSTSEC-2026-0387 (3 -> 2 accepted advisories: curve25519-dalek 4.1.3
+and rsa 0.9.10). Local scoped hints: `cargo test -p impresario-clients
+--locked --jobs 1 ecdsa_p256_and_p384_profiles_sign_and_verify` passed, and
+`apple_codesign_ecdsa_p256_key_roundtrip` in
+`crates/impresario-apple-device/src/sign.rs` pins the exact secp256r1 PKCS#8
+roundtrip, public key and `InMemorySigningKeyPair` roundtrip in workspace CI;
+`cargo fmt --all -- --check` is clean. CI's workspace tests and Rust
+advisories job are the gate. No device was involved.
+
 ## Flutter bridge host UI hint (2026-12-19)
 
 `/api/status` (`status.bridge_endpoint`) and `/healthz` now report the resolved

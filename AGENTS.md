@@ -265,6 +265,20 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `50612742971` passed; merged as `9ee0bd6`. Local scoped
   `cargo check -p impresario-clients -p impresario-apple-auth --tests --jobs 1`
   was a hint only; no device was involved.
+- **SEC-R4 p256/p384 0.14 migration (2026-12-20):** workspace `p384` moved
+  0.13.1 -> 0.14.0 and vendored `apple-codesign` `p256` 0.13.2 -> 0.14.0
+  (I-245), replacing the generic elliptic-curve 0.13 `InMemoryEcdsaKey`
+  wrapper with a concrete `p256::SecretKey` adapter that keeps PKCS#8
+  round-trips through `x509-certificate` 0.24. `tizen_sign.rs` imports p384's
+  signature 3 / pkcs8 0.11 traits under aliases like p256 while RSA stays on
+  rsa 0.9. `Cargo.lock` drops 11 packages including crypto-bigint 0.5.5,
+  elliptic-curve 0.13.8, ecdsa 0.16.9, p256 0.13.2, p384 0.13.1 and sec1
+  0.7.3; `.cargo/audit.toml` removes RUSTSEC-2026-0387 (3 -> 2 accepted
+  advisories). Local hints: targeted `ecdsa_p256_and_p384_profiles_sign_and_verify`
+  passed and the new `apple_codesign_ecdsa_p256_key_roundtrip` test in
+  `crates/impresario-apple-device/src/sign.rs` pins the PKCS#8/public-key
+  roundtrip in CI; CI is the gate. No device was involved; SEC-R4 now only
+  tracks rsa 0.9.10.
 - **SEC-R4 apple-codesign ruzstd removal (2026-12-20):** vendored
   `apple-codesign` now builds `object` 0.36.7 with `default-features = false`
   and only `features = ["write"]`, dropping `ruzstd` 0.7.3 and `twox-hash`
@@ -272,7 +286,8 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   accepted advisories). Recorded as I-244 in `vendor/apple-codesign/PATCHES.md`
   and `docs/DECISIONS.md`; local scoped `cargo check -p apple-codesign
   --locked --jobs 1` was a hint only and CI is the gate. No device was
-  involved; SEC-R4 remains open for rsa 0.9.10 and crypto-bigint 0.5.5.
+  involved; SEC-R4 remained open for rsa 0.9.10 and crypto-bigint 0.5.5
+  (crypto-bigint was removed later the same day in I-245).
 - **Flutter bridge host UI hint (2026-12-19, PR #104):** `/api/status`
   (`status.bridge_endpoint`) and `/healthz` expose the resolved Flutter Layer B
   bridge endpoint (`host:port`) for an attachment when a bridge was configured
@@ -541,10 +556,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   CI `50003548743` and CodeQL `50003548554` passed, and alert #41 is `fixed`
   (open CodeQL alerts: 0). Dependabot's only open alert is rsa #31. The
   production npm audit is clean and the full editor `--audit-level=high` gate
-  passes; SEC-R1 is triaged (4 allowlisted entries in `.cargo/audit.toml`);
+  passes; SEC-R1 is triaged (2 allowlisted entries in `.cargo/audit.toml`);
   SEC-R2 is done;
-  SEC-R3 (blocked migrations), SEC-R4 (Apple signing-stack advisories:
-  ruzstd/rsa/crypto-bigint) and SEC-R5 (curve25519-dalek 4.x) remain open.
+  SEC-R3 (blocked migrations), SEC-R4 (apple-codesign/idevice/libadb
+  rsa 0.9.10 only) and SEC-R5 (curve25519-dalek 4.x) remain open.
 - **CI hygiene:** `buf-setup-action` gets `github.token` (anonymous API rate
   limits broke `proto` twice). CodeQL runs on master pushes and the weekly
   schedule with `cancel-in-progress: false`, so default-branch analyses always

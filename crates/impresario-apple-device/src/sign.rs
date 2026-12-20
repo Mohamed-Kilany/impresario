@@ -344,6 +344,7 @@ impl PlistXmlString for plist::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use x509_certificate::{InMemorySigningKeyPair, Sign as _};
 
     #[test]
     fn a_missing_pkcs12_is_reported_without_a_password_in_the_message() {
@@ -352,5 +353,27 @@ mod tests {
             .to_string();
         assert!(error.contains("missing-identity.p12"));
         assert!(!error.contains("do-not-print-me"));
+    }
+
+    #[test]
+    fn apple_codesign_ecdsa_p256_key_roundtrip() {
+        // Vendored apple-codesign's secp256r1 PKCS#8 vector (I-245). This
+        // guards the p256 0.14 adapter in vendor/apple-codesign/src/cryptography.rs
+        // from drifting away from x509-certificate's signing-key-pair expectations.
+        const KEY: &[u8] =
+            include_bytes!("../../../vendor/apple-codesign/src/testdata/secp256r1.pk8");
+        let expected_public = &KEY[KEY.len() - 65..];
+
+        let key = InMemoryPrivateKey::from_pkcs8_der(KEY).unwrap();
+        assert_eq!(
+            rsa::pkcs8::EncodePrivateKey::to_pkcs8_der(&key)
+                .unwrap()
+                .as_bytes(),
+            KEY
+        );
+        assert_eq!(key.public_key_data().as_ref(), expected_public);
+
+        let pair = InMemorySigningKeyPair::try_from(key).unwrap();
+        assert_eq!(pair.public_key_data().as_ref(), expected_public);
     }
 }

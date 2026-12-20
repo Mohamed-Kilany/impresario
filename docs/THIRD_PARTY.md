@@ -35,7 +35,7 @@ facts only).
 | `cliclack` | 0.5.6 | MIT | alternative prompt style | candidate — not adopted |
 | `indicatif` | 0.18.6 | MIT | progress bars | candidate — not adopted |
 | `idevice` | 0.1.68 | MIT | iOS/tvOS: usbmuxd client, lockdown, pairing, AFC, install, DDI, DVT, RSD | vendored under `vendor/idevice` with the direct outer-RSD XCUITest patch, upstream MIT text added, and a `rustls-rustcrypto` 0.1.0-pre.0 dependency bump - I-152, I-225 |
-| `apple-codesign` | 0.29.0 | **MPL-2.0** | Mach-O / `.app` / `.ipa` signing, entitlements | chosen, **flagged to and approved by the user** as a recorded weak-copyleft exception (vendored in `vendor/apple-codesign` with zip optional and object default read/compression disabled, I-233/I-244) - I-96 |
+| `apple-codesign` | 0.29.0 | **MPL-2.0** | Mach-O / `.app` / `.ipa` signing, entitlements | chosen, **flagged to and approved by the user** as a recorded weak-copyleft exception (vendored in `vendor/apple-codesign` with zip optional, object default read/compression disabled and p256 0.14 / cryptography.rs adapter, I-233/I-244/I-245) - I-96 |
 | `app-store-connect` | 0.7.0 | Apache-2.0 OR MIT | App Store Connect API (certs/profiles/devices) | candidate — I-96(b) |
 | `isideload` | 0.5.0 | MIT | free-Apple-ID auth/anisette/developer prior art; the `auth`/`anisette`/`dev`/`util` subset is vendored as `impresario-apple-auth` | vendored - I-151 |
 | `rusbmux` | 0.3.0 | MIT OR Apache-2.0 | pure-Rust usbmuxd over nusb (candidate replacement for Apple's service) | candidate, experimental (190 downloads; needs hardware) |
@@ -60,8 +60,8 @@ facts only).
 | `rsa` | =0.9.10 | MIT OR Apache-2.0 | Tizen RSA PKCS#1 v1.5/SHA-512 signing and SDB AUTH/SHA-1 tokens | chosen — I-140/I-141 |
 | `rsa` (alias `rsa-russh`) | =0.10.0 | MIT OR Apache-2.0 | webOS legacy PEM to russh `RsaKeypair` (same graph as `ssh-key`) | chosen — I-138 |
 | `pkcs1` (alias `pkcs1-russh`) | =0.8.0 | MIT OR Apache-2.0 | RSA PKCS#1 encoding/decoding for the webOS key fallback | chosen — I-138 |
-| `p256` | =0.14.0 | MIT OR Apache-2.0 | Tizen ECDSA P-256 SHA-512 signing/verification | chosen - I-141; moved to 0.14.0 in PR #103 (2026-12-20), while vendored `apple-codesign` still pulls 0.13.2 transitively (SEC-R4) |
-| `p384` | =0.13.1 | MIT OR Apache-2.0 | Tizen ECDSA P-384 SHA-512 signing/verification | chosen — I-141 |
+| `p256` | =0.14.0 | MIT OR Apache-2.0 | Tizen ECDSA P-256 SHA-512 signing/verification; vendored `apple-codesign` ECDSA keys | chosen - I-141; moved to 0.14.0 in PR #103; vendored `apple-codesign` moved to 0.14.0 in I-245 (2026-12-20) |
+| `p384` | =0.14.0 | MIT OR Apache-2.0 | Tizen ECDSA P-384 SHA-512 signing/verification | chosen - I-141; moved to 0.14.0 in I-245 (2026-12-20) |
 | `aes` / `cbc` / `md-5` / `sha1` | 0.8.4 / 0.1.2 / 0.10.6 / 0.10.6 | MIT OR Apache-2.0 | legacy webOS PKCS#5 PEM decipher; SDB AUTH token | chosen — I-138/I-140 |
 | `flate2` | =1.1.4 | MIT OR Apache-2.0 | deterministic gzip for webOS `.ipk` | chosen — I-139 |
 | `tar` | =0.4.47 | MIT OR Apache-2.0 | deterministic ustar for webOS `.ipk` | chosen - I-139; bumped in #102 |
