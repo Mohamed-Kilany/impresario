@@ -725,7 +725,8 @@ roundtrip, public key and `InMemorySigningKeyPair` roundtrip in workspace CI;
 `cargo fmt --all -- --check` is clean. CI's workspace tests and Rust
 advisories job are the gate. PR #108 CI `50655284023` passed all jobs plus the
 aggregate, Dependency review `50655283994` and Rust advisories `50655284178`;
-merged as `ecaf1fa`. No device was involved.
+merged as `ecaf1fa`, with master CI `50656698644` and CodeQL `50656698672`
+passing. No device was involved.
 
 ## rustls 0.23.49 stays on the ring provider (2026-12-20)
 
@@ -738,7 +739,7 @@ implicit-provider builders. The workspace deliberately stays on ring:
 Windows, I-99) and reqwest 0.12 already compile ring, while aws-lc-rs would add
 a CMake/C native build to every Rust target (the Windows host lacks CMake, and
 CI's Windows/Linux jobs and the macOS universal release would all need it)
-for the Apple ID/App Store Connect HTTPS client. `init_tls()` in
+for the workspace's HTTPS calls. `init_tls()` in
 `crates/impresario-apple-auth/src/lib.rs` keeps installing the ring provider
 under `#[allow(deprecated)]` with the revisit conditions recorded beside it and
 in `Cargo.toml`. `Cargo.lock` changes only the `rustls` version/checksum
@@ -746,8 +747,11 @@ in `Cargo.toml`. `Cargo.lock` changes only the `rustls` version/checksum
 2 entries: curve25519-dalek 4.1.3 and rsa 0.9.10). Local scoped hint:
 `cargo check -p impresario-apple-auth --locked --jobs 1` and
 `cargo clippy -p impresario-apple-auth --all-targets --locked --jobs 1 --
--D warnings` passed; CI's clippy and workspace tests are the gate. No device
-was involved.
+-D warnings` passed; CI's clippy and workspace tests are the gate. PR #109 CI
+`50656883946` passed all jobs plus the aggregate, Dependency review
+`50656883859` and Rust advisories `50656883888`; merged as `b6c7a25`, with
+master CI `50658011487` and CodeQL `50658011380` passing. No device was
+involved.
 
 ## Flutter bridge host UI hint (2026-12-19)
 

@@ -278,9 +278,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `crates/impresario-apple-device/src/sign.rs` pins the PKCS#8, public-key and
   `InMemorySigningKeyPair` roundtrip in CI. PR CI `50655284023` passed all
   jobs plus the aggregate, Dependency review `50655283994` and Rust advisories
-  `50655284178`; merged as `ecaf1fa`. No device was involved; SEC-R4 now only
+  `50655284178`; merged as `ecaf1fa`, with master CI `50656698644` and CodeQL
+  `50656698672` passing. No device was involved; SEC-R4 now only
   tracks rsa 0.9.10.
-- **rustls 0.23.49 stays on ring (2026-12-20, I-246, SEC-R3):** `rustls` moved
+- **rustls 0.23.49 stays on ring (2026-12-20, PR #109, merged `b6c7a25`,
+  I-246, SEC-R3):** `rustls` moved
   0.23.46 -> 0.23.49 (only the `Cargo.lock` version/checksum), picking up the
   0.23.47 security fixes. `impresario-apple-auth::init_tls()` keeps installing
   the *ring* provider under `#[allow(deprecated)]` because rustls 0.23.48
@@ -289,8 +291,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   reason and the rustls ignore was removed from `.github/dependabot.yml`. No
   advisory count changes (`.cargo/audit.toml` stays at 2 entries). Local scoped
   `cargo check -p impresario-apple-auth` and `cargo clippy -p
-  impresario-apple-auth --all-targets -- -D warnings` passed; CI is the gate.
-  No device involved; SEC-R3 now only tracks setup-swift v3.
+  impresario-apple-auth --all-targets -- -D warnings` passed. PR CI
+  `50656883946` passed all jobs plus the aggregate, Dependency review
+  `50656883859` and Rust advisories `50656883888`; merged as `b6c7a25`, with
+  master CI `50658011487` and CodeQL `50658011380` passing. No device
+  involved; SEC-R3 now only tracks setup-swift v3.
 - **SEC-R4 apple-codesign ruzstd removal (2026-12-20, PR #107, merged
   `708a7eb`):** vendored `apple-codesign` now builds `object` 0.36.7 with
   `default-features = false` and only `features = ["write"]`, dropping `ruzstd`
@@ -594,9 +599,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   #103 p256 0.14.0 with the Tizen/App Store Connect API migration (`9ee0bd6`;
   see the p256 bullet above), followed by #107 (apple-codesign object features,
   `708a7eb`) and #108 (p384/p256 0.14, `ecaf1fa`); rustls 0.23.49 and its
-  ignore removal are I-246. The only open Dependabot alert is rsa
-  #31 (`Cargo.lock`, RUSTSEC-2023-0071 via apple-codesign, idevice, libadb and
-  our direct 0.9 pin; alert re-checked 2026-12-14, medium, patched in 0.10.0);
+  ignore removal are I-246 (#109 `b6c7a25`). The only open Dependabot alert
+  is rsa #31 (`Cargo.lock`, RUSTSEC-2023-0071 via apple-codesign, idevice,
+  libadb and our direct 0.9 pin; alert re-checked 2026-12-14, medium, patched
+  in 0.10.0);
   semver #36 in the editor lockfile was cleared by PR #87 on 2026-12-17. #45
   (`15a99a0`) keeps the normal Monday 06:00 UTC weekly schedule and 2-PR
   limit; #46 (`f79844a`) and #47 (`9acf60a`, serde) cleared the burst backlog.
@@ -639,10 +645,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   (#97 `129433c`), the Flutter bridge host UI hint (#104 `72ade0d`), the
   Dependabot PRs #98–#103, the apple-codesign object-features PR (#107
   `708a7eb`), the p384/p256 0.14 migration (#108 `ecaf1fa`) and the rustls
-  0.23.49 ring decision (I-246) are merged on `master`. This docs update
-  records the live three-TV validation, the dependency migrations and their
-  merge evidence while keeping the physical-device RD-7 / INS-R15 gaps open.
-  The only intentionally untracked file remains `logos/impresario-big.png`.
+  0.23.49 ring decision (#109 `b6c7a25`, I-246) are merged on `master`. This
+  docs update records the live three-TV validation, the dependency migrations
+  and their merge evidence while keeping the physical-device RD-7 / INS-R15
+  gaps open. The only intentionally untracked file remains
+  `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
   iOS/SpringBoard check, Tizen cross-app re-attach (current fail path and
