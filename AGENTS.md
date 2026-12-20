@@ -265,6 +265,14 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `50612742971` passed; merged as `9ee0bd6`. Local scoped
   `cargo check -p impresario-clients -p impresario-apple-auth --tests --jobs 1`
   was a hint only; no device was involved.
+- **SEC-R4 apple-codesign ruzstd removal (2026-12-20):** vendored
+  `apple-codesign` now builds `object` 0.36.7 with `default-features = false`
+  and only `features = ["write"]`, dropping `ruzstd` 0.7.3 and `twox-hash`
+  from `Cargo.lock`; `.cargo/audit.toml` removes RUSTSEC-2026-0344 (4 -> 3
+  accepted advisories). Recorded as I-244 in `vendor/apple-codesign/PATCHES.md`
+  and `docs/DECISIONS.md`; local scoped `cargo check -p apple-codesign
+  --locked --jobs 1` was a hint only and CI is the gate. No device was
+  involved; SEC-R4 remains open for rsa 0.9.10 and crypto-bigint 0.5.5.
 - **Flutter bridge host UI hint (2026-12-19, PR #104):** `/api/status`
   (`status.bridge_endpoint`) and `/healthz` expose the resolved Flutter Layer B
   bridge endpoint (`host:port`) for an attachment when a bridge was configured

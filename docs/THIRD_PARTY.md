@@ -35,7 +35,7 @@ facts only).
 | `cliclack` | 0.5.6 | MIT | alternative prompt style | candidate — not adopted |
 | `indicatif` | 0.18.6 | MIT | progress bars | candidate — not adopted |
 | `idevice` | 0.1.68 | MIT | iOS/tvOS: usbmuxd client, lockdown, pairing, AFC, install, DDI, DVT, RSD | vendored under `vendor/idevice` with the direct outer-RSD XCUITest patch, upstream MIT text added, and a `rustls-rustcrypto` 0.1.0-pre.0 dependency bump - I-152, I-225 |
-| `apple-codesign` | 0.29.0 | **MPL-2.0** | Mach-O / `.app` / `.ipa` signing, entitlements | chosen, **flagged to and approved by the user** as a recorded weak-copyleft exception (vendored in `vendor/apple-codesign` with zip optional, I-233) — I-96 |
+| `apple-codesign` | 0.29.0 | **MPL-2.0** | Mach-O / `.app` / `.ipa` signing, entitlements | chosen, **flagged to and approved by the user** as a recorded weak-copyleft exception (vendored in `vendor/apple-codesign` with zip optional and object default read/compression disabled, I-233/I-244) - I-96 |
 | `app-store-connect` | 0.7.0 | Apache-2.0 OR MIT | App Store Connect API (certs/profiles/devices) | candidate — I-96(b) |
 | `isideload` | 0.5.0 | MIT | free-Apple-ID auth/anisette/developer prior art; the `auth`/`anisette`/`dev`/`util` subset is vendored as `impresario-apple-auth` | vendored - I-151 |
 | `rusbmux` | 0.3.0 | MIT OR Apache-2.0 | pure-Rust usbmuxd over nusb (candidate replacement for Apple's service) | candidate, experimental (190 downloads; needs hardware) |
@@ -44,7 +44,7 @@ facts only).
 | `adb_client` | 3.2.3 | MIT | Android direct ADB (S-1 candidate) | **not used** - superseded by I-121 before shipping |
 | `rusb` | 0.9.4 | MIT | Android USB transport (S-1 candidate) | **not used** - `libadb` uses `nusb` (I-121) |
 | `curve25519-dalek` | 5.0.0 | BSD-3-Clause | pairing: Edwards point/scalar arithmetic (S-1 plan) | **not used** - own pairing superseded by `libadb` (I-121) |
-| `sha2` | 0.11.1 (0.10.9 via `rsa` 0.9 for Tizen signing) | MIT OR Apache-2.0 | managed Chromium archive SHA-256, webOS package cache, Tizen WGT digests and signing-cache keys | chosen - I-123/I-139/I-142; workspace bumped in #48 (`716d585`) |
+| `sha2` | 0.11.3 (0.10.9 via `rsa` 0.9 for Tizen signing) | MIT OR Apache-2.0 | managed Chromium archive SHA-256, webOS package cache, Tizen WGT digests and signing-cache keys | chosen - I-123/I-139/I-142; workspace bumped in #48 (`716d585`) and #62 (`sha2` 0.11.3) |
 | `hkdf` | 0.13.0 | MIT OR Apache-2.0 | pairing: AES key derivation (S-1 plan) | **not used** - own pairing superseded (I-121) |
 | `aes-gcm` | 0.11.1 | Apache-2.0 OR MIT | global Apple session/anisette encryption (AES-256-GCM); earlier Android peer-info plan was superseded | chosen - I-151 (pairing use not shipped, I-121) |
 | `rustls` | 0.23.46 | Apache-2.0 OR ISC OR MIT | pairing TLS 1.3 channel (S-1 plan; transitive via `libadb` only) | **not a direct dependency** - I-121 |
@@ -60,13 +60,13 @@ facts only).
 | `rsa` | =0.9.10 | MIT OR Apache-2.0 | Tizen RSA PKCS#1 v1.5/SHA-512 signing and SDB AUTH/SHA-1 tokens | chosen — I-140/I-141 |
 | `rsa` (alias `rsa-russh`) | =0.10.0 | MIT OR Apache-2.0 | webOS legacy PEM to russh `RsaKeypair` (same graph as `ssh-key`) | chosen — I-138 |
 | `pkcs1` (alias `pkcs1-russh`) | =0.8.0 | MIT OR Apache-2.0 | RSA PKCS#1 encoding/decoding for the webOS key fallback | chosen — I-138 |
-| `p256` | =0.13.2 | MIT OR Apache-2.0 | Tizen ECDSA P-256 SHA-512 signing/verification | chosen — I-141 |
+| `p256` | =0.14.0 | MIT OR Apache-2.0 | Tizen ECDSA P-256 SHA-512 signing/verification | chosen - I-141; moved to 0.14.0 in PR #103 (2026-12-20), while vendored `apple-codesign` still pulls 0.13.2 transitively (SEC-R4) |
 | `p384` | =0.13.1 | MIT OR Apache-2.0 | Tizen ECDSA P-384 SHA-512 signing/verification | chosen — I-141 |
 | `aes` / `cbc` / `md-5` / `sha1` | 0.8.4 / 0.1.2 / 0.10.6 / 0.10.6 | MIT OR Apache-2.0 | legacy webOS PKCS#5 PEM decipher; SDB AUTH token | chosen — I-138/I-140 |
 | `flate2` | =1.1.4 | MIT OR Apache-2.0 | deterministic gzip for webOS `.ipk` | chosen — I-139 |
-| `tar` | =0.4.46 | MIT OR Apache-2.0 | deterministic ustar for webOS `.ipk` | chosen — I-139 |
+| `tar` | =0.4.47 | MIT OR Apache-2.0 | deterministic ustar for webOS `.ipk` | chosen - I-139; bumped in #102 |
 | `ar` | =0.9.0 | MIT | deterministic `ar` archive for webOS `.ipk` | chosen — I-139 |
-| `p12-keystore` | =0.4.1 | MIT OR Apache-2.0 | import Tizen author/distributor PKCS#12 profiles; local Apple signing identity | chosen — I-141/I-150 |
+| `p12-keystore` | =0.4.3 | MIT OR Apache-2.0 | import Tizen author/distributor PKCS#12 profiles; local Apple signing identity | chosen - I-141/I-150; bumped in #102 |
 | `rpassword` | =7.4.0 | Apache-2.0 | hidden Apple ID password prompt (one-shot, never stored) and hidden webOS Developer Mode passphrase prompt (saved only on explicit `device passphrase`) | chosen - I-151/I-160 |
 | `zeroize` | =1.9.1 | Apache-2.0 OR MIT | wipe the Apple ID password buffer after login | chosen - I-151 |
 | `reqwest` | 0.13.5 | MIT OR Apache-2.0 | GrandSlam/anisette/developer HTTPS; `rustls` + `ring` on every platform (no SChannel TLS, no OpenSSL) | chosen - I-151 |

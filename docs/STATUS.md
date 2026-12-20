@@ -676,6 +676,25 @@ key with a fixed `SecretKey::from_slice(&[7u8; 32])` instead of
 passed as a hint only; CI was the gate. No device was involved in these
 dependency changes.
 
+## apple-codesign object features drop ruzstd advisory (2026-12-20)
+
+The vendored `apple-codesign` crate declared `object` 0.36.7 with
+`features = ["write"]` but left default features on, so `object`'s default
+`read` and `compression` features pulled `ruzstd` 0.7.3 (RUSTSEC-2026-0344)
+and `twox-hash`. `apple-codesign` uses only the object write-side Mach-O types
+(`macho_builder.rs`, `macho.rs` `BuildVersionCommand`/`U32`/`bytes_of`) and
+parses Mach-O with `goblin`, so `vendor/apple-codesign/Cargo.toml` now sets
+`default-features = false` while keeping `features = ["write"]` (I-244,
+`vendor/apple-codesign/PATCHES.md`). `Cargo.lock` drops `ruzstd` and
+`twox-hash` (21 lines; no other workspace crate depended on ruzstd), and
+`.cargo/audit.toml` removes the RUSTSEC-2026-0344 entry (4 -> 3 accepted
+advisories: crypto-bigint 0.5.5 via apple-codesign/p256 0.13,
+curve25519-dalek 4.1.3 via libadb/spake2, and rsa 0.9.10 via
+apple-codesign/idevice/libadb plus the direct Tizen pin). Local scoped hint:
+`cargo check -p apple-codesign --locked --jobs 1` finished and
+`cargo tree --workspace --locked -i ruzstd` reports no package; CI's workspace
+tests and Rust advisories job are the gate. No device was involved.
+
 ## Flutter bridge host UI hint (2026-12-19)
 
 `/api/status` (`status.bridge_endpoint`) and `/healthz` now report the resolved
