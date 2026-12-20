@@ -18,6 +18,11 @@ isideload fork still use zip 7/8, below the patched 9.0.5.
   `deflate-flate2`, and added to the `notarize` feature via `dep:zip`.
   `zip_structs` stays unconditional (no advisory). The `rcodesign` binary and
   `cli_tests` targets are removed because only the library is consumed.
+- `Cargo.toml`: `object` keeps only its `write` feature and disables default
+  features (`default-features = false`). The default `read` + `compression`
+  features are unused by `apple-codesign` (parsing uses `goblin`) and pulled
+  `ruzstd` 0.7.3 (RUSTSEC-2026-0344); the Mach-O builder uses only the object
+  write types (`macho`, `endian`, `pod`, `bytes_of`).
 - `src/error.rs`: the `ZipError` variant is gated on `notarize`, matching the
   module gate in `src/lib.rs`.
 
