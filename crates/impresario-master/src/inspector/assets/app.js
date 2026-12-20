@@ -1250,6 +1250,7 @@ function renderDeviceCard(attached, status, lease, readonly) {
 	addDefinition(grid, "Lease", readonly ? "read-only" : "interactive");
 	if (lease && lease.owner) addDefinition(grid, "Owner", lease.owner);
 	if (status.layer) addDefinition(grid, "Layer", status.layer === "b" ? "Flutter bridge" : "Accessibility");
+	if (status.bridge_endpoint) addDefinition(grid, "Bridge", status.bridge_endpoint, { mono: true });
 	if (status.error) addDefinition(grid, "Error", status.error);
 	card.appendChild(grid);
 	container.appendChild(card);
@@ -1274,6 +1275,7 @@ function renderSessionPanel(attached, status, lease, readonly) {
 		addDefinition(connection, "Lease", readonly ? "read-only" : "interactive");
 		if (lease && lease.owner) addDefinition(connection, "Lease owner", lease.owner);
 		if (status.layer) addDefinition(connection, "Acquisition layer", status.layer === "b" ? "B · Flutter bridge" : "A · accessibility");
+		if (status.bridge_endpoint) addDefinition(connection, "Bridge endpoint", status.bridge_endpoint, { mono: true });
 		if (status.error) addDefinition(connection, "Error", status.error);
 	} else addDefinition(connection, "Device", "No device attached");
 	if (attached) {

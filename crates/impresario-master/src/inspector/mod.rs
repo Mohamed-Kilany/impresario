@@ -226,6 +226,10 @@ pub struct AttachmentStatus {
     /// Acquisition path of the last snapshot: `"a"` for the platform
     /// accessibility tree or `"b"` for the opt-in Flutter bridge (INS-6.2).
     pub layer: Option<String>,
+    /// Flutter Layer B bridge endpoint (`host:port`) resolved for this
+    /// attachment, when one is configured or forwarded (INS-6.2). `None`
+    /// means Layer A only.
+    pub bridge_endpoint: Option<String>,
     /// App name the inspector last opened/activated (device-first sessions
     /// start with no app).
     pub app: Option<String>,
@@ -1146,6 +1150,10 @@ impl Actor {
             platform: Some(attachment.device.platform.as_str().to_string()),
             session_id: Some(attachment.session_id.clone()),
             lease: Some(lease),
+            bridge_endpoint: attachment
+                .bridge
+                .as_ref()
+                .map(|bridge| bridge.endpoint().to_string()),
             app: attachment.current_app.clone(),
             system_actions: system_actions_for(attachment.device.platform),
             ..AttachmentStatus::default()

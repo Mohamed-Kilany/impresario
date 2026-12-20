@@ -206,7 +206,7 @@ jobs:
         run: npm test
       - name: Upload visual baselines
         if: github.event_name == 'workflow_dispatch' && inputs.update_visual_baselines
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: inspector-visual-baselines
           path: crates/impresario-master/tests/inspector-ui/tests/visual.spec.mjs-snapshots
