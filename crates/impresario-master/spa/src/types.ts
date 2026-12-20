@@ -109,6 +109,7 @@ export interface InspectorStatus {
   readonly?: boolean;
   lease?: LeaseInfo | null;
   layer?: string;
+  bridge_endpoint?: string | null;
   error?: string | null;
   session_id?: string;
   acquisition_ms?: number;

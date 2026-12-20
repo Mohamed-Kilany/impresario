@@ -177,7 +177,9 @@ does not pay a connection attempt on every poll. Once a bridge has produced at
 least one snapshot, a later failure disables Layer B for the rest of that
 attachment instead of adding latency to every Layer A poll. Detaching clears
 the state. `/api/status` reports the path of the last snapshot as
-`"layer": "a" | "b"`.
+`"layer": "a" | "b"` and, when a bridge endpoint was resolved for the
+attachment, its `"bridge_endpoint": "host:port"`. The SPA shows the active
+layer and the resolved endpoint in the device card and the Session tab.
 
 Unit tests cover the bridge protocol, token rejection, malformed payloads,
 platform fallback, offscreen fractions, backoff, budget forwarding and the web
@@ -382,4 +384,4 @@ no physical-device result is claimed for those paths.
 | INS-6.3 widget-inspector enrichment | Implemented in-package (opt-in, debug/profile); `ElevatedButton` and the source location were observed on the A51 |
 | INS-6.4 visual fallback | Implemented template-only (normalized `region=` via `/api/visual/region` and MCP); Android acceptance passed on the A51; Flutter web host-browser visual fallback passed 2026-12-18 |
 | On-device Layer B acceptance (Android/iOS/web) | Android passed 2026-12-02; iOS pending; web has no Layer B bridge (Layer A host-browser acceptance passed 2026-12-18) |
-| Host UI hint for the active layer and bridge endpoint | Pending |
+| Host UI hint for the active layer and bridge endpoint | Implemented (host/mock UI): `/api/status` exposes `bridge_endpoint` when resolved; the device card and Session tab show the active layer and endpoint. Covered by the Rust endpoint unit test and `flutter-bridge.spec.mjs` against the mock API; no device acceptance is claimed |
