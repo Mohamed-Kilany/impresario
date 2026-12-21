@@ -462,10 +462,15 @@ Open items first; completed items are kept as one-line evidence records.
   `192.168.93.19` (`appletv`): `device check` passed (AppleTV6,2, tvOS 26.6.1
   `23L781`, DDI mounted) but prepare still failed installing
   `com.impresario.agent` with `0xe8008015` (profiles expired
-  `2026-12-20T10:12:56Z`); `account status --online` reported developer error
-  1100 "Your session has expired. Please log in." (the remote anisette service
-  said "anisette not provisioned" and the client reset its anisette state).
-  iPhone `192.168.93.14` was unreachable (ICMP and TCP 49152), so iOS was not
+  `2026-12-20T10:12:56Z`); at the time `account status --online` reported
+  developer error 1100 "Your session has expired. Please log in." (the remote
+  anisette service said "anisette not provisioned" and the client reset its
+  anisette state). PR #128 (`42cf08e`, I-250) fixed the millisecond expiry
+  parsing and pinned saved sessions to the anisette identity; revalidation
+  with that CI artifact reported the 2027-12-13 expiry and kept `anisette.bin`
+  unchanged through two online attempts, but Apple still returned 1100, so one
+  interactive `account login --force` is still needed. iPhone
+  `192.168.93.14` was unreachable (ICMP and TCP 49152), so iOS was not
   attempted. No local build, no screen-reader pass, and no Tizen install/sign
   claim.
 - **Tizen RD-7 partial (2026-12-17/18):** CI `50013723380` at `e15fbbb`,
@@ -728,8 +733,12 @@ are historical references, not a second spec.
   detached. Apple TV `appletv` passed `device check` but prepare failed
   `0xe8008015` (profiles expired `2026-12-20T10:12:56Z`), `account
   status --online` returned developer error 1100 after the remote anisette
-  state reset, and iPhone `192.168.93.14` was unreachable; no Apple/iOS UI
-  validation is claimed. Combined with the earlier same-day `d46b3c0` pass,
+  state reset, and iPhone `192.168.93.14` was unreachable. PR #128 then fixed
+  the millisecond expiry parsing and anisette identity pinning (its CI
+  artifact reported the 2027-12-13 expiry and preserved `anisette.bin`, while
+  Apple still returned 1100), so one interactive `account login --force`
+  remains before Apple UI validation; no Apple/iOS UI validation is claimed.
+  Combined with the earlier same-day `d46b3c0` pass,
   live browser-shell passes now exist on Android TV, Android phone, Tizen and
   LG webOS. Evidence: `target/device-setup/live-20261221b/evidence/`
   (ignored), `SUMMARY.md` plus per-step JSON/PNG files. RD-7 and INS-R15 remain
