@@ -107,6 +107,13 @@ updates:
         update-types:
           - version-update:semver-minor
           - version-update:semver-major
+      # typescript-eslint 8.76.0 (latest; the 8.76.1 canary has the same
+      # peer range) declares peer typescript ">=4.8.4 <6.1.0", so the
+      # TypeScript 7.1.2 bump (PR #117) fails npm ci with ERESOLVE. Stay on
+      # the 5.x line until typescript-eslint supports TypeScript 7 (I-247).
+      - dependency-name: "typescript"
+        update-types:
+          - version-update:semver-major
     groups:
       npm-security:
         applies-to: security-updates

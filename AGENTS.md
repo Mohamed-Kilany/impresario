@@ -194,7 +194,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-246). Track open non-inspector work by ID in
+  (current last id is I-247). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -347,6 +347,27 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
     (`missing tappable child under wrapper`, an existing connector fixture
     test outside the dependency-only change); attempt 2 passed, and CodeQL
     `50740012203` passed. No device involved.
+  - **zip 9.10.0 (PR #118, merged `da28125`):** workspace `zip` moved
+    9.9.0 -> 9.10.0 with the same `default-features = false` and
+    `deflate-flate2` feature; `Cargo.lock` also moves `termina` and `zip` to
+    `windows-sys` 0.101.0 (the direct `impresario-master` pin stays 0.61.2).
+    PR CI `50752013094` passed all jobs plus the aggregate after updating the
+    branch; Dependency review `50752013112` and Rust advisories
+    `50752013079` passed; master CI `50753111549` and CodeQL `50753111465`
+    passed. No device involved.
+  - **quick-junit 0.9.0 (PR #119, merged `1f5b270`):** reporting moves
+    `quick-junit` 0.8.0 -> 0.9.0, replacing chrono timestamps with jiff
+    1.1.1 / rfc3339-jiff; `Cargo.lock` keeps jiff 0.2.38 for notify-rust and
+    adds jiff 1.1.1. PR CI `50753454661` passed all jobs plus the aggregate
+    after Dependabot rebased onto `da28125`; Dependency review
+    `50753454632` and Rust advisories `50753454634` passed; master CI
+    `50755150070` and CodeQL `50755150041` passed. No device involved.
+  - **TypeScript 7.1.2 (PR #117, closed):** the bump cannot install:
+    `typescript-eslint` 8.76.0 (latest; canary 8.76.1-alpha.23 is the same)
+    peers `typescript >=4.8.4 <6.1.0`, so `npm ci` fails with ERESOLVE and
+    the `editor` job fails. `.github/dependabot.yml` now ignores
+    `typescript` semver-major updates for `editors/vscode` (I-247); the
+    extension stays on 5.9.3 until a deliberate TypeScript 7 migration.
 - **rustls 0.23.49 stays on ring (2026-12-20, PR #109, merged `b6c7a25`,
   I-246, SEC-R3):** `rustls` moved
   0.23.46 -> 0.23.49 (only the `Cargo.lock` version/checksum), picking up the
@@ -668,7 +689,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   ignore removal are I-246 (#109 `b6c7a25`). On 2026-12-21 the open PRs merged
   as #111 (`russh` 0.66.2, `d46b3c0`), #115 (`@vscode/test-electron` 4.0 on
   Node 24, `59aa819`) and #113 (`notify` 9.0.1 / debouncer 0.8.0, `ec6d393`);
-  #110 and #112 were closed as superseded by #115 and #113. The only open
+  #110 and #112 were closed as superseded by #115 and #113. Later on
+  2026-12-21, #118 (`zip` 9.10.0, `da28125`) and #119 (`quick-junit` 0.9.0,
+  `1f5b270`) merged with green PR/master CI, while #117 (TypeScript 7.1.2)
+  was closed because typescript-eslint peers `<6.1.0` and TypeScript major
+  updates are now ignored (I-247). The only open
   Dependabot alert is rsa #31 (`Cargo.lock`, RUSTSEC-2023-0071 via
   apple-codesign, idevice, libadb and our direct 0.9 pin; alert re-checked
   2026-12-14, medium, patched in 0.10.0);
@@ -715,8 +740,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   Dependabot PRs #98–#103, the apple-codesign object-features PR (#107
   `708a7eb`), the p384/p256 0.14 migration (#108 `ecaf1fa`), the rustls
   0.23.49 ring decision (#109 `b6c7a25`, I-246), russh 0.66.2 (#111
-  `d46b3c0`), test-electron 4.0/Node 24 (#115 `59aa819`) and notify 9 (#113
-  `ec6d393`) are merged on `master`. This docs update records the live
+  `d46b3c0`), test-electron 4.0/Node 24 (#115 `59aa819`), notify 9 (#113
+  `ec6d393`), the connector scroll/fixture wait fix (#116 `4d69c31`), zip
+  9.10.0 (#118 `da28125`) and quick-junit 0.9.0 (#119 `1f5b270`) are merged
+  on `master`; the TypeScript 7.1.2 PR #117 was closed and major TypeScript
+  updates are ignored (I-247). The current docs record the live
   Tizen/Android TV validation and dependency merge evidence while keeping the
   physical-device RD-7 / INS-R15 gaps open. The only intentionally untracked
   file remains `logos/impresario-big.png`.

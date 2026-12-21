@@ -699,6 +699,35 @@ committed fixture changes.
   wrapper`, an existing connector fixture test outside the dependency-only
   change); attempt 2 passed. CodeQL `50740012203` passed. No device was
   involved in these dependency changes.
+- **zip 9.10.0 (PR #118, merged `da28125`):** workspace `zip` moved 9.9.0
+  -> 9.10.0 with the same `default-features = false` and `deflate-flate2`
+  feature; `Cargo.lock` also moves `termina` and `zip` to `windows-sys`
+  0.101.0 while the direct `impresario-master` pin stays 0.61.2. PR #118's
+  first run failed only the Android job on transient Kotlin plugin
+  resolution; after updating the branch onto `4d69c31`, PR CI `50752013094`
+  passed all jobs plus the aggregate, Dependency review `50752013112` and
+  Rust advisories `50752013079` passed; merged as `da28125`, with master CI
+  `50753111549` and CodeQL `50753111465` passing. No local cargo build/test
+  and no device were involved.
+- **quick-junit 0.9.0 (PR #119, merged `1f5b270`):** reporting `quick-junit`
+  moved 0.8.0 -> 0.9.0, replacing `chrono` timestamp handling with `jiff`
+  1.1.1 / `rfc3339-jiff` 0.2.0; `Cargo.lock` keeps `jiff` 0.2.38 for
+  `notify-rust` and adds `jiff` 1.1.1, `jiff-core` 1.1.1 and `jiff-static`
+  1.1.1, and moves `termina`/`zip` to `windows-sys` 0.101.0. Dependabot
+  rebased the branch onto `da28125`; PR CI `50753454661` passed all jobs plus
+  the aggregate, Dependency review `50753454632` and Rust advisories
+  `50753454634` passed; merged as `1f5b270`, with master CI `50755150070`
+  and CodeQL `50755150041` passing. No local cargo build/test and no device
+  were involved.
+- **TypeScript 7.1.2 blocked (PR #117, closed):** Dependabot's
+  `typescript` 5.9.3 -> 7.1.2 PR failed the `editor` job in CI
+  `50745860535` because `npm ci` hits ERESOLVE: `typescript-eslint` 8.76.0
+  (latest stable; canary 8.76.1-alpha.23 has the same constraint) declares
+  peer `typescript >=4.8.4 <6.1.0`. `.github/dependabot.yml` now ignores
+  semver-major `typescript` updates for `editors/vscode` (I-247); the
+  extension stays on 5.9.3 until typescript-eslint supports TypeScript 7 and
+  a deliberate migration passes CI. PR #117 was closed unmerged; no device
+  was involved.
 
 ## Live three-TV inspector validation (2026-12-20)
 
