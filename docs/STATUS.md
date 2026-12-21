@@ -216,10 +216,11 @@ artifact with `impresario-windows-x64.zip`, `impresario-macos-universal.zip`,
 `impresario-apple-hook.zip`, `impresario-<version>.vsix` and
 `SHA256SUMS.txt` covering every zip and VSIX. It has `contents: read`, so the
 GitHub release is published from those artifacts after the run. The
-Linux/VSIX/hook/SDK additions (2026-12-21) are guarded by PR CI
-(`tests/ci_workflow.rs` and `actionlint`) only; no release run has exercised
-them yet, and the `master-20261215` bundle below still has the earlier four
-zips.
+Linux/VSIX/hook/SDK additions (2026-12-21) landed in PR #123 as `73950a3`
+(PR CI `50764733850`, master CI `50767104349`, CodeQL `50767104471`) and are
+guarded by `tests/ci_workflow.rs`, actionlint and the full CI gate; no release
+run has exercised them yet, and the `master-20261215` bundle below still has
+the earlier four zips.
 
 The previous prerelease `master-20261213` (release run `49116815296` at
 `da04c5c`) was removed with its tag on 2026-12-14; its first dispatch had

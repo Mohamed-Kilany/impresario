@@ -648,9 +648,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `impresario-apple-hook.zip`), and bundles every zip plus the VSIX with
   `SHA256SUMS.txt`; CI `editor` uploads `impresario-vscode-vsix` and CI
   `android` uploads `impresario-android-hook`. `tests/ci_workflow.rs` pins the
-  new release jobs, CI uploads and bundled assets. No release workflow run
-  has been dispatched with these changes yet, so `master-20261215` remains
-  the latest published prerelease.
+  new release jobs, CI uploads and bundled assets. The change merged in PR
+  #123 as `73950a3` (PR CI `50764733850`, master CI `50767104349`, CodeQL
+  `50767104471`). No release workflow run has been dispatched with these
+  changes yet, so `master-20261215` remains the latest published prerelease.
 - **Dependabot remediation (#70, 2026-12-14):** #57 (`f567653`, @types/node),
   #58 (`2a85eea`, Gradle wrapper 9.9.4), #60 (`55b0170`,
   cryptographic-message-syntax 0.28.0) and #62 (`f4fb080`, chrono 0.4.46 and
@@ -773,10 +774,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   #117 and ureq 3.6.0 PR #122 were closed with TypeScript major and major
   `ureq` updates ignored (I-247/I-248), and the release workflow now covers
   Linux, the VS Code VSIX, the Android hook AAR and the web/Flutter/Apple SDK
-  zips (no release run dispatched yet). The current docs record the live
-  Tizen/Android TV validation and dependency merge evidence while keeping the
-  physical-device RD-7 / INS-R15 gaps open. The only intentionally untracked
-  file remains `logos/impresario-big.png`.
+  zips (PR #123 `73950a3`, no release run dispatched yet). The current docs
+  record the live Tizen/Android TV validation and dependency merge evidence
+  while keeping the physical-device RD-7 / INS-R15 gaps open. The only
+  intentionally untracked file remains `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
   iOS/SpringBoard check, Tizen cross-app re-attach (current fail path and
