@@ -766,18 +766,38 @@ Evidence: `target/device-setup/live-20261221b/evidence/` (ignored),
   session). The iPhone at `192.168.93.14` was unreachable (ICMP and TCP 49152
   failed), so iOS/SpringBoard was not attempted. No Apple session or UI
   validation is claimed.
-- **Apple session-expiry observation (follow-up, no code change yet):** the
-  stored `xcode.auth` app token has `expiry = 1828692517768`, which decodes as
-  milliseconds (`2027-12-13T10:08:37.768Z`, one year after `session.bin` was
-  written on 2026-12-13), while `TokenRecord::expires_at_unix` treats values
-  above `1_000_000_000` as Unix seconds (`59918-12-17`), so `is_expired(300)`
-  is never true and `load_session` never proactively refreshes the token.
-  Independently, Apple ties the developer token/session to the anisette
-  machine identity: when `ani.jkcoxson.com` returned "-45061 not provisioned"
-  the client reset `anisette.bin` and provisioned a new identity, after which
-  the stored token/session returned 1100. The two defects need a separate
-  auth fix (correct expiry parsing plus preserving/compatible anisette state
-  or a stable self-hosted anisette service).
+- **Apple session expiry/anisette identity fix (2026-12-21, PR #128 merged
+  `42cf08e`, I-250):** the stored `xcode.auth` app token had `expiry =
+  1828692517768`, which decodes as milliseconds (`2027-12-13T10:08:37.768Z`,
+  one year after `session.bin` was written on 2026-12-13), while
+  `TokenRecord::expires_at_unix` treated values above `1_000_000_000` as Unix
+  seconds (`59918-12-17`), so `is_expired(300)` was never true and
+  `load_session` never proactively refreshed the token. Independently, Apple
+  binds a developer token/session to the anisette machine identity; when
+  `ani.jkcoxson.com` returned "-45061 not provisioned" the old client reset
+  `anisette.bin` and provisioned a new identity, after which the stored
+  token/session returned 1100. `TokenRecord::expires_at_unix` now decodes Unix
+  milliseconds, absolute seconds, short relative values and duration-only
+  fallbacks (unknown stays 0). `RemoteV3AnisetteProvider::require_stored_identity`
+  pins session reopen (`load_session`/`verify`) to the saved identity:
+  missing/unprovisioned state or server `-45061` returns a clear error without
+  provisioning, `provision` refuses force reset, and `AppleCredentials`
+  records a SHA-256 identity fingerprint (legacy sessions bind on first load,
+  mismatch is rejected; explicit `account login` keeps unpinned provisioning
+  for a new identity). PR CI run `50790332810` passed all jobs plus the
+  aggregate, Dependency review and Rust advisories. Validation with that run's
+  CI Windows artifact (`impresario.exe` SHA256
+  `064254825896792916529E552EDB01C5E20A839FF90941F8416BE577ACAB9F5A`) used
+  the stored files after backing them up to a temp directory: offline
+  `account status --json` reported `expires_at_unix: 1828692517`
+  (2027-12-13T10:08:37Z); `account status --online` returned developer error
+  1100 (`Your session has expired. Please log in.`) without a reset message
+  and with `anisette.bin` unchanged (SHA256 `047DAB05...B3611E`); `session.bin`
+  changed once to bind the legacy session, then a second online run left both
+  files unchanged. Apple still rejects the stored session, so one final
+  interactive `impresario account login --force` is required before profile
+  renewal and Apple browser-shell/iOS checks. Evidence:
+  `target/device-setup/live-20261221b/evidence/apple-fix-pr128/` (ignored).
 
 ## Connector scroll auto-wait and fixture race fix (2026-12-21)
 

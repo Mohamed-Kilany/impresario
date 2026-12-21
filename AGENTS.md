@@ -194,7 +194,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-249). Track open non-inspector work by ID in
+  (current last id is I-250). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -224,6 +224,26 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-21)
 
+- **Apple session identity fix (2026-12-21, PR #128 merged `42cf08e`,
+  I-250):** `TokenRecord::expires_at_unix` decodes Apple's millisecond
+  `expiry` values (the stored `1828692517768` now reports
+  `2027-12-13T10:08:37Z` instead of year 59918), and stored Apple sessions
+  are pinned to a SHA-256 fingerprint of the anisette device identity.
+  Reopening a session (`load_session`/`verify`) now loads and validates the
+  stored identity instead of provisioning a replacement: a server `-45061`
+  response or missing/unprovisioned state returns a clear error, mismatch is
+  rejected, legacy sessions bind once, and only explicit `account login`
+  may provision a new identity. PR CI `50790332810` passed all jobs plus the
+  aggregate, Dependency review and Rust advisories. Validation with that
+  run's CI Windows artifact (`impresario.exe` SHA256 `06425482...AB9F5A`):
+  offline `account status --json` reported `expires_at_unix: 1828692517`;
+  `account status --online` returned Apple developer error 1100 without
+  resetting anisette or logging "Resetting anisette state", `anisette.bin`
+  stayed unchanged, and a second online run left both files unchanged.
+  Apple still rejects the stored session, so one final interactive
+  `impresario account login --force` is needed for profile renewal and Apple
+  browser-shell/iOS checks. Evidence:
+  `target/device-setup/live-20261221b/evidence/apple-fix-pr128/` (ignored).
 - **Live device validation (2026-12-21):** CI artifacts only, no local build.
   Master CI run `50778653823` at `ba4f5c7` supplied the Windows pair
   (`impresario.exe` SHA256 `5A60D4E5...8510EB1`, `impresario-connector.exe`
@@ -259,10 +279,12 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   app `browser` returned 503 `expected exactly one page target, found 0`,
   `stub` recovered rev 4 and detached. Apple TV `appletv` (`192.168.93.19`)
   passed `device check` but prepare fails `0xe8008015` (profiles expired
-  `2026-12-20T10:12:56Z`); `account status --online` returns developer error
-  1100 after the remote anisette state reset (stored token expiry is in ms
-  but parsed as seconds, so refresh never triggers); iPhone `192.168.93.14`
-  was unreachable. Evidence: `target/device-setup/live-20261221b/evidence/`
+  `2026-12-20T10:12:56Z`); at the time `account status --online` returned
+  developer error 1100 after the remote anisette state reset; the later
+  PR #128 fix reports the 2027-12-13 expiry and preserves `anisette.bin`,
+  but Apple still rejects the stored session, so one final login is needed;
+  iPhone `192.168.93.14` was unreachable. Evidence:
+  `target/device-setup/live-20261221b/evidence/`
   and `target/device-setup/live-20261221/evidence/` (ignored), including
   `SUMMARY.md`; details in `INSPECTOR.md` §8.1 and `docs/STATUS.md`. RD-7 and
   INS-R15 remain partial: remaining gaps are Apple browser-shell and
@@ -781,27 +803,29 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `d46b3c0`), test-electron 4.0/Node 24 (#115 `59aa819`), notify 9 (#113
   `ec6d393`), the connector scroll/fixture wait fix (#116 `4d69c31`), zip
   9.10.0 (#118 `da28125`), quick-junit 0.9.0 (#119 `1f5b270`), mdns-sd
-  0.23.1 (#121 `0c16e61`) and the legacy webOS SSH fallback (#126 `0047253`,
-  I-249) are merged on `master`; the TypeScript 7.1.2 PR
+  0.23.1 (#121 `0c16e61`), the legacy webOS SSH fallback (#126 `0047253`,
+  I-249) and the Apple session expiry/anisette identity fix (#128
+  `42cf08e`, I-250) are merged on `master`; the TypeScript 7.1.2 PR
   #117 and ureq 3.6.0 PR #122 were closed with TypeScript major and major
   `ureq` updates ignored (I-247/I-248), and the release workflow now covers
   Linux, the VS Code VSIX, the Android hook AAR and the web/Flutter/Apple SDK
   zips (PR #123 `73950a3`) and release `master-20261221` is published from
   `e2fdac6` (PR #124 docs). The current docs record the live 2026-12-21
   Android phone/Tizen/Android TV/LG webOS validation, the legacy webOS SSH
-  fallback (#126 `0047253`, I-249) and dependency merge evidence while keeping
-  the physical-device RD-7 / INS-R15 gaps open. The only intentionally
-  untracked file remains `logos/impresario-big.png`.
+  fallback (#126 `0047253`, I-249), the Apple session fix (#128 `42cf08e`,
+  I-250) and dependency merge evidence while keeping the physical-device
+  RD-7 / INS-R15 gaps open. The only intentionally untracked file remains
+  `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
   iOS/SpringBoard check, Tizen real cross-app re-attach (YouTube still closes
   at `0 debug`; alias re-attach passes after an SDB retry), a real second
   webOS app content switch (`stub-alt` re-attach passes; `browser` had 0 CDP
   page targets), and the browser-shell pass on Apple (blocked by expired tvOS
-  profiles and an expired stored Apple session; renewal needs interactive
-  `impresario account login --force`). Also fix the Apple token-expiry
-  millisecond parsing and anisette-reset session invalidation found in this
-  pass.
+  profiles and an expired stored Apple session; PR #128 fixed expiry parsing
+  and anisette identity pinning, but the current stored session still returns
+  developer error 1100, so renewal needs interactive
+  `impresario account login --force`).
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile gap (`IMP-SIGN-002`, no install/uninstall claim) still
@@ -817,8 +841,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `0 debug` channel or `browser`/`netflix`), webOS real second-app content
   switch, and Apple browser-shell/iOS/SpringBoard after renewing the tvOS
   signing profiles (expired `2026-12-20T10:12:56Z`) and re-authenticating the
-  expired stored Apple account (`account login --force`; also fix millisecond
-  expiry parsing and preserve anisette identity across resets). Retry
+  expired stored Apple account (`account login --force`; PR #128 fixed
+  millisecond expiry parsing and anisette identity preservation, so this is
+  the one remaining login for the current stored session). Retry
   setup-swift v3 when upstream fixes its GPG import, and clear the SEC-R4/
   SEC-R5 upstream blockers (including rsa #31) before removing any Dependabot
   ignore or audit allowlist entry.
