@@ -574,6 +574,110 @@ impresario-core --locked --jobs 1 --lib settings::` 12 passed. PR #97 merged as
 `129433c`: PR CI `50495031038` and master CI `50496159099` passed all jobs, and
 CodeQL `50496159048` passed. No device was involved.
 
+## Live Tizen/Android TV inspector validation (2026-12-21)
+
+Two of the three configured TVs were validated with CI artifacts only (no
+local build): the `impresario-windows-x64` artifact from master CI run
+`50659615895` at `d46b3c0` (`impresario.exe` SHA256
+`38397E1EBA5BD29680D56E1601554CA69708E7198AB1879FCA61468B97C90BA8`, version
+1.0.0; `impresario-connector.exe` SHA256
+`404C6248F1C1B23E7672ED8DF310AF6F8CD8CC1195F9F46D591AF18422C594B3`), and
+the `impresario-android-agent` APKs from the same run supplied explicitly via
+`IMPRESARIO_ANDROID_AGENT_APK`, `IMPRESARIO_ANDROID_AGENT_TEST_APK` and
+`IMPRESARIO_ANDROID_STUB_APK` (`agent-debug.apk`
+`BD195954CEABEAFEF313A32A4B04776EF4841A99131B26713E56FAD3392D2241`,
+`agent-instrumentation-debug.apk`
+`F252EFD2AA68532B5F6CDAF1D2F95785889D4BE73F147FA60CE89030741D2485`,
+`agent-target-stub-debug.apk`
+`6F1DA6C02736B669A00A9EFC47E80374D1583AC8E36B26738A8DAE379EF74E91`).
+Evidence: `target/device-setup/live-20261221/evidence/` (ignored),
+`SUMMARY.md` and per-step JSON/PNG files.
+
+- **Android TV `192.168.93.22` (`androidtv`):** stale differently signed
+  `com.impresario.agent`, `.test` and `com.impresario.stub` packages were
+  uninstalled with `devices check androidtv --refresh` before `device check`
+  passed (`G03_4K_GB`, Android 11, 1920x1080 @2x, UiAutomator2) with the CI
+  APKs. Inspector attached `stc-tv` (`com.intigral.jawwytv`) at 41 nodes
+  rev 2, settled, `degraded: []`, `bridge_endpoint: 127.0.0.1:57106`, with a
+  960x540 PNG screenshot (868,462 bytes). The live Playwright browser-shell
+  pass against the real embedded SPA on `http://127.0.0.1:7322/` passed 10/10
+  checks: boot/tree, tab switching, Session tab (`Attached`, `androidtv`,
+  `stc-tv`, bridge endpoint), node selection with 5 locator suggestions,
+  locator resolve/verify `testid=jb_explore` (`count 1 unique visible stable
+  e33 button Explore`), clearing matches, element filter `Explore` (9 rows)
+  and `Shift+Esc`, command palette theme toggle, shortcuts dialog and no
+  dialogs or browser errors. D-pad `down` input succeeded; `/api/system`
+  `notifications` opened the panel (53 nodes rev 3, PNG 1,055,119 bytes);
+  in-session `activate` returned STC TV; `/api/system` `settings` opened
+  Settings (50 nodes rev 6); `activate` returned STC TV (41 nodes rev 10);
+  the session detached cleanly.
+- **Tizen TV `192.168.93.17` (`samsung-tv`):** `device check` passed
+  (`UA55CU8500UXSA`, Tizen 9.0, DUID `P7CIFS3MU3C26`, only the
+  `IMP-SIGN-002` signing warning). Initial SDB authentication failed with
+  `os error 10054`; after `device check` and an inspector restart, `stc-tv`
+  (`aMu5lvXNXE.JawwyTV`) attached at 99 nodes rev 5, settled,
+  `degraded: []`, with a 1920x1080 PNG screenshot (1,978,680 bytes).
+  Cross-app re-attach still failed: `/api/app` `youtube` returned 409
+  `APP_SWITCH_REQUIRES_ATTACH`; `/api/attach` with `youtube` returned 503 SDB
+  `os error 10054`, then 503 `early eof` after a `device check`; retrying
+  `stc-tv` also returned 503 `os error 10054`. After another `device check`
+  and inspector restart, `stc-tv` re-attached at 99 nodes rev 5 and the live
+  Playwright browser-shell pass on `http://127.0.0.1:7321/` passed 10/10
+  checks: boot/tree (24 visible rows), tab switching, Session tab (`Attached`,
+  `samsung-tv`, `tizen`, `stc-tv`), node selection with 4 locator
+  suggestions, locator resolve/verify `role=heading[name="My profile"]`
+  (`count 1 unique visible stable e96 heading My profile`), clearing matches,
+  element filter `My profile` (11 rows) and `Shift+Esc`, command palette theme
+  toggle, shortcuts dialog and no dialogs or page errors. The single console
+  error was an expected 422 from the SPA auto-resolve of
+  `css=body:nth-of-type(1)` (rejected locator grammar). The Tizen CDP channel
+  intermittently degraded during the pass (`CDP read failed: UTF-8 encoding
+  error`, 0 nodes, screenshot 404 `NO_SCREENSHOT`); another restart recovered
+  99 nodes, and the channel degraded again before detach. Cross-app re-attach
+  remains failed/unverified.
+- **Apple TV `192.168.93.19` (`appletv`):** `device check` passed
+  (AppleTV6,2, tvOS 26.6.1 `23L781`, UDID
+  `1145997adadd761e5d0f48a33f8666e24c4d9491`, DDI mounted, signing set
+  `default`, products `current`). Inspector device-first prepare failed
+  installing `com.impresario.agent` with `0xe8008015 (A valid provisioning
+  profile for this executable was not found.)` because the signing profiles
+  expired `2026-12-20T10:12:56Z`; no Apple session or UI validation is claimed.
+- **Scope:** live browser-shell passes now exist on Tizen and Android TV;
+  Apple remains blocked by expired signing profiles. No screen-reader pass, no
+  Tizen install/uninstall claim (`IMP-SIGN-002`), and no webOS/LG device
+  commands were run. Remaining RD-7/INS-R15 gaps are recorded in
+  `INSPECTOR.md` §8.1, RD-7 and INS-R15.
+
+## Dependency updates (2026-12-21)
+
+- **russh 0.66.2 (PR #111, merged `d46b3c0`):** workspace `russh` moved
+  0.65.4 -> 0.66.2 keeping `default-features = false` and
+  `features = ["ring", "rsa", "flate2"]`; no source changes were required.
+  PR CI `50658210071` passed all jobs plus the aggregate, Dependency review
+  `50658210093` and Rust advisories `50658210113` passed; master CI
+  `50659615895` and CodeQL `50659615877` passed.
+- **test-electron 4.0.0 on Node 24 (PR #115, merged `59aa819`):**
+  `@vscode/test-electron` moved 3.1.0 -> 4.0.0 (declares `node >=24.5`) and
+  the `editor` CI job moved `actions/setup-node` from 22 to 24; #110 was
+  superseded because it ran v4 on Node 22 with an `EBADENGINE` warning. PR CI
+  `50659665244`, Dependency review `50659665236` and Rust advisories
+  `50659665196` passed; master CI `50738434486` and CodeQL `50738434428`
+  passed.
+- **notify 9.0.1 / notify-debouncer-full 0.8.0 (PR #113, merged `ec6d393`):**
+  the workspace `notify` dependency moved 8.2.0 -> 9.0.1 together with
+  `notify-debouncer-full` 0.7.0 -> 0.8.0, superseding #112 whose debouncer
+  bump left direct `notify` 8.2.0 and exposed incompatible `Watcher` traits.
+  `Cargo.lock` drops old `notify` 8.2.0 and `fsevent-sys` 4.1.0; no source
+  changes were required. Local scoped
+  `cargo check -p impresario-master --lib --tests --locked --jobs 1` passed
+  as a hint only; PR CI `50738476243` passed all jobs plus the aggregate,
+  Dependency review `50738476290` and Rust advisories `50738476312` passed;
+  merged as `ec6d393`. Master CI `50740012114` attempt 1 failed only in
+  `flutter_web_semantics_suite_raw_backend` (`missing tappable child under
+  wrapper`, an existing connector fixture test outside the dependency-only
+  change); attempt 2 passed. CodeQL `50740012203` passed. No device was
+  involved in these dependency changes.
+
 ## Live three-TV inspector validation (2026-12-20)
 
 All three configured TVs were reachable and validated with CI artifacts only
@@ -631,9 +735,9 @@ use the CI agent artifact. Evidence:
   `activate` returned STC TV (41 nodes rev 11), and the session detached
   cleanly. This confirms the `system_actions` capability advertised by
   `/api/status` on the current agent.
-- **Scope:** device API/session validation only. Tizen's 2026-12-17 live
-  Playwright UI pass remains the only browser-shell run; there was no
-  browser-shell pass on Apple/Android, no screen-reader pass, and no
+- **Scope:** device API/session validation only. At that point the Tizen
+  2026-12-17 live Playwright UI pass was the only browser-shell run; there had
+  been no browser-shell pass on Apple/Android, no screen-reader pass, and no
   signing/install claim. Full detail and remaining gaps: `INSPECTOR.md` §8.1,
   RD-7 and INS-R15.
 
@@ -725,7 +829,8 @@ roundtrip, public key and `InMemorySigningKeyPair` roundtrip in workspace CI;
 `cargo fmt --all -- --check` is clean. CI's workspace tests and Rust
 advisories job are the gate. PR #108 CI `50655284023` passed all jobs plus the
 aggregate, Dependency review `50655283994` and Rust advisories `50655284178`;
-merged as `ecaf1fa`. No device was involved.
+merged as `ecaf1fa`, with master CI `50656698644` and CodeQL `50656698672`
+passing. No device was involved.
 
 ## rustls 0.23.49 stays on the ring provider (2026-12-20)
 
@@ -738,7 +843,7 @@ implicit-provider builders. The workspace deliberately stays on ring:
 Windows, I-99) and reqwest 0.12 already compile ring, while aws-lc-rs would add
 a CMake/C native build to every Rust target (the Windows host lacks CMake, and
 CI's Windows/Linux jobs and the macOS universal release would all need it)
-for the Apple ID/App Store Connect HTTPS client. `init_tls()` in
+for the workspace's HTTPS calls. `init_tls()` in
 `crates/impresario-apple-auth/src/lib.rs` keeps installing the ring provider
 under `#[allow(deprecated)]` with the revisit conditions recorded beside it and
 in `Cargo.toml`. `Cargo.lock` changes only the `rustls` version/checksum
@@ -746,8 +851,11 @@ in `Cargo.toml`. `Cargo.lock` changes only the `rustls` version/checksum
 2 entries: curve25519-dalek 4.1.3 and rsa 0.9.10). Local scoped hint:
 `cargo check -p impresario-apple-auth --locked --jobs 1` and
 `cargo clippy -p impresario-apple-auth --all-targets --locked --jobs 1 --
--D warnings` passed; CI's clippy and workspace tests are the gate. No device
-was involved.
+-D warnings` passed; CI's clippy and workspace tests are the gate. PR #109 CI
+`50656883946` passed all jobs plus the aggregate, Dependency review
+`50656883859` and Rust advisories `50656883888`; merged as `b6c7a25`, with
+master CI `50658011487` and CodeQL `50658011380` passing. No device was
+involved.
 
 ## Flutter bridge host UI hint (2026-12-19)
 

@@ -313,7 +313,7 @@ tree); cross-origin web frames stay opaque; Apple has no push events.
 | RD-4 | Locator lab and scene studio presentation | **Done 2026-12-14** | Structured results, ranked candidate cards, full-panel scene composer; scene flow smoke still green |
 | RD-5 | Documentation consolidation into `INSPECTOR.md`; retire old inspector docs | **Done 2026-12-14** | `TASK-INSPECTOR.md` and `INSPECTOR-NOTES.md` deleted; `REMAINING-TASKS.md` §1 moved here with non-inspector sections preserved |
 | RD-6 | Committed Playwright suite against the mock server + SPA stack migration (TypeScript/Preact-or-Solid/Vite) | **Done 2026-12-17** | Playwright suite committed under `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, axe accessibility, Linux visual baselines) and the SPA migrated to TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/stale-asset gate (I-240, PR #89). Extended 2026-12-18 with mock-UI device-switching/re-attach, input/freeze/read-only and locator-lab specs. Mock-UI checks only: no device acceptance and no screen-reader pass |
-| RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Partial (all three TVs API pass 2026-12-20; live UI pass Tizen 2026-12-17)** | CI `72ade0d` Windows artifact validated inspector APIs on the Tizen STC TV, Apple TV and Android TV (attach, view, locators, input, screenshots, app/system actions where supported); the Tizen live Playwright UI pass from 2026-12-17 remains the only browser-shell run, and Tizen cross-app re-attach still fails. Evidence in §8.1 / `target/device-setup/live-20261220/evidence/` |
+| RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Partial (all three TVs API pass 2026-12-20; live browser-shell passes Tizen/Android 2026-12-21)** | The CI `d46b3c0` Windows artifact and same-run Android APKs validated Tizen and Android TV inspector sessions and live Playwright browser-shell 10/10 checks on both (Android full UI; Tizen still shows intermittent CDP degradation to 0 nodes); the CI `72ade0d` pass validated Apple TV APIs before its signing profiles expired. Remaining: Apple browser-shell and Tizen cross-app re-attach. Evidence in §8.1 / `target/device-setup/live-20261221/evidence/` |
 | RD-8 | Accessibility audit (keyboard traps, focus order, screen-reader labels, RTL labels in details/tree) | **Done 2026-12-16** | `tests/accessibility.spec.mjs`: axe scans in both themes (four panels, scene table, palette, shortcuts), Tab/Shift+Tab traps with Escape close and focus restore, tablist arrow/Home/End roving tabindex, focusable tree rows with `aria-selected`/`aria-level`/`aria-expanded`, labelled search inputs and raw-JSON region, contrast-token fixes, and RTL-safe (`unicode-bidi: plaintext`) names/values. Automated only: no screen-reader pass. PR #83 |
 | RD-9 | Visual-regression snapshots for the mock UI (dark/light, elements/locators/scenes/session, mobile) | **Done 2026-12-16** | `tests/visual.spec.mjs` captures the four panels in both themes, palette and shortcuts, and the narrow stacked layout (top plus an inspector element capture). 14 committed `-linux.png` baselines are generated on the CI `ubuntu-latest` runner with pinned Chromium; non-Linux runs skip unless `IMPRESARIO_VISUAL_LOCAL=1`. The captures exposed and fixed two narrow-layout defects (sidebar `flex-shrink` to 1px, appbar flex-basis overlap). PR #85 |
 
@@ -328,7 +328,7 @@ Open items first; completed items are kept as one-line evidence records.
 | INS-R11 | Appium Inspector baseline and full device benchmark | **Deferred**: no Appium/device baseline available; only the mock core benchmark exists. Run on real hardware when available |
 | INS-R13 | Owner review of `CLI.md`, `WEB.md`, `MCP.md`, `INSPECTOR.md` | **Deferred**: owner review |
 | INS-R14 | Committed Playwright suite + SPA stack migration | **Done** = RD-6 (2026-12-17). The suite lives in `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, device switching/re-attach, input/freeze/read-only, locator lab, axe accessibility and Linux visual baselines against the mock API), with `check-ids.mjs`/`check-assets.mjs`; the SPA source is TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/drift checks in the `inspector UI` job (I-240, PR #89). The 2026-12-18 mock specs are UI regression only and do not close any device acceptance gap (RD-7/INS-R15) |
-| INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV and Apple TV passes 2026-12-13, plus the 2026-12-20 all-three-TV pass with the CI `72ade0d` Windows artifact: Apple TV device-first attach, STC TV launch, locators/input/screenshot, Settings and return launch; Android TV STC TV attach/input/screenshot, notifications, Settings and in-session `activate` with the CI agent APKs; Tizen STC TV attach, locators/input and working PNG screenshot. Tizen cross-app re-attach still fails (`APP_SWITCH_REQUIRES_ATTACH` -> 503 SDB `early eof`, recovered to `stc-tv` after a device check retry). Flutter web Layer A host-browser live URL switch passed 2026-12-18 (CI `c5646a4`). Remaining: iOS/SpringBoard attach + switch + Settings/notifications, webOS/Tizen `APP_SWITCH_REQUIRES_ATTACH` re-attach check, Android phone device-first attach, and the full browser-shell pass on Apple/Android |
+| INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV and Apple TV passes 2026-12-13, the 2026-12-20 all-three-TV API pass, and the 2026-12-21 Tizen/Android pass with the CI `d46b3c0` Windows artifact and same-run Android APKs: Android TV STC TV attach/input/screenshot/notifications/Settings/`activate` plus 10/10 live browser-shell; Tizen STC TV attach/locators/input/PNG screenshot plus 10/10 live browser-shell; Apple TV API pass 2026-12-20. Tizen cross-app re-attach still fails (`APP_SWITCH_REQUIRES_ATTACH` -> 503 SDB `early eof`/os error 10054, recovered to `stc-tv` after device check + restart). Flutter web Layer A host-browser live URL switch passed 2026-12-18 (CI `c5646a4`). Remaining: iOS/SpringBoard attach + switch + Settings/notifications, webOS/Tizen `APP_SWITCH_REQUIRES_ATTACH` re-attach check, Android phone device-first attach, and Apple browser-shell after profile renewal |
 | INS-R2 | Shared sessions, leases, scheduler preemption | **Done** for file leases: `readonly`/`exclusive`/`block_run`, HTTP 409 `LEASE_READONLY`, status/SPA surfacing. Shared device sessions/resident scheduler out of scope |
 | INS-R3 | In-page push binding instead of polling | **Done**: ES5 `MutationObserver` + listeners → `Runtime.addBinding`; connector `Watch` long-poll; polling fallback |
 | INS-R4 | Runner execution of canonical `LOCATOR` cells | **Done**: web/webOS/Tizen connector rewrite to unique CSS; Android/Apple master-side snapshot + `NODE_REF` with revision validation; hardware-accepted Android, tvOS execution awaits profile renewal |
@@ -381,8 +381,44 @@ Open items first; completed items are kept as one-line evidence records.
   (48 nodes rev 9, "Network & Internet"), `activate` returned STC TV (41 nodes
   rev 11), and the session detached cleanly. Evidence:
   `target/device-setup/live-20261220/evidence/` (ignored). Device API/session
-  evidence only; no browser-shell pass on Apple/Android and no install/signing
-  claim.
+  evidence only; the 2026-12-21 pass below adds the live browser-shell runs on
+  Tizen and Android TV. No install/signing claim.
+- **Live Tizen/Android TV pass (2026-12-21):** CI Windows artifact from master
+  run `50659615895` at `d46b3c0` (`impresario.exe` SHA256
+  `38397E1E...C90BA8`, `impresario-connector.exe` SHA256 `404C6248...C594B3`)
+  plus the same run's Android agent APKs supplied explicitly via
+  `IMPRESARIO_ANDROID_AGENT_APK` / `IMPRESARIO_ANDROID_AGENT_TEST_APK` /
+  `IMPRESARIO_ANDROID_STUB_APK`; no local build was used. Android TV
+  `192.168.93.22` (`androidtv`, G03_4K_GB, Android 11): stale differently
+  signed agent packages were removed with `devices check androidtv --refresh`,
+  `device check` passed, `stc-tv` attached at 41 nodes rev 2 with
+  `bridge_endpoint:127.0.0.1:57106` and a 960x540 PNG screenshot (868,462
+  bytes). The live Playwright browser-shell pass passed 10/10 checks (boot/tab
+  switching/Session/node selection with 5 suggestions/locator
+  `testid=jb_explore` count 1 unique visible stable e33/clear/filter `Explore`
+  and `Shift+Esc`/palette theme toggle/shortcuts/no dialogs or errors); D-pad
+  `down`, `/api/system` notifications (53 nodes rev 3, PNG 1,055,119 bytes),
+  in-session `activate`, Settings (50 nodes rev 6), return `activate` (41 nodes
+  rev 10) and detach succeeded. Tizen TV `192.168.93.17` (`samsung-tv`,
+  UA55CU8500UXSA, Tizen 9.0, DUID `P7CIFS3MU3C26`): `device check` passed with
+  the `IMP-SIGN-002` warning; initial SDB auth `os error 10054` was recovered
+  by `device check` + inspector restart, attaching `stc-tv` (99 nodes rev 5,
+  1920x1080 PNG 1,978,680 bytes). Cross-app re-attach failed again
+  (`APP_SWITCH_REQUIRES_ATTACH`, then 503 `os error 10054`/`early eof`,
+  including a `stc-tv` retry), recovered with another `device check` + restart.
+  The live Playwright browser-shell pass passed 10/10 checks (24 tree rows,
+  tabs, Session, 4 suggestions, `role=heading[name="My profile"]` count 1
+  unique visible stable e96, clear, filter `My profile` 11 rows + `Shift+Esc`,
+  palette theme toggle, shortcuts, no dialogs/page errors; one expected 422
+  from the SPA auto-resolve of `css=body:nth-of-type(1)`). The Tizen CDP
+  channel intermittently degraded to 0 nodes with `UTF-8 encoding error` and
+  screenshot 404 `NO_SCREENSHOT`, recovering after restart and degrading again
+  before detach. Apple TV `192.168.93.19` (`appletv`): `device check` passed
+  (AppleTV6,2, tvOS 26.6.1 `23L781`, DDI mounted) but inspector prepare failed
+  installing `com.impresario.agent` with `0xe8008015` because profiles expired
+  `2026-12-20T10:12:56Z`; no Apple session/UI validation is claimed. Evidence:
+  `target/device-setup/live-20261221/evidence/` (ignored), `SUMMARY.md` plus
+  per-step JSON/PNG files.
 - **Tizen RD-7 partial (2026-12-17/18):** CI `50013723380` at `e15fbbb`,
   Samsung Tizen 9.0 `192.168.93.17`, STC TV `aMu5lvXNXE.JawwyTV`. Attached
   `stc-tv` on port 7317 (`session-1`, `layer: a`, settled, 282 ms / 7 nodes
@@ -609,8 +645,24 @@ Source comments that still cite `TASK-INSPECTOR` section numbers (for example
 fallback) map to the architecture and feature sections of this document; they
 are historical references, not a second spec.
 
-## 11. Current state (last updated 2026-12-20)
+## 11. Current state (last updated 2026-12-21)
 
+- **Live Tizen/Android TV validation (2026-12-21):** the CI Windows artifact
+  from master run `50659615895` at `d46b3c0` plus the same run's Android agent
+  APKs (no local build) validated Tizen `samsung-tv` and Android TV
+  `androidtv` with live Playwright browser-shell passes (10/10 checks each;
+  details in §8.1). Android attached `stc-tv` at 41 nodes rev 2
+  (`bridge_endpoint:127.0.0.1:57106`), screenshot 868,462 bytes, unique
+  `testid=jb_explore`, D-pad input, notifications (53 nodes), Settings (50
+  nodes), in-session `activate` and clean detach. Tizen recovered after SDB
+  auth drops and attached `stc-tv` at 99 nodes rev 5, screenshot 1,978,680
+  bytes, unique `role=heading[name="My profile"]`, but cross-app re-attach
+  still failed (`APP_SWITCH_REQUIRES_ATTACH` then 503 SDB auth errors) and the
+  CDP channel intermittently degraded to 0 nodes/`NO_SCREENSHOT`. Apple TV
+  `appletv` passed `device check` but prepare failed with `0xe8008015` because
+  signing profiles expired `2026-12-20T10:12:56Z`; no Apple session/UI
+  validation is claimed. Evidence: `target/device-setup/live-20261221/evidence/`
+  (ignored). RD-7 and INS-R15 remain partial (remaining gaps in §8).
 - **Live three-TV inspector validation (2026-12-20):** the CI Windows artifact
   from master run `50498073262` at `72ade0d`, plus the same run's Android agent
   APKs, attached to all three reachable TVs and verified inspector sessions
@@ -627,8 +679,9 @@ are historical references, not a second spec.
   agent APKs, STC TV attach (`bridge_endpoint:127.0.0.1:53391`), locator
   verify, input, screenshot, notifications panel, Settings and in-session
   `activate` all passed; an initial attach that picked up stale local Gradle
-  APKs was discarded. Tizen's 2026-12-17 live Playwright UI pass remains the
-  only browser-shell pass; RD-7 and INS-R15 stay partial. Evidence:
+  APKs was discarded. That pass was device API/session evidence only; the
+  2026-12-21 pass above adds live browser-shell passes on Tizen and Android TV.
+  RD-7 and INS-R15 remain partial. Evidence:
   `target/device-setup/live-20261220/evidence/` (ignored). Full detail in
   §8.1.
 - **MCP keyboard hide (2026-12-19):** added `inspector_hide_keyboard`, a
@@ -792,12 +845,22 @@ are historical references, not a second spec.
   is recorded above and RD-7 remains open.
 - **Sequencing:** `REMAINING-TASKS.md` is blocked on hardware/credentials/owner
   input; pick up the remaining RD-7 / INS-R15 device checks (Tizen cross-app
-  re-attach, iOS/SpringBoard, webOS re-attach, Android system panels) plus
-  INS-R1/R7/R11/R13/R15. RD-6 is done and Flutter web Layer A host-browser
-  acceptance is recorded above.
+  re-attach, Apple browser-shell after profile renewal, iOS/SpringBoard, webOS
+  re-attach, Android phone device-first attach) plus INS-R1/R7/R11/R13/R15.
+  RD-6 is done, Tizen/Android live browser-shell passes and Flutter web Layer A
+  host-browser acceptance are recorded above.
 
 ## 12. Change log
 
+- **2026-12-21 (live Tizen/Android TV validation):** recorded the CI `d46b3c0`
+  Windows artifact plus same-run Android APK pass: Android TV `stc-tv` attach
+  (41 nodes, bridge endpoint, screenshot), live browser-shell 10/10 pass,
+  input, notifications, Settings and in-session `activate`; Tizen `stc-tv`
+  recovery, 99-node attach, PNG screenshot, live browser-shell 10/10 pass and
+  still-failing cross-app re-attach plus intermittent CDP degradation; Apple TV
+  `device check` passed but prepare failed on expired profiles. Updated RD-7,
+  INS-R15 and §8.1; evidence under
+  `target/device-setup/live-20261221/evidence/`.
 - **2026-12-20 (live three-TV validation):** recorded the Tizen/Apple
   TV/Android TV inspector pass with the CI `72ade0d` Windows artifact and CI
   Android agent APKs: Tizen working PNG screenshot and failed YouTube re-attach
