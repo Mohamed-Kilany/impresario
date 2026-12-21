@@ -34,9 +34,10 @@ a 150 ms burst. The test suite includes a 1,000+ file benchmark.
   `impresario.devices.config`.
 - **Standalone mode:** no external binary. The WASM service ships in the
   VSIX; `impresario.standalone.wasmPath` can override it.
-- **Development:** Node 20+ and a Rust toolchain with the
-  `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`).
-  VS Code is downloaded only by the extension-host tests, never at runtime.
+- **Development:** Node 24+ (`@vscode/test-electron` 4 requires Node >= 24.5;
+  CI uses Node 24) and a Rust toolchain with the `wasm32-unknown-unknown` target
+  (`rustup target add wasm32-unknown-unknown`). VS Code is downloaded only by
+  the extension-host tests, never at runtime.
 
 ## Build, test, package
 

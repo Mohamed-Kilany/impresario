@@ -151,7 +151,7 @@ inspector asset; the rest are build/test tooling and are not shipped.
 | Payload | Version | License | Used for | Status |
 |---|---|---|---|---|
 | Chrome for Testing (Chromium) | 155.0.8059.84 | Chromium source is BSD-3-Clause; the Chrome for Testing binary is distributed by Google under its own Chrome terms, not redistributed here | optional managed browser for the web connector; pinned per platform with size + SHA-256 | chosen - I-123. Downloaded only by `impresario tools install chromium` after consent; never redistributed by Impresario |
-| Apple Developer Disk Image / DDI | TBD | Apple terms | iOS/tvOS device support (Phase 7) | planned; consent + checksum/verification required |
+| Apple Developer Disk Image / DDI | personalized per OS build (user-supplied) | Apple terms | iOS/tvOS device support | not downloaded by Impresario: the user obtains and personalizes it externally, then imports it with `impresario apple ddi import`; never redistributed or embedded |
 
 The build embeds no browser and no Apple DDI. `doctor` only reports their
 presence; it never downloads.

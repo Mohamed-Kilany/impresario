@@ -14,9 +14,9 @@ describe what ran, not what should have run.
 
 ## Verification
 
-- [ ] Rust gates are covered by CI (`fmt`, `clippy`, workspace tests, Windows build)
-- [ ] Inspector assets: `node --check`, id cross-check and scene smoke
-- [ ] Editor: `npm run check`; tests if the extension changed
+- [ ] Rust gates are covered by CI (`rustfmt`, `clippy`, workspace tests, `proto`, Windows CLI/connector)
+- [ ] Inspector: SPA `check`/`build` committed assets + `inspector-ui` Playwright/axe/visual suite (mock UI, not device acceptance)
+- [ ] Editor: `npm run check` and tests (Node 24+; extension host if changed)
 - [ ] Android: JVM tests and APK assembly
 - [ ] Apple: `swift build` and `swift test` (Xcode targets are unsigned CI only)
 - [ ] Flutter: package and example format/analyze/test

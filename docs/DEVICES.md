@@ -1,11 +1,12 @@
 # Devices: setup per platform
 
 How to prepare each platform, and how to run the automated checks against it.
-"Verified" means the commands ran successfully on the development host of this
-repository (Windows 11, Android SDK 36, JDK 24, Rust stable 1.94.x). Sections
-that need hardware or host credentials not available here say so explicitly
-(see `docs/STATUS.md` for the verification matrix and the 2026-10-25 access
-log).
+"Verified" means the commands ran successfully on the development host
+(Windows, Android SDK 36, JDK 24) or on the stated CI runner. Toolchain
+requirements live in `README.md` and the workspace `Cargo.toml`; CI is the
+authoritative build/test gate. Sections that need hardware or host credentials
+not available here say so explicitly; dated evidence and current gaps are in
+`docs/STATUS.md`.
 
 ## The model (D-01, D-02)
 
@@ -143,8 +144,12 @@ with exit 2; device failures exit 3.
 (`IMP-APP-006`); `app uninstall` does not need the artifact to still exist.
 The Apple shortcut is a convenience over an already-signed package; a run still
 mounts the DDI and signs when needed, so use the run path for unsigned builds.
-Hardware validation of these shortcuts is pending: no phone or TV was reachable
-on the current network.
+Hardware acceptance passed on 2026-12-01: Android (`android-phone`) check
+installed -> uninstall removed -> check not installed -> install -> check
+installed; LG webOS (`lg_webos`) check not installed -> install -> check
+installed -> uninstall removed -> check not installed (then reinstalled for
+the inspector). Installed-signature verification was reported unsupported on
+both, as designed (see `docs/STATUS.md`).
 
 ---
 
@@ -1410,6 +1415,11 @@ code the TV shows after the host connects; the TV presents the host as
 **`impresario`**. On 2026-10-28 this path re-paired `RAMA (4)` and saved the
 record under UDID `a4d6ff71e98403878ba98fe85cb77e8d98d622e5`.
 
+The 2026-10-28 tvOS profile notes above are historical: the profiles last
+refreshed on 2026-12-19 expired `2026-12-20T10:12:56Z` and were renewed on
+2026-12-21 through `2026-12-28T12:45:43Z`-`:45Z`; the stored Apple session was
+renewed the same day (see the current-state note above).
+
 The older import path is still supported: `identity.p12` at the root or beside
 any profile, and one directory per bundle containing
 `profile.mobileprovision` plus `entitlements.plist`, then
@@ -1418,6 +1428,20 @@ password is prompted for and stored in the OS credential store;
 `IMPRESARIO_APPLE_P12_PASSWORD` is for headless runs only.
 `impresario apple signing verify` signs a product set offline.
 See `docs/SIGNING.md` and `agents/apple/README.md` for the full commands.
+
+**Current Apple session state (2026-12-21):** the stored Apple session and
+profiles were renewed with the PR #130 CI artifact: SMS was refused by Apple,
+a trusted-device 2FA code completed `account login --force` (exit 0), and
+`account status --online` verified the session (developer token expires
+`2027-12-21T12:44:43Z`). The `default` tvOS profiles for the Apple TV were
+renewed through `2026-12-28T12:45:43Z`-`:45Z` and the `ios-523d45d` profiles
+for the iPhone through `2026-12-28T12:46:25Z`-`:28Z`, both identities reused.
+Apple TV `appletv` then passed `device check`, device-first inspector attach
+(29 nodes rev 1, layer `a`, 1920x1080 PNG 2,871,357 bytes) and the live
+browser-shell pass 10/10, then detached. iPhone `192.168.93.14` was
+unreachable (ICMP host unreachable, TCP 49152 closed), so iOS/SpringBoard
+validation remains open. Free-team profiles need renewal again by
+`2026-12-28`. See `docs/STATUS.md` and `agents/apple/README.md`.
 
 Building the payload on a Mac (optional; CI produces the same unsigned apps):
 

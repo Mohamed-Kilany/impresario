@@ -199,6 +199,18 @@ impresario account status
 impresario account logout
 ```
 
+**Current status (2026-12-21):** the interactive `account login --force`
+renewal succeeded when GrandSlam was reachable (SMS refused by Apple,
+trusted-device 2FA accepted; exit 0), and `account status --online` verified
+the session (developer token expires `2027-12-21T12:44:43Z`). The `default`
+tvOS profiles were renewed through `2026-12-28T12:45:43Z`-`:45Z` and the
+`ios-523d45d` profiles through `2026-12-28T12:46:25Z`-`:28Z`, reusing both
+identities. Apple TV `appletv` passed `device check`, device-first inspector
+attach and the live browser-shell pass 10/10; iPhone `192.168.93.14` was
+unreachable so iOS/SpringBoard remains open. Free-team profiles need renewal
+again by `2026-12-28` with `impresario apple signing provision`; see
+`docs/STATUS.md`.
+
 ## 3. Configure a device and run
 
 ```yaml
@@ -309,7 +321,10 @@ Bonjour is available, and prints its addresses in the device log.
   `impresario`, and saved the record under the device UDID; the later hardware
   runs reused that machine-global record.
 * The free-team Apple ID login/2FA completed on 2026-10-28 (I-156); the
-  optional paid-team API-key path remains unexercised.
+  optional paid-team API-key path remains unexercised. On 2026-12-21 the
+  session and tvOS/iOS profiles were renewed again (trusted-device 2FA;
+  profiles expire 2026-12-28), and Apple TV passed `device check` plus the
+  live browser-shell pass; iPhone remained unreachable (see §2.5).
 
 ## 7. Troubleshooting
 
@@ -323,5 +338,6 @@ Bonjour is available, and prints its addresses in the device log.
 | agent port already in use | the port is allocated dynamically; if a firewall blocks the ephemeral range, allow the host and Apple TV to reach each other |
 | `UNSUPPORTED_ACTION … tvos-only / ios-only` | platform gap by design; see `docs/PARITY.md` |
 | `clear_app_data` warns the reinstall is unavailable | give the app a signed `package` and `id` (see §4) |
-| profile expired | generate new profiles for the current bundle ids and re-import the signing set |
+| profile expired | generate new profiles for the current bundle ids with `impresario apple signing provision` (renew the session with `account login --force` first if needed) and use/import the signing set; free-team profiles last about 7 days |
 | Apple ID login not stored | `impresario account status`; log in with trusted-device or SMS 2FA |
+| login fails: `Failed to send initial login request` / TLS `UnexpectedEof` | GSA closed the connection (intermittent edge connectivity seen 2026-12-21; a login succeeded once GSA was reachable); retry `impresario account login --force` when reachable and do not delete/reset `anisette.bin` (sessions are pinned to that identity, PR #128) |

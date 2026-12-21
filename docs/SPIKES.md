@@ -1,5 +1,9 @@
 # Feasibility spikes — TASK-2 phase 0
 
+> Historical record: these are the completed Phase-0 feasibility spikes kept
+> for decision provenance (`S-1`..`S-8`). Current status and open work are in
+> `docs/STATUS.md`, `REMAINING-TASKS.md` and `INSPECTOR.md`.
+
 Time-boxed spikes for the capabilities TASK-2 §6/§7 must replace or build. Every
 spike closes with a **go/no-go**, the **ladder rung** it lands on (§6.0) and the
 `I-nn` decision that records it. A failed spike triggers the fallback ladder,
