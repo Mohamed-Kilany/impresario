@@ -1,59 +1,90 @@
 # Status
 
-Current development status, per component. Updated at every phase boundary.
-"Verified" means an automated check (test or command) ran successfully in this
-repository on this machine (Windows 11, Rust stable 1.94.x). Phase 5 closed
-2026-10-23; Phase 6 (native webOS/Tizen transports, packaging and Tizen
-signing) closed the same day on fixture/replay evidence, with TV hardware
-acceptance explicitly deferred. TASK-3 playback probes were implemented on
-2026-10-25 on fixture/replay evidence (web connector, Android and Apple agent
-packages, SDKs). On 2026-10-29 the native webOS and Tizen transports installed,
-launched and drove the shared 105-step TV stub on real LG and Samsung TVs,
-including the `Player => Video Playing` probe. On 2026-11-04 the Apple TV ran
-the deeper media probes (`Showing` coverage/decoded, `Player` position/
-duration/muted/resolution, and honest decoder/DRM unverifiable results). The
-Android hardware probe path remains fixture-only; the iPhone now runs the
-transport, inspector and the full stub suite over Wi-Fi, including its
-`Player => Video Playing` check.
+Current development status and dated verification records. Last updated
+2026-12-21.
 
-Hardware access changed on 2026-10-25: a Samsung Tizen TV, an LG webOS TV and
-an Apple TV are reachable on the LAN. Tizen completed `device check` (SDB
-handshake without an AUTH challenge, capabilities, DUID and app list); the LG
-TV serves its Developer Mode key. On 2026-10-29 the LG Developer Mode
-passphrase was supplied for the session and a Samsung-issued Tizen profile was
-created, so both TVs now run the native transports end to end. The Apple TV has a
-proven physical tvOS path: signed Impresario Agent/stub/UI-test bundles
-installed with a pure-Rust RemotePairing/RSD/AFC pipeline, the UI test passed
-under XCUITest, and a real gRPC `Handshake` + `Shutdown` completed on port
-50062 (I-150). On 2026-10-27 the full 105-step stub play passed on the same
-Apple TV (`run 20261027-063121-00d6`, 6m37s, 13 screenshots; A3.3). On
-2026-10-28 an ordinary actual-agent run without the stub also passed on that
-device with the long ids (`run 20261028-060832-b7cc`, 2/2 steps, 59.6 s;
-`agent-host.png`). The same path is in the product `AppleTransport` and passed
-`impresario device check`; pure-Rust Apple development provisioning is
-implemented (I-153): an interactive `account login` + `signing provision` path
-and an unattended App Store Connect API-key path. On 2026-10-28 the free-team
-live Apple ID login/2FA completed, short-ID tvOS profiles were provisioned
-(host/runner/nested, plus opt-in stub; expiry `2026-11-04`), the portal device
-was renamed `impresario`, and the ordinary no-stub short-ID host run passed
-(`run 20261028-100103-b9ab`, 2/2 steps, 35.4 s, `agent-host-shortid.png`). The
-full short-ID 105-step stub play also passed (`run 20261028-110828-b477`,
-105/105, 5m51s, 13 screenshots), and an ordinary no-stub run re-passed after it
-(`20261028-112028-80fd`, 2/2, 34.9 s). The long-id run remains the earlier
-105-step P0 evidence. Live API-key provisioning remains unverified (paid-team
-optional).
-On 2026-10-29 the LG webOS TV passed the shared 105-step stub play
-(`20261029-082618-7cc3`, 27.1 s) and the Samsung Tizen TV passed the same play
-(`20261029-082529-96bd`, 30.8 s), both with the `Player => Video Playing`
-probe. The LG run installed `com.impresario.stub` 1.0.2 and then updated it to
-1.0.3; the Tizen run used a Samsung-issued, DUID-bound profile created without
-Tizen Studio. The deeper media probes are now hardware-exercised on the Apple
-TV (the media portion of HD-1) and player-state is hardware-verified on
-LG/Tizen; the Android hardware probe path, Android USB and a fresh
-four-device matrix remain open, while the iOS path now has physical evidence
-for the transport, inspector and the 107-step suite. Reachability alone closes
-no HD item; the 2026-10-29 runs are native install/launch/CDP and player-state
-probe acceptances.
+`AGENTS.md` "Current state"/"Next" is the short operational summary;
+`INSPECTOR.md` is the Element Inspector single source of truth;
+`REMAINING-TASKS.md` tracks open non-inspector work by ID; `docs/DECISIONS.md`
+holds every deliberate decision/deviation (`D-nn`/`I-nn`). Sections below are
+dated records kept as evidence, with newer work near the top and older records
+kept as history. "Verified" means the stated command or device run actually
+took place; CI is the only authoritative Rust build/test gate, and device
+validation uses downloaded CI artifacts, never local builds. Unverifiable or
+unrun checks stay `unverifiable`/not claimed.
+
+## Current gaps at a glance (2026-12-21)
+
+- **Apple:** the stored Apple ID session is rejected by Apple (developer error
+  1100) and the tvOS/iOS signing profiles expired `2026-12-20T10:12:56Z`.
+  PR #128 fixed millisecond token-expiry parsing and pinned sessions to the
+  anisette identity; PR #130 normalized the GrandSlam `X-Mme-Client-Info`
+  macOS token (`<macOS;...>` -> `<Mac OS X;...>`) and its CI artifact verified
+  the header. Live login attempts on 2026-12-21 still failed at the network
+  layer (GSA TLS close / `Failed to send initial login request`; probes saw
+  intermittent HTTP 200 vs `RemoteDisconnected`). Renew with interactive
+  `impresario account login --force` when GSA is reachable, then
+  `impresario apple signing provision`; Apple browser-shell, iOS/SpringBoard
+  and Apple profile checks remain blocked (`RD-7`, `INS-R15`, `A-R4`).
+- **Inspector:** live device-first/browser-shell passes exist for Android TV,
+  Android phone, Tizen, LG webOS and Flutter web (2026-12-18-21). Remaining
+  `INS-R15` checks: Apple browser-shell/iOS/SpringBoard, Tizen real cross-app
+  re-attach (YouTube `0 debug` fails; alias reattach passes after an SDB
+  retry), and a real second webOS app (`browser` returned 0 CDP page targets).
+  Inspector backlog: `INS-R1` (iOS Layer B), `INS-R7` (native WebView
+  bridges), `INS-R11`, `INS-R13`, `RD-7`; see `INSPECTOR.md` §7-§8.
+- **Other deferred/open items:** `T2-R4` (clean-VM), `T3-R3` (iOS local-network
+  prompt), `T3-R5` (FairPlay/DRM asset), `T3-R6` (streaming journey),
+  `T3-R7` (four-device matrix), `T3-R8` (Android USB), `T3-R9` (managed
+  Chromium on Linux/macOS), `T3-R10` (paid-team API key), `HD-2`/`HD-5`/`HD-6`/
+  `HD-8`, and local `ai/` stack device evidence `AI-D1`..`AI-D6`.
+- **Security:** open `SEC-R3` (setup-swift v3 GPG import), `SEC-R4` (rsa 0.9.10
+  / Dependabot #31) and `SEC-R5` (curve25519-dalek 4.1.3); `.cargo/audit.toml`
+  allowlists only RUSTSEC-2026-0620 and RUSTSEC-2023-0071. SEC-R1/SEC-R2 are
+  closed; the Rust advisory audit and full editor npm audit run in CI.
+- **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
+  shipped unverified; the stable proptest never-panics suite runs in CI.
+
+## Apple GrandSlam client-info fix and login attempt (2026-12-21, PR #130)
+
+`crates/impresario-apple-auth` now normalizes Apple's `X-Mme-Client-Info`
+macOS token from `<macOS;...>` to `<Mac OS X;...>` (`normalize_apple_client_info`
+in `anisette/mod.rs`, applied in remote v3 `get_client_info` and
+`GrandSlam::base_headers`; `URL_BAG_CLIENT_INFO` updated). PR #130 merged as
+`bb3ad63`; PR CI run `50795379823` passed all jobs. The downloaded CI Windows
+artifact (`target/device-setup/windows-pr130/impresario.exe`, SHA256
+`D690CB441698C9D12C5E22C654274DCEFC5DB73DFBE14B16270155BF3A6F1583`) contains
+`<Mac OS X;27.0;26A5378j>` (3 occurrences, 0 of the old constant).
+
+A live interactive login with that CI artifact exited 1 after ~24 s with
+`Failed to send initial login request` (`grandslam.rs:163`; reqwest/hyper
+`UnexpectedEof`: peer closed connection without sending TLS `close_notify`).
+Three scoped Rust probe attempts failed the same way; Python probes in the
+evidence directory saw mostly `RemoteDisconnected`/timeouts with occasional
+HTTP 200 for both normalized and minimal headers, indicating intermittent GSA
+edge connectivity from this host rather than header spelling. **No live login
+success is claimed.** The stored session still returns developer error 1100 and
+the profiles still expired `2026-12-20T10:12:56Z`; evidence is in the ignored
+`target/device-setup/live-20261221b/evidence/apple-login-pr130/`. Next: retry
+`impresario account login --force` when GSA is reachable, verify
+`account status --json`/`--online`, then `impresario apple signing provision`
+and the Apple browser-shell/iOS checks.
+
+## Documentation refresh (2026-12-21)
+
+Audited all first-party Markdown and its link graph: the only broken relative
+link was `crates/impresario-apple-auth/UPSTREAM-README.md` -> upstream
+`examples/minimal/` (now a provenance note and plain upstream path). Rewrote
+`README.md` for the current architecture/features/requirements/commands and
+updated `IMPRESARIO.md`, `REMAINING-TASKS.md` (open IDs retained; completed
+rows compacted and stale session log removed, evidence preserved here and in
+git history), this file, `docs/CLI.md`, `docs/DEVICES.md`, `docs/THIRD_PARTY.md`,
+`INSPECTOR.md`, `AGENTS.md`, `.github/SECURITY.md`,
+`.github/pull_request_template.md` and `editors/vscode/README.md` (Node 24+).
+Normative specs (`TASK*.md`) and the append-only decision log were left intact.
+Verification: relative-link check, documented-command spot checks against the
+PR #130 CI artifact (`workspace new --example` + `fmt` + `validate` + dry-run),
+and `git diff --check`; CI is the final gate.
 
 ## Device-first inspector and system actions (2026-12-12)
 
@@ -1335,7 +1366,11 @@ limits, and CodeQL only cancels PR runs so default-branch analyses finish.
 The cancelled Rust analyses had surfaced as a code-scanning configuration
 error; the latest analyses on `master` report no error.
 
-## Current priority and parked work (2026-11-04)
+## Historical priority log (2026-11-04) - archived
+
+Historical development log kept for evidence. Current priorities and open gaps
+are the top summary, `AGENTS.md` "Next"/"Current state", `REMAINING-TASKS.md`
+and the newer dated sections above.
 
 The breaking 1.0.0 pre-release is merged to `master` and its final code CI is
 green (see the 1.0.0 section below). The 2026-10-29 TV hardware window closed
@@ -2063,7 +2098,11 @@ the missing DSL/CLI/DEVICES/ERRORS documentation. No device schema, product
 version, launcher asset or `Platforms:` act behavior changed. The same history
 carries the physical-tvOS work.
 
-## Environment constraints
+## Environment constraints (historical snapshot, 2026-11-04)
+
+Host remains Windows with no local Xcode; CI is the Rust gate and current
+device/CI evidence is in the dated sections above. The constraints below are
+the snapshot recorded on 2026-11-04.
 
 - Host: Windows. No local Xcode. `Apple Xcode` compiles the unsigned Xcode
   targets on GitHub's hosted `macos-15` runner; it does not execute them.
@@ -2270,6 +2309,11 @@ still state the limits, and no command reports success for an unverified path.
 
 ## Known gaps and risks
 
+The numbered notes below preserve dated closure records and earlier
+hosted-runner constraints; many are closed or historical. Current open gaps are
+summarized at the top of this document, in `REMAINING-TASKS.md` and in
+`INSPECTOR.md` §8.
+
 Items 8, 9 and 11 were closed on 2026-10-20; they stay in place, clearly
 marked, so the numbers used elsewhere remain stable.
 
@@ -2288,7 +2332,12 @@ marked, so the numbers used elsewhere remain stable.
    playback passed on tvOS and iPhone on 2026-11-16; iOS hardware and the fresh
    DDI mount are also verified, so only the one-time local-network prompt and
    iOS hook/decoder evidence remain unverified (`agents/apple/README.md`,
-   `docs/DEVICES.md` §3.3) and HD-1.
+   `docs/DEVICES.md` §3.3) and HD-1. **Current blocker (2026-12-21):** the
+   stored Apple session is rejected (developer error 1100) and the tvOS/iOS
+   profiles expired `2026-12-20T10:12:56Z`; PR #130 normalized GrandSlam
+   client info but live login attempts failed at GSA with TLS closes
+   (`Failed to send initial login request`). Renewal awaits interactive
+   `impresario account login --force` when GSA is reachable.
 2. Phase 0 spike 2 (NIO gRPC in XCUITest): **verified on hardware** on
    2026-10-26/27 through the direct outer-RSD XCUITest path; `testServe()`
    served NIO gRPC and the 105-step play drove it. D-18 remains an unused

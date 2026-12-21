@@ -16,8 +16,11 @@ It is deliberately small: Flutter plus the Dart SDK, no other dependencies.
 > Impresario host adapter (INS-6.2) consumes the loopback bridge with Layer A
 > fallback. Opt-in widget enrichment (INS-6.3) adds widget type, key and debug
 > source location to snapshot nodes. The visual fallback (INS-6.4) is not part
-> of this package, and on-device Layer B acceptance is still pending hardware.
-> See `docs/FLUTTER.md` for the host-side endpoint and forwarding settings.
+> of this package. Android Layer B acceptance passed on a Galaxy A51 on
+> 2026-12-02 and Flutter web Layer A host-browser acceptance passed on
+> 2026-12-18; iOS Layer B acceptance remains pending (the installed release
+> build cannot be rebuilt). See `docs/FLUTTER.md` for the host-side endpoint
+> and forwarding settings.
 
 ## Requirements
 

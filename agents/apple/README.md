@@ -199,6 +199,18 @@ impresario account status
 impresario account logout
 ```
 
+**Current status (2026-12-21):** the stored session returns Apple developer
+error 1100 and the `default` tvOS/iOS profiles expired `2026-12-20T10:12:56Z`.
+Renew when GrandSlam is reachable with
+`impresario account login --force` (password/2FA stay in the terminal), then
+`impresario apple signing provision --name default --platform tvos` (add
+`--with-stub` only when stub plays are wanted). PR #128 fixed millisecond
+token-expiry parsing and pinned sessions to the anisette identity; PR #130
+normalized `X-Mme-Client-Info` to `<Mac OS X;...>`, but live login attempts on
+2026-12-21 still failed at the GSA network layer (`Failed to send initial login
+request`, TLS `UnexpectedEof`). No renewal is claimed yet; see
+`docs/STATUS.md`.
+
 ## 3. Configure a device and run
 
 ```yaml
@@ -309,7 +321,9 @@ Bonjour is available, and prints its addresses in the device log.
   `impresario`, and saved the record under the device UDID; the later hardware
   runs reused that machine-global record.
 * The free-team Apple ID login/2FA completed on 2026-10-28 (I-156); the
-  optional paid-team API-key path remains unexercised.
+  optional paid-team API-key path remains unexercised. The current stored
+  session is rejected (developer error 1100) and profiles expired on
+  2026-12-20; renewal is pending a reachable GrandSlam login (see §2.5).
 
 ## 7. Troubleshooting
 
@@ -323,5 +337,6 @@ Bonjour is available, and prints its addresses in the device log.
 | agent port already in use | the port is allocated dynamically; if a firewall blocks the ephemeral range, allow the host and Apple TV to reach each other |
 | `UNSUPPORTED_ACTION … tvos-only / ios-only` | platform gap by design; see `docs/PARITY.md` |
 | `clear_app_data` warns the reinstall is unavailable | give the app a signed `package` and `id` (see §4) |
-| profile expired | generate new profiles for the current bundle ids and re-import the signing set |
+| profile expired | renew the session when needed (`impresario account login --force`), then generate new profiles for the current bundle ids with `impresario apple signing provision` and use/import the signing set |
 | Apple ID login not stored | `impresario account status`; log in with trusted-device or SMS 2FA |
+| login fails: `Failed to send initial login request` / TLS `UnexpectedEof` | GSA closed the connection (intermittent edge connectivity seen 2026-12-21); retry `impresario account login --force` when reachable and do not delete/reset `anisette.bin` (sessions are pinned to that identity, PR #128) |

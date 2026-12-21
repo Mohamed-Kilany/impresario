@@ -275,6 +275,16 @@ under `~/.impresario/apple/`. The password is entered interactively with
 state are AES-256-GCM blobs; the 32-byte key lives in the OS credential store
 under service `impresario.apple`.
 
+**Current state (2026-12-21):** the stored session is rejected by Apple
+(developer error 1100) and the `default` tvOS/iOS profiles expired
+`2026-12-20T10:12:56Z`. PR #128 fixed millisecond expiry parsing and pinned
+sessions to the anisette identity; PR #130 normalized the macOS
+`X-Mme-Client-Info` header (`<Mac OS X;...>`) but live login attempts on
+2026-12-21 failed at the GSA network layer (`Failed to send initial login
+request`, TLS `UnexpectedEof`). Retry `impresario account login --force` when
+GrandSlam is reachable, then `impresario apple signing provision`; no renewal
+is claimed yet. See `docs/STATUS.md`.
+
 2FA accepts either a trusted-device code or an SMS code. The default is
 `--two-factor auto`, which tries an SMS-capable trusted number first and falls
 back to a trusted device; `--two-factor device|sms|ask` and
@@ -487,6 +497,13 @@ clear-readback race at step 24; the immediate rerun passed. A following
 ordinary no-stub run re-passed (`20261028-112028-80fd`, 2/2, 34.9 s), with no
 stub selected, and the `impresario apple restart` recovery command is
 available if a killed run wedges testmanagerd.
+
+Current renewal state (2026-12-21): the stored session returns error 1100 and
+the profiles expired `2026-12-20T10:12:56Z`; PR #128 fixed expiry parsing and
+anisette identity pinning and PR #130 normalized the macOS client-info header,
+but live login attempts on 2026-12-21 failed at the GSA network layer. Retry
+`impresario account login --force` then `impresario apple signing provision`
+when reachable; no renewal is claimed yet.
 
 The physical P0 run `20261027-063121-00d6` used the **long** tvOS bundle ids
 and profiles created outside this new flow; it remains the earlier 105-step

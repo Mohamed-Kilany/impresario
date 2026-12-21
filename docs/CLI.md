@@ -480,7 +480,7 @@ a directory is packaged into the cache, while an `.ipk` is validated first.
 webOS connects over SSH and queries deviceInfo/listApps; Tizen reads SDB
 capabilities, DUID and app list. Both are read-only (no install, launch or
 sign) and print warnings for luna/SDB/profile problems; see `docs/DEVICES.md`
-§1.3/§1.4 for setup and the deferred hardware runbooks.
+§1.3/§1.4 for setup and the hardware runbooks.
 
 ### webOS passphrase (global)
 
@@ -528,9 +528,18 @@ stored `spd` + anisette state with `status --online`; re-login is only needed if
 Apple invalidates the underlying session. `logout` removes both encrypted
 files and the key.
 
-The flow and store are covered by offline unit tests; a live Apple login and
-2FA were not exercised yet (I-151), so treat the wizard as implemented and
-tested, not Apple-verified.
+The flow and store are covered by offline unit tests, and a live free-team
+Apple ID login with 2FA completed on 2026-10-28 (see `docs/STATUS.md`).
+Paid-team App Store Connect API-key provisioning remains unexercised
+(`T3-R10`). As of 2026-12-21 the stored session is rejected by Apple
+(developer error 1100) and the tvOS/iOS signing profiles expired
+(`2026-12-20T10:12:56Z`), so renew with an interactive
+`impresario account login --force` and `impresario apple signing provision`
+when GrandSlam is reachable. PR #130 normalized the macOS
+`X-Mme-Client-Info` token to `<Mac OS X;...>` and its CI artifact verified the
+header, but live login attempts on 2026-12-21 failed at the network layer
+(`Failed to send initial login request` after GSA closed the TLS connection),
+so renewal is not yet complete.
 
 ## Impresario Agent for Apple (global setup)
 
@@ -904,8 +913,9 @@ reports a `job_id`.
 ## Element inspector
 
 `impresario inspector` starts the live element inspector on its own port. It
-holds the interactive device lease itself and talks to the connector's additive
-unary `Inspector` RPCs, so it never needs a second device connection:
+holds the interactive device lease itself and talks to the executor's additive
+unary `Inspector` RPCs (the connector for web/webOS/Tizen, the Android agent
+and the Apple agent), so it never needs a second device connection:
 
 ```powershell
 impresario inspector                       # http://127.0.0.1:7311/
@@ -941,9 +951,10 @@ Safety and limits:
   surfaces return a structured degradation; there is no jailbreak/root path.
   The per-platform matrix and limits are in `INSPECTOR.md` §5.
 - `inspector.enabled` is reserved for resident auto-start; v1 starts the
-  inspector explicitly. Real-device latency acceptance is deferred with the
-  other hardware checks; `inspector bench` measures the hardware-free core
-  pipeline (prune, diff, apply, compact, serialize) and records payload sizes.
+  inspector explicitly. Live device acquisition and browser-shell evidence is
+  recorded in `INSPECTOR.md` §11; `inspector bench` measures the hardware-free
+  core pipeline (prune, diff, apply, compact, serialize) and records payload
+  sizes.
 - Scene authoring only accepts paths inside the workspace, refuses stale base
   revisions, and requires `confirm` for cell replacement.
 

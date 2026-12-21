@@ -28,9 +28,10 @@ SDKs, the VS Code extension and the inspector server.
 
 Out of scope: vulnerabilities in third-party devices or vendor apps that
 Impresario only drives, and findings that require a modified local build with no
-security impact on a supported configuration. Dependency advisories already
-tracked as SEC-R1 to SEC-R5 in `REMAINING-TASKS.md` are handled through that
-process; report a new one if you believe it is exploitable in Impresario.
+security impact on a supported configuration. Dependency advisories are tracked
+in `REMAINING-TASKS.md` (SEC-R3 to SEC-R5 open; SEC-R1 and SEC-R2 closed, with
+audits enforced in CI) and are handled through that process; report a new one
+if you believe it is exploitable in Impresario.
 
 ## Response
 

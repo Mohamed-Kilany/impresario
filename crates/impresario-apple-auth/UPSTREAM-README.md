@@ -1,5 +1,10 @@
 # isideload
 
+> Provenance note: this is the upstream `isideload` README retained with the
+> vendored `auth`/`anisette`/`dev`/`util` subset under `src/`. Relative paths
+> such as `examples/minimal` refer to the upstream repository and are not
+> vendored here; see `LICENSE` and the crate `Cargo.toml` for the local subset.
+
 [![Build isideload](https://github.com/nab138/isideload/actions/workflows/build.yml/badge.svg)](https://github.com/nab138/isideload/actions/workflows/build.yml)
 
 A Rust library for sideloading iOS applications using an Apple ID. Used in [CrossCode](https://github.com/nab138/CrossCode) and [iloader](https://iloader.app).
@@ -8,7 +13,7 @@ A Rust library for sideloading iOS applications using an Apple ID. Used in [Cros
 
 **You must call `isideload::init()` at the start of your program to ensure that errors are properly reported.** If you don't, errors related to network requests will not show any details.
 
-A full example is available is in [examples/minimal](examples/minimal/).
+A full example is available in the upstream repository at `examples/minimal`.
 
 ## TODO
 

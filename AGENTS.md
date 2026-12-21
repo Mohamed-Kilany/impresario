@@ -92,6 +92,9 @@ npm test             # unit + extension host; CI runs it under xvfb-run
 npm run build:wasm   # requires the wasm32-unknown-unknown target
 ```
 
+`@vscode/test-electron` 4 requires Node 24+ (CI uses Node 24 for the `editor`
+job; the inspector SPA/UI job uses Node 22).
+
 ### Native agents and SDKs
 
 - Android: `cd agents/android && gradle --no-daemon test`, then
@@ -198,8 +201,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
-- `docs/STATUS.md`'s "Current priority and parked work (2026-11-04)" header is
-  old; newer dated sections and git history are more current.
+- `docs/STATUS.md` keeps dated verification records; the top summary,
+  `INSPECTOR.md` §11 and this file's "Current state" hold the current status.
+  The older "Historical priority log" section is archived evidence.
 
 ## Environment and device rules
 
@@ -207,9 +211,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `grep`). Hardware evidence and some scripts are PowerShell-based. Per-platform
   setup and exact hardware commands live in `docs/DEVICES.md`; use those instead
   of inventing ADB/Xcode/SDB steps.
-- This pass validates **Tizen only**, against the real STC TV app; no LG device
-  commands. Tizen key events are correlated and wait for the device reply under
-  a 20 s budget — never fire-and-forget. Tizen prepare must stop the app
+- Validate only the platform(s) a pass claims, using the CI artifacts and
+  runbooks in `docs/DEVICES.md`; record their run ID and SHA256 before the pass.
+  Tizen key events are correlated and wait for the device reply under a 20 s
+  budget — never fire-and-forget. Tizen prepare must stop the app
   (`0 was_kill`) before `0 debug`.
 - Tizen `app check` / install / uninstall is blocked by the missing Samsung
   signing profile (`IMP-SIGN-002`) and the STC TV `.wgt`. Do not claim those.
@@ -224,6 +229,31 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-21)
 
+- **Apple GrandSlam client-info fix and docs refresh (2026-12-21, PR #130
+  merged `bb3ad63`):** `normalize_apple_client_info` rewrites Apple's
+  `<macOS;...>` token to `<Mac OS X;...>` in `X-Mme-Client-Info` (remote v3
+  anisette client info and `GrandSlam::base_headers`; `URL_BAG_CLIENT_INFO`
+  updated). PR CI run `50795379823` passed all jobs. The downloaded CI Windows
+  artifact (`target/device-setup/windows-pr130/impresario.exe` SHA256
+  `D690CB441698C9D12C5E22C654274DCEFC5DB73DFBE14B16270155BF3A6F1583`) contains
+  `<Mac OS X;27.0;26A5378j>` (3 occurrences, 0 old constant). A live login with
+  that artifact still failed after ~24 s at `grandslam.rs:163` (`Failed to send
+  initial login request`; reqwest/hyper `UnexpectedEof`: peer closed connection
+  without sending TLS `close_notify`). Three scoped Rust probes failed the same
+  way; Python probes saw mostly `RemoteDisconnected`/timeouts with occasional
+  HTTP 200 (including normalized/minimal headers), indicating intermittent GSA
+  edge connectivity from this host rather than header spelling. No login success
+  is claimed: the stored session still returns Apple developer error 1100 and
+  the tvOS/iOS profiles expired `2026-12-20T10:12:56Z`. Evidence:
+  `target/device-setup/live-20261221b/evidence/apple-login-pr130/` (ignored).
+  Documentation refresh: rewrote `README.md`; updated `IMPRESARIO.md`,
+  `REMAINING-TASKS.md`, `docs/STATUS.md` (top summary and archived historical
+  labels), `docs/CLI.md`, `docs/DEVICES.md`, `docs/THIRD_PARTY.md`,
+  `INSPECTOR.md` current state, `.github/SECURITY.md`,
+  `.github/pull_request_template.md`, `editors/vscode/README.md` (Node 24+) and
+  the `UPSTREAM-README.md` link/note; completed rows and stale logs were moved
+  to compact records/pointers without dropping referenced IDs. Verified with a
+  relative-link check and `git diff --check`; CI is the gate.
 - **Apple session identity fix (2026-12-21, PR #128 merged `42cf08e`,
   I-250):** `TokenRecord::expires_at_unix` decodes Apple's millisecond
   `expiry` values (the stored `1828692517768` now reports
@@ -804,8 +834,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `ec6d393`), the connector scroll/fixture wait fix (#116 `4d69c31`), zip
   9.10.0 (#118 `da28125`), quick-junit 0.9.0 (#119 `1f5b270`), mdns-sd
   0.23.1 (#121 `0c16e61`), the legacy webOS SSH fallback (#126 `0047253`,
-  I-249) and the Apple session expiry/anisette identity fix (#128
-  `42cf08e`, I-250) are merged on `master`; the TypeScript 7.1.2 PR
+  I-249), the Apple session expiry/anisette identity fix (#128 `42cf08e`,
+  I-250), the Apple GrandSlam client-info normalization (#130 `bb3ad63`) are
+  merged on `master`, and the documentation refresh is in its own PR; the
+  TypeScript 7.1.2 PR
   #117 and ureq 3.6.0 PR #122 were closed with TypeScript major and major
   `ureq` updates ignored (I-247/I-248), and the release workflow now covers
   Linux, the VS Code VSIX, the Android hook AAR and the web/Flutter/Apple SDK
@@ -823,9 +855,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   webOS app content switch (`stub-alt` re-attach passes; `browser` had 0 CDP
   page targets), and the browser-shell pass on Apple (blocked by expired tvOS
   profiles and an expired stored Apple session; PR #128 fixed expiry parsing
-  and anisette identity pinning, but the current stored session still returns
-  developer error 1100, so renewal needs interactive
-  `impresario account login --force`).
+  and anisette identity pinning; PR #130 normalized GrandSlam client info, but
+  the current stored session still returns developer error 1100 and 2026-12-21
+  login attempts failed at the network layer, so renewal needs an interactive
+  `impresario account login --force` when GSA is reachable).
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile gap (`IMP-SIGN-002`, no install/uninstall claim) still
@@ -842,8 +875,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   switch, and Apple browser-shell/iOS/SpringBoard after renewing the tvOS
   signing profiles (expired `2026-12-20T10:12:56Z`) and re-authenticating the
   expired stored Apple account (`account login --force`; PR #128 fixed
-  millisecond expiry parsing and anisette identity preservation, so this is
-  the one remaining login for the current stored session). Retry
+  millisecond expiry parsing and anisette identity preservation and PR #130
+  normalized the macOS client-info header, so retry the interactive login when
+  GrandSlam is reachable; 2026-12-21 attempts failed with TLS closes). Retry
   setup-swift v3 when upstream fixes its GPG import, and clear the SEC-R4/
   SEC-R5 upstream blockers (including rsa #31) before removing any Dependabot
   ignore or audit allowlist entry.
