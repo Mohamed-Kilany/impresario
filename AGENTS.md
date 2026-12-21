@@ -222,8 +222,36 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-20)
+## Current state (last updated 2026-12-21)
 
+- **Live Tizen/Android TV validation (2026-12-21):** the CI Windows artifact
+  from master run `50659615895` at `d46b3c0` (`impresario.exe` SHA256
+  `38397E1E...C90BA8`, `impresario-connector.exe` SHA256
+  `404C6248...C594B3`) and the same run's Android agent APKs (refresh-installed
+  after removing differently signed stale packages) validated two TVs; no
+  local build was used. Tizen `samsung-tv` (`192.168.93.17`) recovered after SDB
+  auth drops and attached STC TV (`aMu5lvXNXE.JawwyTV`, 99 nodes rev 5 settled,
+  1920x1080 PNG 1,978,680 bytes). Cross-app re-attach still failed: `/api/app
+  youtube` returned 409 `APP_SWITCH_REQUIRES_ATTACH`; `/api/attach` with
+  `youtube` returned 503 SDB `os error 10054`, then 503 `early eof` after a
+  `device check`; `stc-tv` recovered after a `device check` and inspector
+  restart. The Tizen CDP channel later degraded intermittently (`UTF-8 encoding
+  error`, 0 nodes, screenshot 404 `NO_SCREENSHOT`). A live Playwright
+  browser-shell pass on the real SPA passed 10/10 checks (tabs/session,
+  locator `role=heading[name="My profile"]` count 1 unique visible stable e96,
+  filter, palette/theme, shortcuts, no dialogs/page errors; one expected 422
+  from the SPA's auto-resolve of `css=body:nth-of-type(1)`). Android TV
+  `androidtv` (`192.168.93.22`, STC TV `com.intigral.jawwytv`, 41 nodes rev 2,
+  `bridge_endpoint:127.0.0.1:57106`, screenshot 868,462 bytes) passed a 10/10
+  live Playwright browser-shell pass (`testid=jb_explore` count 1 unique visible
+  stable e33), input, notifications (53 nodes), Settings (50 nodes), in-session
+  `activate` in both directions and clean detach with the CI APKs. Apple TV
+  `appletv` (`192.168.93.19`) passed `device check` but inspector prepare failed
+  installing `com.impresario.agent` with `0xe8008015` because the signing
+  profiles expired `2026-12-20T10:12:56Z`; no Apple session/UI validation is
+  claimed. Evidence: `target/device-setup/live-20261221/evidence/` (ignored);
+  details in `INSPECTOR.md` §8.1 and `docs/STATUS.md`. Android's full
+  browser-shell gap is closed; RD-7/INS-R15 remain partial.
 - **Live three-TV validation (2026-12-20):** all three TVs were validated with
   CI artifacts only—the CI `72ade0d` Windows CLI/connector pair (SHA256
   `040E4AAE...5B92AF7D` / `A7156DB2...B00EE7DE`) plus the same run's Android
@@ -243,10 +271,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   (`192.168.93.22`, `com.intigral.jawwytv`): STC TV attach 41 nodes rev 3 with
   `bridge_endpoint:127.0.0.1:53391`, `testid=jb_explore` visible/stable, input,
   960x540 PNG screenshot, notifications (53 nodes rev 5), Settings (48 nodes
-  rev 9) and in-session `activate` all passed with the CI APKs. Device API/
-  session evidence only; Tizen's 2026-12-17 live Playwright pass remains the
-  only browser-shell run, and RD-7/INS-R15 stay partial. Evidence:
-  `target/device-setup/live-20261220/evidence/` (ignored); details in
+  rev 9) and in-session `activate` all passed with the CI APKs. That pass was
+  device API/session evidence only; the 2026-12-21 pass above adds the live
+  browser-shell runs on Tizen and Android TV, while RD-7/INS-R15 remain partial.
+  Evidence: `target/device-setup/live-20261220/evidence/` (ignored); details in
   `INSPECTOR.md` §8.1 and `docs/STATUS.md`.
 - **p256 0.14 migration (2026-12-20, PR #103):** `p256` moved from 0.13.2 to
   0.14.0, which uses the signature 3 / pkcs8 0.11 / spki 0.8 traits while
@@ -281,6 +309,34 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `50655284178`; merged as `ecaf1fa`, with master CI `50656698644` and CodeQL
   `50656698672` passing. No device was involved; SEC-R4 now only
   tracks rsa 0.9.10.
+- **Dependency updates (2026-12-21):**
+  - **russh 0.66.2 (PR #111, merged `d46b3c0`):** workspace `russh` moved
+    0.65.4 -> 0.66.2 keeping `default-features = false` with
+    `features = ["ring", "rsa", "flate2"]`; no source changes were required.
+    Includes the upstream certificate/agent lock security fixes. PR CI
+    `50658210071`, Dependency review `50658210093` and Rust advisories
+    `50658210113` passed; master CI `50659615895` and CodeQL `50659615877`
+    passed. No device involved.
+  - **test-electron 4.0.0 on Node 24 (PR #115, merged `59aa819`):**
+    `@vscode/test-electron` moved 3.1.0 -> 4.0.0 in `editors/vscode` (declares
+    `node >=24.5`) and the `editor` CI job moved `actions/setup-node` from 22
+    to 24; supersedes #110, which passed on Node 22 with an `EBADENGINE`
+    warning. PR CI `50659665244`, Dependency review `50659665236` and Rust
+    advisories `50659665196` passed; master CI `50738434486` and CodeQL
+    `50738434428` passed. No device involved.
+  - **notify 9.0.1 / notify-debouncer-full 0.8.0 (PR #113, merged `ec6d393`):**
+    the workspace `notify` dependency moved 8.2.0 -> 9.0.1 together with
+    `notify-debouncer-full` 0.7.0 -> 0.8.0, superseding #112 whose 0.8.0 bump
+    failed because direct `notify` 8.2 and debouncer's `notify` 9 exposed
+    incompatible `Watcher` traits. `Cargo.lock` drops old `notify` 8.2.0 and
+    `fsevent-sys` 4.1.0; no source changes were required. Local scoped
+    `cargo check -p impresario-master --lib --tests --locked --jobs 1` passed;
+    PR CI `50738476243`, Dependency review `50738476290` and Rust advisories
+    `50738476312` passed; merged as `ec6d393`. Master CI `50740012114`
+    attempt 1 failed only in `flutter_web_semantics_suite_raw_backend`
+    (`missing tappable child under wrapper`, an existing connector fixture
+    test outside the dependency-only change); attempt 2 passed, and CodeQL
+    `50740012203` passed. No device involved.
 - **rustls 0.23.49 stays on ring (2026-12-20, PR #109, merged `b6c7a25`,
   I-246, SEC-R3):** `rustls` moved
   0.23.46 -> 0.23.49 (only the `Cargo.lock` version/checksum), picking up the
@@ -599,10 +655,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   #103 p256 0.14.0 with the Tizen/App Store Connect API migration (`9ee0bd6`;
   see the p256 bullet above), followed by #107 (apple-codesign object features,
   `708a7eb`) and #108 (p384/p256 0.14, `ecaf1fa`); rustls 0.23.49 and its
-  ignore removal are I-246 (#109 `b6c7a25`). The only open Dependabot alert
-  is rsa #31 (`Cargo.lock`, RUSTSEC-2023-0071 via apple-codesign, idevice,
-  libadb and our direct 0.9 pin; alert re-checked 2026-12-14, medium, patched
-  in 0.10.0);
+  ignore removal are I-246 (#109 `b6c7a25`). On 2026-12-21 the open PRs merged
+  as #111 (`russh` 0.66.2, `d46b3c0`), #115 (`@vscode/test-electron` 4.0 on
+  Node 24, `59aa819`) and #113 (`notify` 9.0.1 / debouncer 0.8.0, `ec6d393`);
+  #110 and #112 were closed as superseded by #115 and #113. The only open
+  Dependabot alert is rsa #31 (`Cargo.lock`, RUSTSEC-2023-0071 via
+  apple-codesign, idevice, libadb and our direct 0.9 pin; alert re-checked
+  2026-12-14, medium, patched in 0.10.0);
   semver #36 in the editor lockfile was cleared by PR #87 on 2026-12-17. #45
   (`15a99a0`) keeps the normal Monday 06:00 UTC weekly schedule and 2-PR
   limit; #46 (`f79844a`) and #47 (`9acf60a`, serde) cleared the burst backlog.
@@ -644,29 +703,33 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   the VS Code 1.150 minimum (#96 `d435ee4`), the yaml-edit 0.3.6 migration
   (#97 `129433c`), the Flutter bridge host UI hint (#104 `72ade0d`), the
   Dependabot PRs #98–#103, the apple-codesign object-features PR (#107
-  `708a7eb`), the p384/p256 0.14 migration (#108 `ecaf1fa`) and the rustls
-  0.23.49 ring decision (#109 `b6c7a25`, I-246) are merged on `master`. This
-  docs update records the live three-TV validation, the dependency migrations
-  and their merge evidence while keeping the physical-device RD-7 / INS-R15
-  gaps open. The only intentionally untracked file remains
-  `logos/impresario-big.png`.
+  `708a7eb`), the p384/p256 0.14 migration (#108 `ecaf1fa`), the rustls
+  0.23.49 ring decision (#109 `b6c7a25`, I-246), russh 0.66.2 (#111
+  `d46b3c0`), test-electron 4.0/Node 24 (#115 `59aa819`) and notify 9 (#113
+  `ec6d393`) are merged on `master`. This docs update records the live
+  Tizen/Android TV validation and dependency merge evidence while keeping the
+  physical-device RD-7 / INS-R15 gaps open. The only intentionally untracked
+  file remains `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
   iOS/SpringBoard check, Tizen cross-app re-attach (current fail path and
-  recovery recorded above), webOS/Tizen re-attach check, and the full
-  browser-shell pass on Apple/Android; Flutter web Layer A host-browser live
-  URL switch is done above (web has no Layer B bridge).
+  recovery recorded above), webOS re-attach check, Android phone device-first
+  attach, and the browser-shell pass on Apple (blocked by expired tvOS
+  profiles; Tizen/Android live browser-shell passes are done, and Flutter web
+  Layer A host-browser live URL switch is done).
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile gap (`IMP-SIGN-002`, no install/uninstall claim) still
-  applies; `/api/screenshot` returned a valid 1920x568 PNG on 2026-12-20. The
-  2026-12-20 pass attached STC TV, verified input/locators and recovered
-  `stc-tv` after a failed YouTube re-attach; cross-app re-attach remains open.
-- **Next:** when hardware is reachable again, resume RD-7 and the remaining
-  INS-R15 checks on the CI Windows artifact: finish Tizen cross-app re-attach
-  (`browser`/`netflix` or a second app name bound to the STC TV id), webOS
-  re-attach, iOS/SpringBoard, and the browser-shell pass on Apple/Android.
-  Apple tvOS signing profiles expired `2026-12-20T10:12:56Z` and need renewal
-  first. Retry setup-swift v3 when upstream fixes its GPG import, and clear the
-  SEC-R4/SEC-R5 upstream blockers (including rsa #31) before removing any
-  Dependabot ignore or audit allowlist entry.
+  applies; `/api/screenshot` returned a valid 1920x568 PNG on 2026-12-20 and a
+  1920x1080 PNG (1,978,680 bytes) on 2026-12-21 before the CDP channel degraded
+  to `NO_SCREENSHOT`. The 2026-12-21 pass attached STC TV, completed a live
+  browser-shell pass and again recovered `stc-tv` after a failed YouTube
+  re-attach; cross-app re-attach remains open.
+- **Next:** with the devices reachable again, finish the remaining INS-R15
+  checks on CI Windows artifacts: Tizen cross-app re-attach (`browser`/`netflix`
+  or a second app name bound to the STC TV id), webOS re-attach, Android
+  phone device-first attach and Apple browser-shell/iOS/SpringBoard after
+  renewing the tvOS signing profiles (expired `2026-12-20T10:12:56Z`). Retry
+  setup-swift v3 when upstream fixes its GPG import, and clear the SEC-R4/
+  SEC-R5 upstream blockers (including rsa #31) before removing any Dependabot
+  ignore or audit allowlist entry.

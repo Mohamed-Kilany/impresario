@@ -17,7 +17,7 @@ facts only).
 | Crate | Version | License | Used for | Status |
 |---|---|---|---|---|
 | `yaml-edit` | 0.3.6 | Apache-2.0 | lossless YAML config editing (rowan syntax tree) | chosen - I-91, I-243 |
-| `chrono` | 0.4.45 | MIT OR Apache-2.0 | resident schedule arithmetic and host-local timestamps | chosen — I-169 |
+| `chrono` | 0.4.46 | MIT OR Apache-2.0 | resident schedule arithmetic and host-local timestamps | chosen — I-169; bumped in #62 |
 | `chrono-tz` | 0.10.4 | MIT OR Apache-2.0 | deterministic DST tests for schedules (dev-dependency only) | chosen — I-169 |
 | `toml_edit` | 0.25.17 | MIT OR Apache-2.0 | recorded fallback if `yaml-edit` rots | chosen as fallback — I-91 |
 | `ratatui` | 0.30.2 | MIT | TUI (snapshot-testable via `TestBackend`) | chosen, shipped — I-92/I-125 |
@@ -29,7 +29,9 @@ facts only).
 | `getrandom` | 0.4.3 | MIT OR Apache-2.0 | daemon socket token (OS CSPRNG) | chosen — I-126 |
 | `libc` | 0.2.190 | MIT OR Apache-2.0 | Unix pid liveness and daemon `setsid` (Unix-only dependency) | chosen — I-126 |
 | `keyring` | 4.2.0 | MIT OR Apache-2.0 | secrets: webOS Developer Mode passphrase keyed by device name, Tizen PKCS#12 passwords, resident webhook bearer tokens (Windows Credential Manager, macOS Keychain, Linux Secret Service) | chosen, shipped — I-99/I-141/I-160/I-171 |
-| `notify-rust` | 4.18.2 | MIT OR Apache-2.0 | native resident notification toasts (Windows WinRT, macOS notification center, Linux freedesktop D-Bus); toast actions open the report where supported | chosen — I-171 |
+| `notify-rust` | 4.19.0 | MIT OR Apache-2.0 | native resident notification toasts (Windows WinRT, macOS notification center, Linux freedesktop D-Bus); toast actions open the report where supported | chosen — I-171 |
+| `notify` | 9.0.1 | CC0-1.0 | filesystem change notifications for scene watching/LSP | chosen — I-91; moved to 9.0.1 in PR #113 (2026-12-21) |
+| `notify-debouncer-full` | 0.8.0 | MIT OR Apache-2.0 | debounced scene/LSP filesystem events | chosen — I-91; moved to 0.8.0 with `notify` 9.0.1 in PR #113 (2026-12-21) |
 | `unicode-width` | 0.2.2 | MIT OR Apache-2.0 | display-width math (tables, reports) | chosen |
 | `inquire` | 0.9.4 | MIT | interactive wizards | candidate — not adopted; Phase 4 wizard/prompt is line-based |
 | `cliclack` | 0.5.6 | MIT | alternative prompt style | candidate — not adopted |
@@ -55,7 +57,7 @@ facts only).
 | `zip` | =9.9.0 | MIT | managed Chromium archive extraction; deterministic Tizen `.wgt` read/write; apple-codesign's optional notarize zip is not enabled | chosen - I-123/I-141 |
 | `png` | =0.18.1 | MIT OR Apache-2.0 | connector screenshot-region coverage for `Showing` probes | chosen - TASK-3 probe |
 | `windows-sys` | 0.61.2 | MIT OR Apache-2.0 | Windows AppContainer ACL grant for the managed browser; daemon `CreateProcess`/standard-handle inheritance and console features (Windows-only) | chosen - I-123/I-126 |
-| `russh` | 0.63.3 | Apache-2.0 | webOS SSH transport (`ring` backend, no NASM/OpenSSL) | chosen — I-99 |
+| `russh` | 0.66.2 | Apache-2.0 | webOS SSH transport (`ring` backend, no NASM/OpenSSL) | chosen — I-99; bumped in PR #111 (2026-12-21) |
 | `russh-sftp` | 3.0.1 | Apache-2.0 | webOS SFTP upload (exec `cat` fallback) | chosen — I-99 |
 | `rsa` | =0.9.10 | MIT OR Apache-2.0 | Tizen RSA PKCS#1 v1.5/SHA-512 signing and SDB AUTH/SHA-1 tokens | chosen — I-140/I-141 |
 | `rsa` (alias `rsa-russh`) | =0.10.0 | MIT OR Apache-2.0 | webOS legacy PEM to russh `RsaKeypair` (same graph as `ssh-key`) | chosen — I-138 |
@@ -119,15 +121,15 @@ bundled into the runtime extension; the rest are build/test tooling.
 | Package | Version | License | Used for | Status |
 |---|---|---|---|---|
 | `vscode-languageclient` | 9.0.1 | MIT | LSP client bundled by esbuild | chosen, shipped - I-136 |
-| `esbuild` | 0.25.12 | MIT | bundle `src/extension.ts` into `out/` | chosen, build-only - I-136 |
+| `esbuild` | 0.28.2 | MIT | bundle `src/extension.ts` into `out/` | chosen, build-only - I-136 |
 | `typescript` | 5.9.3 | Apache-2.0 | strict type-checking (`tsc --noEmit`) | chosen, build-only - I-136 |
-| `eslint` | 9.39.5 | MIT | lint `src/`, tests and build scripts | chosen, build-only - I-136 |
-| `typescript-eslint` | 8.72.0 | MIT | TypeScript ESLint parser/config | chosen, build-only - I-136 |
-| `@vscode/vsce` | 3.9.2 | MIT | VSIX packaging | chosen, build-only - I-136 |
-| `@vscode/test-electron` | 2.5.2 | MIT | real extension-host tests | chosen, test-only - I-136; downloads a VS Code test build, never shipped |
+| `eslint` | 10.17.0 | MIT | lint `src/`, tests and build scripts | chosen, build-only - I-136; bumped in PR #99 (2026-12-20) |
+| `typescript-eslint` | 8.76.0 | MIT | TypeScript ESLint parser/config | chosen, build-only - I-136; bumped in PR #98 (2026-12-20) |
+| `@vscode/vsce` | 4.1.1 | MIT | VSIX packaging | chosen, build-only - I-136 |
+| `@vscode/test-electron` | 4.0.0 | MIT | real extension-host tests | chosen, test-only - I-136; downloads a VS Code test build, never shipped; moved to 4.0.0 on Node 24 in PR #115 (2026-12-21) |
 | `mocha` | 10.8.2 | MIT | extension-host test runner | chosen, test-only - I-136 |
 | `@types/vscode` | 1.150.0 | MIT | VS Code API types (pinned to `engines.vscode`) | chosen, build-only - I-136; moved with `engines.vscode` 1.150.0 in I-242 |
-| `@types/node` | 20.19.43 | MIT | Node API types | chosen, build-only - I-136 |
+| `@types/node` | 26.6.12 | MIT | Node API types | chosen, build-only - I-136 |
 
 ## Inspector SPA and UI test dependencies (npm)
 
