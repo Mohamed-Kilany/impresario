@@ -69,6 +69,13 @@ updates:
       # alert tracked in .cargo/audit.toml until that migration; a drive-by
       # bump would not compile.
       - dependency-name: "rsa"
+      # ureq 3 is a breaking API migration (removed AgentBuilder/into_reader/
+      # set) and defaults rustls to aws-lc-rs, adding the CMake/C aws-lc-sys
+      # build the ring-only policy (I-246) avoids. Stay on 2.12.1 until a
+      # deliberate ureq 3 migration (I-248).
+      - dependency-name: "ureq"
+        update-types:
+          - version-update:semver-major
     groups:
       cargo-security:
         applies-to: security-updates

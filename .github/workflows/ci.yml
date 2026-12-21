@@ -157,6 +157,13 @@ jobs:
       - name: Package VSIX
         working-directory: editors/vscode
         run: npm run package
+      - name: Upload VSIX
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-vscode-vsix
+          path: editors/vscode/*.vsix
+          if-no-files-found: error
+          retention-days: 14
 
   inspector-ui:
     name: inspector UI (Playwright, mock API)
@@ -318,6 +325,13 @@ jobs:
             agents/android/agent/build/outputs/apk/debug/agent-debug.apk
             agents/android/agent-instrumentation/build/outputs/apk/debug/agent-instrumentation-debug.apk
             agents/android/agent-target-stub/build/outputs/apk/debug/agent-target-stub-debug.apk
+      - name: Upload Android hook AAR
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-android-hook
+          if-no-files-found: error
+          retention-days: 14
+          path: agents/android/impresario-hook/build/outputs/aar/impresario-hook-debug.aar
 
   apple:
     name: "apple (Swift package: build, unit tests)"

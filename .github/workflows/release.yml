@@ -2,24 +2,27 @@ name: Release artifacts
 
 # Manual packaging for a clean host. The ordinary CI gate already builds and
 # tests the same sources; this workflow turns the current ref into copyable
-# host binaries and one bundle with every device agent. Trigger it on `master`
-# after a green CI and Apple Xcode run:
+# host binaries, the VS Code extension, in-app SDKs and one bundle with every
+# device agent. Trigger it on `master` after a green CI and Apple Xcode run:
 #
 #   gh workflow run release.yml --ref master
 #
-# The Windows binaries and Android APKs are the same-SHA `CI` artifacts, so a
-# release never ships a locally rebuilt copy. The Apple agent is built by
-# calling `Apple Xcode` for this same run (unsigned; signing and installation
-# stay on the host, docs/DEVICES.md section 3.3). The final `impresario-release`
-# artifact holds the Windows/macOS host zips, the Android/Apple agent zips and
-# SHA256SUMS.txt.
+# The Windows binaries, Android APKs/hook AAR and VS Code VSIX are the same-SHA
+# `CI` artifacts, so a release never ships a locally rebuilt copy. The Linux
+# and macOS universal host binaries are built in this workflow from the same
+# commit, and the web, Flutter and Apple in-app SDKs are packaged from that
+# checkout. The Apple agent is built by calling `Apple Xcode` for this same run
+# (unsigned; signing and installation stay on the host, docs/DEVICES.md section
+# 3.3). The final `impresario-release` artifact holds the Windows/macOS/Linux
+# host zips, the Android agent/hook zips, the VS Code VSIX, the web, Flutter and
+# Apple SDK zips, the Apple agent zip and SHA256SUMS.txt.
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
-  # Read the same-SHA CI artifacts (`gh run download`) for the Windows zip and
-  # the Android APKs.
+  # Read the same-SHA CI artifacts (`gh run download`) for the Windows zip,
+  # the Android APKs/hook AAR and the VS Code VSIX.
   actions: read
 
 env:
@@ -143,6 +146,74 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  linux:
+    name: Linux CLI and connector
+    # Ubuntu 24.04 keeps the glibc floor lower than ubuntu-latest while
+    # matching a supported GitHub-hosted runner.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build CLI and connector
+        run: |
+          cargo build --locked --release \
+            -p impresario-master -p impresario-connector
+
+      - name: Assemble archive
+        run: |
+          set -euo pipefail
+          rm -rf dist
+          mkdir -p dist
+          cp target/release/impresario dist/impresario
+          cp target/release/impresario-connector dist/impresario-connector
+          chmod +x dist/impresario dist/impresario-connector
+          ./dist/impresario --version
+          ./dist/impresario-connector --help >/dev/null
+          cp README.md dist/README.md
+          cat > dist/INSTALL.txt <<'EOF'
+          Impresario host binaries for Linux (x86_64)
+          ===========================================
+
+          Built from the master branch by the `Release artifacts` GitHub workflow
+          on Ubuntu 24.04 (x86_64; glibc 2.39 or newer).
+
+          Install
+          -------
+
+            1. Unzip this archive.
+            2. Move both binaries to a directory on PATH, for example:
+
+                 mkdir -p ~/.local/bin
+                 mv impresario impresario-connector ~/.local/bin/
+                 chmod +x ~/.local/bin/impresario ~/.local/bin/impresario-connector
+
+            3. Verify:
+
+                 impresario --version
+                 impresario doctor
+
+          `impresario` starts `impresario-connector` from the same directory for
+          web targets, so keep them together. Install Chrome/Chromium or run
+          `impresario tools install chromium` for web runs.
+          EOF
+          (cd dist && zip -q -r ../impresario-linux-x64.zip .)
+          sha256sum impresario-linux-x64.zip | tee impresario-linux-x64.zip.sha256
+
+      - name: Upload Linux archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-linux-x64-zip
+          path: |
+            impresario-linux-x64.zip
+            impresario-linux-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
   windows:
     name: Windows CLI and connector
     runs-on: ubuntu-latest
@@ -214,7 +285,7 @@ jobs:
       # downloads an artifact.
       - uses: actions/checkout@v4
 
-      - name: Download the same-SHA CI Android agent build
+      - name: Download the same-SHA CI Android builds
         run: |
           set -euo pipefail
           run_id=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" \
@@ -223,15 +294,18 @@ jobs:
           test -n "$run_id"
           echo "CI run: $run_id"
           gh run download "$run_id" -n impresario-android-agent -D android
+          gh run download "$run_id" -n impresario-android-hook -D android-hook
 
-      - name: Assemble archive
+      - name: Assemble archives
         run: |
           set -euo pipefail
-          mkdir -p package
+          mkdir -p package package-hook
           find android -type f -name '*.apk' -exec cp {} package/ \;
+          find android-hook -type f -name '*.aar' -exec cp {} package-hook/ \;
           test -f package/agent-debug.apk
           test -f package/agent-instrumentation-debug.apk
           test -f package/agent-target-stub-debug.apk
+          test -f package-hook/impresario-hook-debug.aar
           cat > package/INSTALL.txt <<'EOF'
           Impresario Android agent APKs
           =============================
@@ -248,6 +322,24 @@ jobs:
           EOF
           (cd package && zip -q -r ../impresario-android-agent.zip .)
           sha256sum impresario-android-agent.zip | tee impresario-android-agent.zip.sha256
+          cat > package-hook/INSTALL.txt <<'EOF'
+          Impresario Android in-app hook SDK
+          ==================================
+
+          `impresario-hook-debug.aar` is the optional debug-only probe hook. Add it
+          to a debug variant only:
+
+            debugImplementation files("impresario-hook-debug.aar")
+
+          Call `ImpresarioHook.start(context)` once in debug, then report player,
+          DRM and showing state with `ImpresarioHook.player(...)`,
+          `ImpresarioHook.drm(...)` and `ImpresarioHook.showing(...)`. See
+          docs/PROBES.md and docs/DEVICES.md for the JSON contract and details.
+          The hook never changes playback behavior and missing values remain
+          UNVERIFIABLE.
+          EOF
+          (cd package-hook && zip -q -r ../impresario-android-hook.zip .)
+          sha256sum impresario-android-hook.zip | tee impresario-android-hook.zip.sha256
 
       - name: Upload Android archive
         uses: actions/upload-artifact@v7
@@ -256,6 +348,165 @@ jobs:
           path: |
             impresario-android-agent.zip
             impresario-android-agent.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Android hook archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-android-hook-zip
+          path: |
+            impresario-android-hook.zip
+            impresario-android-hook.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  vscode:
+    name: VS Code extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the same-SHA CI VSIX
+        run: |
+          set -euo pipefail
+          run_id=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" \
+            --commit "$GITHUB_SHA" --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$run_id"
+          echo "CI run: $run_id"
+          gh run download "$run_id" -n impresario-vscode-vsix -D vscode
+          find vscode -type f -name '*.vsix' -exec cp {} . \;
+          ls -l ./*.vsix
+
+      - name: Upload VSIX
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-vscode-vsix
+          path: ./*.vsix
+          if-no-files-found: error
+          retention-days: 30
+
+  sdks:
+    name: In-app SDKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package Flutter SDK
+        run: |
+          set -euo pipefail
+          rm -rf package-flutter
+          mkdir -p package-flutter
+          cp -R sdk/flutter/impresario_flutter package-flutter/impresario_flutter
+          test -f package-flutter/impresario_flutter/pubspec.yaml
+          test -f package-flutter/impresario_flutter/lib/impresario_flutter.dart
+          cat > package-flutter/INSTALL.txt <<'EOF'
+          Impresario Flutter SDK
+          ======================
+
+          The archive contains the `impresario_flutter` package (source, example
+          and tests). It is not published to pub.dev; add it as a path or git
+          dependency in a QA/debug build:
+
+            dependencies:
+              impresario_flutter:
+                path: ../impresario_flutter
+
+          Flutter 3.38.0 / Dart 3.10.0 or newer are required. See
+          impresario_flutter/README.md for Impresario.start(), ImpresarioTag and
+          the loopback bridge, and docs/FLUTTER.md for host-side configuration.
+          EOF
+          (cd package-flutter && zip -q -r ../impresario-flutter-sdk.zip .)
+          sha256sum impresario-flutter-sdk.zip | tee impresario-flutter-sdk.zip.sha256
+
+      - name: Package web hook SDK
+        run: |
+          set -euo pipefail
+          rm -rf package-web
+          mkdir -p package-web
+          cp sdk/web/impresario-hook.js package-web/impresario-hook.js
+          test -s package-web/impresario-hook.js
+          cat > package-web/INSTALL.txt <<'EOF'
+          Impresario web in-app hook SDK
+          ==============================
+
+          `impresario-hook.js` is the ES5 debug-only hook for web and TV apps.
+          Load it before the application script in QA/debug builds only:
+
+            <script src="impresario-hook.js"></script>
+            <script>
+              ImpresarioHook.player({ state: "Playing", positionSeconds: 12.5 });
+              ImpresarioHook.drm({ enabled: true, provider: "Widevine" });
+              ImpresarioHook.showing({ decoded: true });
+            </script>
+
+          The connector reads `window.__impresarioHook.snapshot` and labels the
+          evidence `app_hook` (authoritative). Missing fields stay UNVERIFIABLE;
+          the hook never changes playback behavior. The JSON contract and
+          per-platform status are in docs/PROBES.md.
+          EOF
+          (cd package-web && zip -q -r ../impresario-web-hook.zip .)
+          sha256sum impresario-web-hook.zip | tee impresario-web-hook.zip.sha256
+
+      - name: Package Apple hook SDK
+        run: |
+          set -euo pipefail
+          rm -rf package-apple-hook
+          mkdir -p package-apple-hook
+          cp agents/apple/Sources/ImpresarioHook/ImpresarioHook.swift \
+            package-apple-hook/ImpresarioHook.swift
+          test -s package-apple-hook/ImpresarioHook.swift
+          cat > package-apple-hook/INSTALL.txt <<'EOF'
+          Impresario Apple in-app hook SDK
+          ================================
+
+          `ImpresarioHook.swift` is the debug-only Swift hook (Foundation only)
+          for iOS and tvOS. Add it to your app target, or add this repository as
+          a Swift package and depend on the `ImpresarioHook` product. Call
+          `ImpresarioHook.shared.start()` once in debug, then report player, DRM
+          and showing state whenever it changes:
+
+            ImpresarioHook.shared.report(
+              media: ImpresarioHook.Media(state: "Playing", positionSeconds: 12.5),
+              drm: ImpresarioHook.Drm(enabled: true, provider: "FairPlay"))
+
+          The agent reads snapshots over loopback and labels them `app_hook`
+          (authoritative); missing reports leave claims UNVERIFIABLE. Contract
+          and host wiring: docs/PROBES.md and docs/DEVICES.md section 3.3.
+          EOF
+          (cd package-apple-hook && zip -q -r ../impresario-apple-hook.zip .)
+          sha256sum impresario-apple-hook.zip | tee impresario-apple-hook.zip.sha256
+
+      - name: Upload Flutter SDK archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-flutter-sdk-zip
+          path: |
+            impresario-flutter-sdk.zip
+            impresario-flutter-sdk.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload web hook archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-web-hook-zip
+          path: |
+            impresario-web-hook.zip
+            impresario-web-hook.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Apple hook archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-apple-hook-zip
+          path: |
+            impresario-apple-hook.zip
+            impresario-apple-hook.zip.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -296,7 +547,7 @@ jobs:
 
   release:
     name: Bundle release assets
-    needs: [macos, windows, android, apple-package]
+    needs: [macos, linux, windows, android, vscode, sdks, apple-package]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -311,9 +562,25 @@ jobs:
           mkdir -p release
           cp artifacts/impresario-windows-x64-zip/impresario-windows-x64.zip release/
           cp artifacts/impresario-macos-universal/impresario-macos-universal.zip release/
+          cp artifacts/impresario-linux-x64-zip/impresario-linux-x64.zip release/
           cp artifacts/impresario-android-agent-zip/impresario-android-agent.zip release/
+          cp artifacts/impresario-android-hook-zip/impresario-android-hook.zip release/
           cp artifacts/impresario-apple-unsigned-zip/impresario-apple-unsigned.zip release/
-          (cd release && sha256sum -- *.zip | tee SHA256SUMS.txt)
+          cp artifacts/impresario-vscode-vsix/*.vsix release/
+          cp artifacts/impresario-flutter-sdk-zip/impresario-flutter-sdk.zip release/
+          cp artifacts/impresario-web-hook-zip/impresario-web-hook.zip release/
+          cp artifacts/impresario-apple-hook-zip/impresario-apple-hook.zip release/
+          test -f release/impresario-windows-x64.zip
+          test -f release/impresario-macos-universal.zip
+          test -f release/impresario-linux-x64.zip
+          test -f release/impresario-android-agent.zip
+          test -f release/impresario-android-hook.zip
+          test -f release/impresario-apple-unsigned.zip
+          test -f release/impresario-flutter-sdk.zip
+          test -f release/impresario-web-hook.zip
+          test -f release/impresario-apple-hook.zip
+          ls release/*.vsix
+          (cd release && sha256sum -- *.zip *.vsix | tee SHA256SUMS.txt)
           ls -lh release
 
       - name: Upload the release bundle

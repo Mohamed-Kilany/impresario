@@ -204,10 +204,22 @@ same two profiles plus the add cell, so no profile was created. Evidence:
 
 Release packaging: `.github/workflows/release.yml` (workflow_dispatch on
 master) assembles a Windows zip from the same-SHA CI artifact, a macOS
-universal zip, the Android agent APKs from CI, and the unsigned Apple products
-by calling `apple-xcode.yml` as a reusable workflow; it uploads one
-`impresario-release` artifact with `SHA256SUMS.txt`. It has `contents: read`,
-so the GitHub release is published from those artifacts after the run.
+universal zip and a Linux x86_64 zip built in this run (Linux on Ubuntu 24.04,
+glibc >= 2.39), the Android agent APKs and debug hook AAR from CI, the VS Code
+extension VSIX from CI, the web, Flutter and Apple in-app SDKs packaged
+from the same checkout, and the unsigned Apple products by calling
+`apple-xcode.yml` as a reusable workflow; it uploads one `impresario-release`
+artifact with `impresario-windows-x64.zip`, `impresario-macos-universal.zip`,
+`impresario-linux-x64.zip`, `impresario-android-agent.zip`,
+`impresario-android-hook.zip`, `impresario-apple-unsigned.zip`,
+`impresario-flutter-sdk.zip`, `impresario-web-hook.zip`,
+`impresario-apple-hook.zip`, `impresario-<version>.vsix` and
+`SHA256SUMS.txt` covering every zip and VSIX. It has `contents: read`, so the
+GitHub release is published from those artifacts after the run. The
+Linux/VSIX/hook/SDK additions (2026-12-21) are guarded by PR CI
+(`tests/ci_workflow.rs` and `actionlint`) only; no release run has exercised
+them yet, and the `master-20261215` bundle below still has the earlier four
+zips.
 
 The previous prerelease `master-20261213` (release run `49116815296` at
 `da04c5c`) was removed with its tag on 2026-12-14; its first dispatch had
@@ -728,6 +740,26 @@ committed fixture changes.
   extension stays on 5.9.3 until typescript-eslint supports TypeScript 7 and
   a deliberate migration passes CI. PR #117 was closed unmerged; no device
   was involved.
+- **mdns-sd 0.23.1 (PR #121, merged `0c16e61`):** workspace `mdns-sd` moved
+  0.21.6 -> 0.23.1. The 0.23.0 release changed subtype browsing semantics
+  (primary service browsing is unchanged; Impresario browses primary
+  `_remotepairing-manual-pairing._tcp.local.`, `_adb-tls-connect._tcp.local.`,
+  `_adb-tls-pairing._tcp.local.` and `_adb._tcp.local.` services and does not
+  use subtypes), so no source changes were needed. PR CI `50759015548` passed
+  all jobs plus the aggregate, Dependency review `50759015329` and Rust
+  advisories `50759015328` passed; merged as `0c16e61`, with master CI
+  `50760807220` and CodeQL `50760807141` passing. No local cargo build/test
+  and no device were involved.
+- **ureq 3.6.0 blocked (PR #122, closed):** Dependabot's `ureq` 2.12.1 ->
+  3.6.0 PR failed `clippy`, `cargo test` and `windows (release build)` in CI
+  `50759028491`: `impresario-clients/src/tizen_cert.rs` uses the removed
+  `into_reader` and `RequestBuilder::set` methods, and `impresario-master`
+  has the same 2.x `AgentBuilder`/`set`/`into_reader` calls. ureq 3.6 also
+  defaults rustls to `aws-lc-rs`, adding `aws-lc-rs`/`aws-lc-sys`/`cmake` to
+  the lockfile contrary to the ring-only/no-CMake policy (I-246).
+  `.github/dependabot.yml` now ignores semver-major `ureq` updates (I-248);
+  PR #122 was closed unmerged and `ureq` stays pinned at `=2.12.1`. No local
+  cargo build/test and no device were involved.
 
 ## Live three-TV inspector validation (2026-12-20)
 

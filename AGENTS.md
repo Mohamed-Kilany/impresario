@@ -194,7 +194,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-247). Track open non-inspector work by ID in
+  (current last id is I-248). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -368,6 +368,19 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
     the `editor` job fails. `.github/dependabot.yml` now ignores
     `typescript` semver-major updates for `editors/vscode` (I-247); the
     extension stays on 5.9.3 until a deliberate TypeScript 7 migration.
+  - **mdns-sd 0.23.1 (PR #121, merged `0c16e61`):** workspace `mdns-sd`
+    moved 0.21.6 -> 0.23.1; the 0.23.0 subtype-browsing change does not
+    affect Impresario's primary-service `browse()` calls and no source
+    changes were needed. PR CI `50759015548`, Dependency review
+    `50759015329` and Rust advisories `50759015328` passed; master CI
+    `50760807220` and CodeQL `50760807141` passed. No device involved.
+  - **ureq 3.6.0 (PR #122, closed):** `ureq` 3 removes the 2.x
+    `AgentBuilder`/`set`/`into_reader` API used by `impresario-clients` and
+    `impresario-master` (CI `50759028491` failed `clippy`, `cargo test` and
+    `windows (release build)`), and defaults rustls to `aws-lc-rs`, adding
+    `aws-lc-sys`/`cmake` contrary to I-246. `.github/dependabot.yml` now
+    ignores semver-major `ureq` updates (I-248); stay on `=2.12.1` until a
+    deliberate migration.
 - **rustls 0.23.49 stays on ring (2026-12-20, PR #109, merged `b6c7a25`,
   I-246, SEC-R3):** `rustls` moved
   0.23.46 -> 0.23.49 (only the `Cargo.lock` version/checksum), picking up the
@@ -627,6 +640,17 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   outside CI; the release is the same-SHA CI artifacts plus the packaged Apple
   build from the release run. This build carries the tvOS history-chooser
   typing fix (#66 follow-up, PR #78) and the redesigned inspector (#76).
+- **Release artifacts (2026-12-21):** `.github/workflows/release.yml` now
+  also builds an Ubuntu 24.04 Linux x86_64 host zip, downloads the same-SHA
+  CI VS Code VSIX and Android hook AAR, packages `impresario-android-hook.zip`
+  and the web, Flutter and Apple in-app SDK archives
+  (`impresario-web-hook.zip`, `impresario-flutter-sdk.zip`,
+  `impresario-apple-hook.zip`), and bundles every zip plus the VSIX with
+  `SHA256SUMS.txt`; CI `editor` uploads `impresario-vscode-vsix` and CI
+  `android` uploads `impresario-android-hook`. `tests/ci_workflow.rs` pins the
+  new release jobs, CI uploads and bundled assets. No release workflow run
+  has been dispatched with these changes yet, so `master-20261215` remains
+  the latest published prerelease.
 - **Dependabot remediation (#70, 2026-12-14):** #57 (`f567653`, @types/node),
   #58 (`2a85eea`, Gradle wrapper 9.9.4), #60 (`55b0170`,
   cryptographic-message-syntax 0.28.0) and #62 (`f4fb080`, chrono 0.4.46 and
@@ -693,7 +717,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   2026-12-21, #118 (`zip` 9.10.0, `da28125`) and #119 (`quick-junit` 0.9.0,
   `1f5b270`) merged with green PR/master CI, while #117 (TypeScript 7.1.2)
   was closed because typescript-eslint peers `<6.1.0` and TypeScript major
-  updates are now ignored (I-247). The only open
+  updates are now ignored (I-247). Later, #121 (`mdns-sd` 0.23.1, `0c16e61`)
+  merged and #122 (`ureq` 3.6.0) was closed on the breaking compile/ring
+  conflict with major `ureq` updates ignored (I-248). The only open
   Dependabot alert is rsa #31 (`Cargo.lock`, RUSTSEC-2023-0071 via
   apple-codesign, idevice, libadb and our direct 0.9 pin; alert re-checked
   2026-12-14, medium, patched in 0.10.0);
@@ -742,9 +768,12 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   0.23.49 ring decision (#109 `b6c7a25`, I-246), russh 0.66.2 (#111
   `d46b3c0`), test-electron 4.0/Node 24 (#115 `59aa819`), notify 9 (#113
   `ec6d393`), the connector scroll/fixture wait fix (#116 `4d69c31`), zip
-  9.10.0 (#118 `da28125`) and quick-junit 0.9.0 (#119 `1f5b270`) are merged
-  on `master`; the TypeScript 7.1.2 PR #117 was closed and major TypeScript
-  updates are ignored (I-247). The current docs record the live
+  9.10.0 (#118 `da28125`), quick-junit 0.9.0 (#119 `1f5b270`) and mdns-sd
+  0.23.1 (#121 `0c16e61`) are merged on `master`; the TypeScript 7.1.2 PR
+  #117 and ureq 3.6.0 PR #122 were closed with TypeScript major and major
+  `ureq` updates ignored (I-247/I-248), and the release workflow now covers
+  Linux, the VS Code VSIX, the Android hook AAR and the web/Flutter/Apple SDK
+  zips (no release run dispatched yet). The current docs record the live
   Tizen/Android TV validation and dependency merge evidence while keeping the
   physical-device RD-7 / INS-R15 gaps open. The only intentionally untracked
   file remains `logos/impresario-big.png`.
