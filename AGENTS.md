@@ -625,21 +625,27 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `49536255230` and Apple Xcode `49536255321` passed at `3eb46d4`; master CI
   `49541061424` and CodeQL `49541061506` passed at `afef856`. The post-fatal
   session hang remains a separate residual defect.
-- **Release:** prerelease `master-20261215` ("Master build 2026-12-15
-  (2613e64)") was published from release run `49547239042` at `2613e64`
-  (attempt 1 was cancelled while queued; attempt 2 passed all jobs) and
-  supersedes `master-20261214` and the older `master-20261125`, both removed
-  with their tags on 2026-12-15. It carries the Windows x64 and macOS
-  universal CLIs, the Android agent APKs, the unsigned iOS/tvOS products and
-  `SHA256SUMS.txt`; the bundle was downloaded to
-  `target/release-bundle/master-20261215/`, every checksum verified, the
-  Windows CLI ran as `impresario 1.0.0`, both macOS binaries were
-  two-architecture fat Mach-O, the archives contain the three Android APKs and
-  both `build-ios/` and `build-tvos/` products, and the published assets were
-  downloaded back from the release and re-verified. Nothing was rebuilt
-  outside CI; the release is the same-SHA CI artifacts plus the packaged Apple
-  build from the release run. This build carries the tvOS history-chooser
-  typing fix (#66 follow-up, PR #78) and the redesigned inspector (#76).
+- **Release:** prerelease `master-20261221` ("Master build 2026-12-21
+  (e2fdac6)") was published from release run `50772728970` at `e2fdac6`
+  (all jobs passed, including the reusable Apple Xcode workflow) and
+  supersedes `master-20261215`, removed with its tag on 2026-12-21. It
+  carries `impresario-windows-x64.zip`, `impresario-macos-universal.zip`,
+  `impresario-linux-x64.zip`, `impresario-android-agent.zip`,
+  `impresario-android-hook.zip`, `impresario-apple-unsigned.zip`,
+  `impresario-1.0.0.vsix`, `impresario-flutter-sdk.zip`,
+  `impresario-web-hook.zip`, `impresario-apple-hook.zip` and
+  `SHA256SUMS.txt` (10 checksum entries). The Windows/Android/VSIX assets are
+  the same-SHA CI artifacts from run `50770821200`; the macOS/Linux binaries
+  and source SDK archives came from the release checkout. The bundle was
+  downloaded to `target/release-bundle/master-20261221/`, every checksum
+  verified, the Windows CLI ran as `impresario 1.0.0`, the Linux binaries are
+  ELF64 x86_64, both macOS binaries are arm64 + x86_64 fat Mach-O, the Android
+  hook AAR contains `classes.jar`, the Apple archive contains both
+  `build-ios/` and `build-tvos/` products, the VSIX is `impresario` 1.0.0 and
+  the published assets were downloaded back from the release and re-verified.
+  Nothing was rebuilt outside CI. No new physical-device acceptance is claimed
+  for this build; the latest 2026-12-21 Tizen/Android TV validation used the CI
+  Windows artifact from run `50659615895` at `d46b3c0`.
 - **Release artifacts (2026-12-21):** `.github/workflows/release.yml` now
   also builds an Ubuntu 24.04 Linux x86_64 host zip, downloads the same-SHA
   CI VS Code VSIX and Android hook AAR, packages `impresario-android-hook.zip`
@@ -650,8 +656,8 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `android` uploads `impresario-android-hook`. `tests/ci_workflow.rs` pins the
   new release jobs, CI uploads and bundled assets. The change merged in PR
   #123 as `73950a3` (PR CI `50764733850`, master CI `50767104349`, CodeQL
-  `50767104471`). No release workflow run has been dispatched with these
-  changes yet, so `master-20261215` remains the latest published prerelease.
+  `50767104471`); release run `50772728970` exercised the new artifacts on
+  2026-12-21 and published `master-20261221`.
 - **Dependabot remediation (#70, 2026-12-14):** #57 (`f567653`, @types/node),
   #58 (`2a85eea`, Gradle wrapper 9.9.4), #60 (`55b0170`,
   cryptographic-message-syntax 0.28.0) and #62 (`f4fb080`, chrono 0.4.46 and
@@ -774,10 +780,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   #117 and ureq 3.6.0 PR #122 were closed with TypeScript major and major
   `ureq` updates ignored (I-247/I-248), and the release workflow now covers
   Linux, the VS Code VSIX, the Android hook AAR and the web/Flutter/Apple SDK
-  zips (PR #123 `73950a3`, no release run dispatched yet). The current docs
-  record the live Tizen/Android TV validation and dependency merge evidence
-  while keeping the physical-device RD-7 / INS-R15 gaps open. The only
-  intentionally untracked file remains `logos/impresario-big.png`.
+  zips (PR #123 `73950a3`) and release `master-20261221` is published from
+  `e2fdac6` (PR #124 docs). The current docs record the live Tizen/Android TV
+  validation and dependency merge evidence while keeping the physical-device
+  RD-7 / INS-R15 gaps open. The only intentionally untracked file remains
+  `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
   iOS/SpringBoard check, Tizen cross-app re-attach (current fail path and

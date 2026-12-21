@@ -218,29 +218,32 @@ artifact with `impresario-windows-x64.zip`, `impresario-macos-universal.zip`,
 GitHub release is published from those artifacts after the run. The
 Linux/VSIX/hook/SDK additions (2026-12-21) landed in PR #123 as `73950a3`
 (PR CI `50764733850`, master CI `50767104349`, CodeQL `50767104471`) and are
-guarded by `tests/ci_workflow.rs`, actionlint and the full CI gate; no release
-run has exercised them yet, and the `master-20261215` bundle below still has
-the earlier four zips.
+guarded by `tests/ci_workflow.rs`, actionlint and the full CI gate. Release
+run `50772728970` at `e2fdac6` exercised them on 2026-12-21 and published
+`master-20261221`.
 
-The previous prerelease `master-20261213` (release run `49116815296` at
-`da04c5c`) was removed with its tag on 2026-12-14; its first dispatch had
-failed only the Android artifact job for a missing checkout, fixed by #55
-(`6a4443d`). The `master-20261214` prerelease (release run `49285737404` at
-`1c0d0ab`) and the older `master-20261125` (release run `45591832048` at
-`4012e98`) were removed with their tags on 2026-12-15. The current prerelease
-[`master-20261215`](https://github.com/Mohamed-Kilany/impresario/releases/tag/master-20261215)
-("Master build 2026-12-15 (2613e64)", tag target `2613e64`) was published
-from release run `49547239042` (attempt 1 was cancelled while queued; attempt
-2 passed all jobs). The `impresario-release` artifact was downloaded to
-`target/release-bundle/master-20261215/`; all four SHA-256 entries verified,
-the Windows CLI ran as `impresario 1.0.0`, both macOS binaries are fat Mach-O
-with two architectures (arm64 + x86_64), and the archives contain the three
-Android APKs plus both `build-ios/` and `build-tvos/` Apple products. The
-published assets were downloaded back from the release and re-verified
-against `SHA256SUMS.txt`. Nothing was rebuilt outside CI; the release is the
-same-SHA artifacts plus the packaged Apple build. This build carries the tvOS
-history-chooser typing fix (#66 follow-up, PR #78) and the redesigned
-inspector (#76).
+The previous prereleases `master-20261213` (release run `49116815296` at
+`da04c5c`), `master-20261214` (release run `49285737404` at `1c0d0ab`), the
+older `master-20261125` (release run `45591832048` at `4012e98`) and
+`master-20261215` (release run `49547239042` at `2613e64`, which carried only
+the Windows/macOS CLIs, Android APKs, unsigned Apple products and four
+checksums) were all removed with their tags. The current prerelease
+[`master-20261221`](https://github.com/Mohamed-Kilany/impresario/releases/tag/master-20261221)
+("Master build 2026-12-21 (e2fdac6)", tag target `e2fdac6`) was published from
+release run `50772728970` (all jobs passed, including the reusable Apple Xcode
+workflow). The Windows, Android and VS Code assets are the same-SHA CI
+artifacts from run `50770821200`; macOS/Linux and the source SDK archives were
+built/packaged in the release run. The `impresario-release` artifact was
+downloaded to `target/release-bundle/master-20261221/`; all 10 SHA-256 entries
+verified, the Windows CLI ran as `impresario 1.0.0`, the Linux binaries are
+ELF64 x86_64, both macOS binaries are fat Mach-O with two architectures
+(arm64 + x86_64), the Android hook AAR contains `classes.jar`, the Apple
+archive contains both `build-ios/` and `build-tvos/` products, and the VSIX is
+`impresario` 1.0.0. The published assets were downloaded back from the release
+and re-verified against `SHA256SUMS.txt`. Nothing was rebuilt outside CI. No
+new physical-device acceptance is claimed for this build; the latest live
+Tizen/Android TV validation (2026-12-21) used the CI Windows artifact from run
+`50659615895` at `d46b3c0`.
 
 ## tvOS login history chooser typing fix (2026-12-15, #66 follow-up)
 
