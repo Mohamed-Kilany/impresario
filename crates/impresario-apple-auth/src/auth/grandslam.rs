@@ -15,11 +15,12 @@ use tracing::warn;
 
 #[cfg(not(feature = "wasm"))]
 use crate::APPLE_ROOT;
+use crate::anisette::normalize_apple_client_info;
 use crate::{SideloadError, anisette::AnisetteClientInfo, util::plist::PlistDataExtract};
 
 const URL_BAG: &str = "https://gsa.apple.com/grandslam/GsService2/lookup";
 const URL_BAG_CLIENT_INFO: &str =
-    "<Mac15,7> <macOS;27.0;26A5378j> <com.apple.AuthKit/1 (com.apple.akd/1.0)>";
+    "<Mac15,7> <Mac OS X;27.0;26A5378j> <com.apple.AuthKit/1 (com.apple.akd/1.0)>";
 
 pub struct GrandSlam {
     pub client: reqwest_middleware::ClientWithMiddleware,
@@ -218,7 +219,7 @@ impl GrandSlam {
         }
         headers.insert(
             "X-Mme-Client-Info",
-            HeaderValue::from_str(&client_info.client_info)?,
+            HeaderValue::from_str(&normalize_apple_client_info(&client_info.client_info))?,
         );
         headers.insert(
             "User-Agent",
@@ -293,5 +294,25 @@ impl GrandSlamErrorChecker for Dictionary {
         }
 
         Ok(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base_headers_normalize_macos_client_info() {
+        let client_info = AnisetteClientInfo {
+            client_info:
+                "<Mac15,7> <macOS;27.0;26A5378j> <com.apple.AuthKit/1 (com.apple.akd/1.0)>".into(),
+            user_agent: "akd/1.0 CFNetwork/808.1.4".into(),
+        };
+        let headers = GrandSlam::base_headers(&client_info, false).unwrap();
+        assert_eq!(
+            headers.get("X-Mme-Client-Info").unwrap().to_str().unwrap(),
+            "<Mac15,7> <Mac OS X;27.0;26A5378j> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+        );
+        assert!(!URL_BAG_CLIENT_INFO.contains("<macOS;"));
     }
 }
