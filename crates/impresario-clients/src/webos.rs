@@ -7,6 +7,7 @@
 //! `lib/install.js`, `lib/launch.js`, `lib/inspect.js`). Hardware behaviour is
 //! still unverified; see `docs/DEVICES.md` and HD-3/HD-7.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -18,10 +19,12 @@ use impresario_core::config::DeviceConfig;
 use impresario_core::home::Home;
 use impresario_core::platforms::Platform;
 use russh::client;
+use russh::kex;
 use russh::keys::{
     decode_secret_key, HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKey,
     PublicKeyOrCertificate,
 };
+use russh::Preferred;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex;
@@ -181,6 +184,34 @@ impl client::Handler for HostKeyHandler {
     }
 }
 
+/// SSH client configuration used for webOS Developer Mode connections.
+///
+/// Newer TVs offer curve25519, but older webOS SSH servers (OpenSSH 6.1)
+/// only advertise NISTP ECDH and AES-CTR. Advertise curve25519 first and the
+/// NISTP curves as fallback; do not add weak SHA-1 DH or CBC algorithms.
+fn webos_ssh_config() -> client::Config {
+    let preferred = Preferred {
+        kex: Cow::Owned(vec![
+            kex::CURVE25519,
+            kex::CURVE25519_PRE_RFC_8731,
+            kex::ECDH_SHA2_NISTP256,
+            kex::ECDH_SHA2_NISTP384,
+            kex::ECDH_SHA2_NISTP521,
+            kex::EXTENSION_SUPPORT_AS_CLIENT,
+            kex::EXTENSION_SUPPORT_AS_SERVER,
+            kex::EXTENSION_OPENSSH_STRICT_KEX_AS_CLIENT,
+            kex::EXTENSION_OPENSSH_STRICT_KEX_AS_SERVER,
+        ]),
+        ..Preferred::default()
+    };
+    client::Config {
+        nodelay: true,
+        inactivity_timeout: Some(Duration::from_secs(120)),
+        preferred,
+        ..Default::default()
+    }
+}
+
 /// A connected webOS SSH session. Clones of the handle can open new channels
 /// for the forwarding task.
 pub struct WebOsSession {
@@ -195,11 +226,7 @@ impl WebOsSession {
         let port = device.protocol_port().unwrap_or(9922);
         let expected = expected_host_key(device, home)?;
         let key = load_or_fetch_key(device, home, host).await?;
-        let config = Arc::new(client::Config {
-            nodelay: true,
-            inactivity_timeout: Some(Duration::from_secs(120)),
-            ..Default::default()
-        });
+        let config = Arc::new(webos_ssh_config());
         let handler = HostKeyHandler {
             expected,
             home: home.clone(),
@@ -1925,6 +1952,22 @@ mod tests {
     use super::*;
     use russh::server::{Msg, Server as _};
     use russh::{Channel, ChannelId};
+
+    #[test]
+    fn ssh_config_keeps_curve25519_first_and_adds_nistp_fallbacks() {
+        let config = webos_ssh_config();
+        let names: Vec<&str> = config
+            .preferred
+            .kex
+            .iter()
+            .map(|name| name.as_ref())
+            .collect();
+        assert_eq!(names[0], "curve25519-sha256");
+        assert!(names.contains(&"ecdh-sha2-nistp256"));
+        assert!(names.contains(&"ecdh-sha2-nistp384"));
+        assert!(names.contains(&"ecdh-sha2-nistp521"));
+        assert!(!names.contains(&"diffie-hellman-group1-sha1"));
+    }
 
     #[test]
     fn luna_urls_match_ares_commands() {

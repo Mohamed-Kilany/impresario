@@ -87,8 +87,9 @@ zip = { version = "=9.10.0", default-features = false, features = ["deflate-flat
 
 # Tool-free webOS/Tizen transports and package signing (TASK-2 6.3, 6.4, 7.3, 7.4).
 # russh's aws-lc-rs default needs NASM on Windows; ring has no C toolchain
-# requirement here (SPIKES S-3).
-russh = { version = "=0.66.2", default-features = false, features = ["ring", "rsa", "flate2"] }
+# requirement here (SPIKES S-3). kex-ecdh and cipher-aes-ctr are needed for
+# older LG webOS SSH servers (OpenSSH 6.1 only offers NISTP ECDH and AES-CTR).
+russh = { version = "=0.66.2", default-features = false, features = ["ring", "rsa", "flate2", "kex-ecdh", "cipher-aes-ctr"] }
 russh-sftp = "=3.0.1"
 rsa = { version = "=0.9.10", features = ["sha2"] }
 # Tizen WGT ECDSA signing (P-256/P-384). p256 0.14 and p384 0.14 use the

@@ -4724,6 +4724,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "p521"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e6634cd83c1e13e476d1ffefb06c9c070ec60c3f556cd6f5191fe495759dc08"
+dependencies = [
+ "base16ct",
+ "ecdsa",
+ "elliptic-curve",
+ "primefield",
+ "primeorder",
+ "sha2 0.11.3",
+]
+
+[[package]]
 name = "pageant"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6297,22 +6311,31 @@ version = "0.66.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "25af06e8bdcf60aef54e1aae1f26aa586eabdd7692c5167e15f7d5906c9963ec"
 dependencies = [
+ "aes 0.9.3",
  "bitflags 2.13.2",
  "byteorder",
  "bytes",
+ "cipher 0.5.2",
  "crypto-bigint",
+ "ctr 0.10.1",
  "curve25519-dalek 5.1.0",
  "data-encoding",
  "delegate",
  "der 0.8.2",
  "digest 0.11.3",
  "ed25519-dalek 3.0.0",
+ "elliptic-curve",
  "enum_dispatch",
  "flate2",
  "futures",
  "getrandom 0.4.4",
  "hex-literal",
+ "hmac 0.13.0",
+ "inout 0.2.5",
  "log",
+ "p256",
+ "p384",
+ "p521",
  "pageant",
  "pkcs1 0.8.0",
  "pkcs8 0.11.0",
