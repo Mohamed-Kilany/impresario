@@ -120,6 +120,12 @@ pub trait AnisetteProvider {
     async fn get_client_info(&self) -> Result<AnisetteClientInfo, Report>;
 
     async fn provision(&mut self, gs: &Arc<GrandSlam>, force_recheck: bool) -> Result<(), Report>;
+
+    /// Stable fingerprint of the device identity this provider presents, once
+    /// it is provisioned.
+    fn identity_fingerprint(&self) -> Option<String> {
+        None
+    }
 }
 
 #[derive(Clone)]
@@ -184,6 +190,11 @@ impl AnisetteDataGenerator {
     pub async fn get_client_info(&self) -> Result<AnisetteClientInfo, Report> {
         let provider = self.provider.read().await;
         provider.get_client_info().await
+    }
+
+    pub async fn identity_fingerprint(&self) -> Option<String> {
+        let provider = self.provider.read().await;
+        provider.identity_fingerprint()
     }
 
     /// Perform a login anisette resync with the server, returning corrected data.

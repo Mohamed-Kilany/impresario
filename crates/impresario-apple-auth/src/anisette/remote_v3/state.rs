@@ -34,7 +34,11 @@ where
 {
     let s: Data = Deserialize::deserialize(d)?;
     let s: Vec<u8> = s.into();
-    Ok(s.try_into().unwrap())
+    let len = s.len();
+    s.try_into().map_err(|_| {
+        use serde::de::Error as _;
+        D::Error::invalid_length(len, &"a 16-byte keychain identifier")
+    })
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -77,5 +81,25 @@ impl AnisetteState {
 
     pub fn get_device_id(&self) -> String {
         Uuid::from_bytes(self.keychain_identifier).to_string()
+    }
+
+    /// Stable fingerprint of this provisioned device identity (keychain
+    /// identifier plus `adi_pb`). Saved Apple developer sessions are bound to
+    /// the identity that created them, so the account layer stores this
+    /// fingerprint to detect an accidental anisette replacement.
+    #[must_use]
+    pub fn identity_fingerprint(&self) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(b"impresario.anisette.identity.v1\0");
+        hasher.update(self.keychain_identifier);
+        match self.adi_pb.as_ref() {
+            Some(adi_pb) => {
+                hasher.update([1]);
+                hasher.update((adi_pb.len() as u64).to_be_bytes());
+                hasher.update(adi_pb);
+            }
+            None => hasher.update([0]),
+        }
+        hex::encode(hasher.finalize())
     }
 }

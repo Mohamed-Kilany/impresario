@@ -20,6 +20,7 @@ use rand::RngCore;
 use rootcause::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::anisette::AnisetteProvider;
 use crate::anisette::remote_v3::{DEFAULT_ANISETTE_V3_URL, RemoteV3AnisetteProvider};
 use crate::auth::apple_account::{
     AppToken, AppleAccount, TrustedNumber, TwoFactorCallbackParams, TwoFactorCallbackResponse,
@@ -114,8 +115,8 @@ impl Default for AnisetteConfig {
 }
 
 /// A developer-services token plus the time it was obtained. Apple has
-/// historically returned both absolute `expiry` values and short relative
-/// ones; the accessor handles both.
+/// historically returned both absolute `expiry` values (milliseconds or
+/// seconds) and short relative ones; the accessor handles all three.
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TokenRecord {
     pub token: String,
@@ -153,21 +154,40 @@ impl TokenRecord {
         }
     }
 
-    /// Absolute expiry in Unix seconds.
+    /// Absolute expiry in Unix seconds, or 0 when Apple gave neither an expiry
+    /// nor a duration.
+    ///
+    /// Apple's current `xcode.auth` replies put `expiry` in milliseconds
+    /// (for example `1828692517768` is 2027-12-13T10:08:37Z). Older replies
+    /// used absolute seconds, and some used a short relative value measured
+    /// from `saved_at_unix`. The thresholds separate those ranges for any
+    /// plausible timestamp: 1973 onward in milliseconds is >= 1e11, and
+    /// 2001 onward in seconds is >= 1e9.
     #[must_use]
     pub fn expires_at_unix(&self) -> u64 {
-        if self.expiry > 1_000_000_000 {
+        const MILLISECOND_EXPIRY_THRESHOLD: u64 = 100_000_000_000;
+        const SECOND_EXPIRY_THRESHOLD: u64 = 1_000_000_000;
+        if self.expiry == 0 {
+            if self.duration > 0 {
+                self.saved_at_unix.saturating_add(self.duration)
+            } else {
+                0
+            }
+        } else if self.expiry >= MILLISECOND_EXPIRY_THRESHOLD {
+            self.expiry / 1000
+        } else if self.expiry > SECOND_EXPIRY_THRESHOLD {
             self.expiry
         } else {
             self.saved_at_unix.saturating_add(self.expiry)
         }
     }
 
-    /// `expiry == 0` means Apple did not give us one; don't pre-emptively
-    /// force a re-login, let the server decide.
+    /// A missing expiry (`0` with no duration) means Apple did not give us one;
+    /// don't pre-emptively force a re-login, let the server decide.
     #[must_use]
     pub fn is_expired(&self, skew_secs: u64) -> bool {
-        self.expiry != 0 && now_secs().saturating_add(skew_secs) >= self.expires_at_unix()
+        let expires_at = self.expires_at_unix();
+        expires_at != 0 && now_secs().saturating_add(skew_secs) >= expires_at
     }
 }
 
@@ -185,6 +205,10 @@ pub struct AppleCredentials {
     pub spd_plist_base64: String,
     pub anisette_url: String,
     pub machine_serial: String,
+    /// SHA-256 fingerprint of the anisette device identity this session was
+    /// issued to. `None` only for sessions saved before identity pinning.
+    #[serde(default)]
+    pub anisette_identity: Option<String>,
     pub saved_at_unix: u64,
 }
 
@@ -197,6 +221,10 @@ impl fmt::Debug for AppleCredentials {
             .field("adsid", &"<redacted>")
             .field("spd", &"<redacted>")
             .field("expires_at_unix", &self.expires_at_unix())
+            .field(
+                "anisette_identity_pinned",
+                &self.anisette_identity.is_some(),
+            )
             .finish()
     }
 }
@@ -221,6 +249,7 @@ impl AppleCredentials {
             spd_plist_base64: encode_plist(spd)?,
             anisette_url: anisette.url.clone(),
             machine_serial: anisette.serial_number.clone(),
+            anisette_identity: None,
             saved_at_unix: now_secs(),
         })
     }
@@ -262,6 +291,7 @@ pub struct LoginSession {
     session: DeveloperSession,
     teams: Vec<DeveloperTeam>,
     anisette: AnisetteConfig,
+    anisette_identity: String,
 }
 
 impl LoginSession {
@@ -292,7 +322,7 @@ impl LoginSession {
         store: &dyn CredentialStore,
     ) -> Result<AppleCredentials, AuthError> {
         let spd = self.account.spd.as_ref().ok_or(AuthError::CorruptStore)?;
-        let credentials = AppleCredentials::new(
+        let mut credentials = AppleCredentials::new(
             &self.email,
             self.display_name.clone(),
             team,
@@ -301,6 +331,7 @@ impl LoginSession {
             spd,
             &self.anisette,
         )?;
+        credentials.anisette_identity = Some(self.anisette_identity.clone());
         store.save(&credentials)?;
         Ok(credentials)
     }
@@ -344,6 +375,17 @@ pub async fn authenticate<P: TwoFactorPrompt + Send + 'static>(
         .await
         .map_err(AuthError::apple)?;
 
+    let anisette_identity = account
+        .anisette_generator
+        .identity_fingerprint()
+        .await
+        .ok_or_else(|| {
+            AuthError::Apple(
+                "the anisette provider did not provision a device identity; refusing to save an unpinned Apple session"
+                    .to_string(),
+            )
+        })?;
+
     let display_name = account
         .get_name()
         .ok()
@@ -361,6 +403,7 @@ pub async fn authenticate<P: TwoFactorPrompt + Send + 'static>(
         session,
         teams,
         anisette,
+        anisette_identity,
     })
 }
 
@@ -383,7 +426,18 @@ pub async fn load_session(
         anisette_storage,
         credentials.machine_serial.clone(),
     )
+    .map_err(AuthError::apple)?
+    .require_stored_identity()
     .map_err(AuthError::apple)?;
+    let stored_identity = provider.identity_fingerprint().ok_or_else(|| {
+        AuthError::Apple(
+            "the stored anisette device identity is missing or not provisioned; run `impresario account login --force` to sign in again"
+                .to_string(),
+        )
+    })?;
+    if bind_anisette_identity(credentials, &stored_identity)? {
+        store.save(credentials)?;
+    }
 
     let mut account = AppleAccount::builder(&credentials.email)
         .anisette_provider(provider)
@@ -412,6 +466,26 @@ pub async fn load_session(
         account.grandslam_client.clone(),
         account.anisette_generator.clone(),
     ))
+}
+
+/// Bind a legacy stored session (saved before identity pinning) to the
+/// currently stored anisette identity, or reject a mismatch between the
+/// session's pinned identity and `anisette.bin`.
+fn bind_anisette_identity(
+    credentials: &mut AppleCredentials,
+    stored_identity: &str,
+) -> Result<bool, AuthError> {
+    match credentials.anisette_identity.as_deref() {
+        Some(expected) if expected == stored_identity => Ok(false),
+        Some(_) => Err(AuthError::Apple(
+            "the stored anisette device identity does not match the one this Apple session was issued to; refusing to replace it. Restore the original anisette state or run `impresario account login --force` to sign in again"
+                .to_string(),
+        )),
+        None => {
+            credentials.anisette_identity = Some(stored_identity.to_string());
+            Ok(true)
+        }
+    }
 }
 
 /// Verify a stored account online by listing its developer teams.
@@ -918,6 +992,7 @@ mod tests {
             spd_plist_base64: encode_plist(&Dictionary::new()).unwrap(),
             anisette_url: "https://anisette.example.invalid".into(),
             machine_serial: "0".into(),
+            anisette_identity: Some("identity-fingerprint".into()),
             saved_at_unix: now_secs(),
         }
     }
@@ -972,7 +1047,7 @@ mod tests {
     }
 
     #[test]
-    fn token_expiry_handles_absolute_relative_and_unknown() {
+    fn token_expiry_handles_absolute_relative_milliseconds_and_unknown() {
         let now = now_secs();
         let absolute = TokenRecord {
             token: "token".into(),
@@ -982,6 +1057,40 @@ mod tests {
         };
         assert_eq!(absolute.expires_at_unix(), now.saturating_add(3600));
         assert!(!absolute.is_expired(60));
+
+        // Apple's current `xcode.auth` reply uses Unix milliseconds. This is
+        // the observed stored value: 2027-12-13T10:08:37.768Z.
+        let observed_milliseconds = TokenRecord {
+            token: "token".into(),
+            duration: 31_536_000,
+            expiry: 1_828_692_517_768,
+            saved_at_unix: 1_797_156_517,
+        };
+        assert_eq!(observed_milliseconds.expires_at_unix(), 1_828_692_517);
+        assert!(!observed_milliseconds.is_expired(300));
+
+        let current_milliseconds = TokenRecord {
+            token: "token".into(),
+            duration: 31_536_000,
+            expiry: now
+                .saturating_add(3600)
+                .saturating_mul(1000)
+                .saturating_add(768),
+            saved_at_unix: now,
+        };
+        assert_eq!(
+            current_milliseconds.expires_at_unix(),
+            now.saturating_add(3600)
+        );
+        assert!(!current_milliseconds.is_expired(60));
+
+        let expired_milliseconds = TokenRecord {
+            token: "token".into(),
+            duration: 3600,
+            expiry: now.saturating_sub(3600).saturating_mul(1000),
+            saved_at_unix: now,
+        };
+        assert!(expired_milliseconds.is_expired(0));
 
         let relative = TokenRecord {
             token: "token".into(),
@@ -998,7 +1107,50 @@ mod tests {
             expiry: 0,
             saved_at_unix: now,
         };
+        assert_eq!(unknown.expires_at_unix(), 0);
         assert!(!unknown.is_expired(0));
+
+        let duration_only = TokenRecord {
+            token: "token".into(),
+            duration: 3600,
+            expiry: 0,
+            saved_at_unix: now,
+        };
+        assert_eq!(duration_only.expires_at_unix(), now.saturating_add(3600));
+        assert!(!duration_only.is_expired(60));
+    }
+
+    #[test]
+    fn legacy_session_without_pinned_identity_binds_to_stored_identity() {
+        let mut credentials = sample_credentials();
+        credentials.anisette_identity = None;
+        assert!(bind_anisette_identity(&mut credentials, "identity-a").unwrap());
+        assert_eq!(credentials.anisette_identity.as_deref(), Some("identity-a"));
+        assert!(!bind_anisette_identity(&mut credentials, "identity-a").unwrap());
+        let error = bind_anisette_identity(&mut credentials, "identity-b").unwrap_err();
+        assert!(error.to_string().contains("refusing to replace"));
+        assert_eq!(credentials.anisette_identity.as_deref(), Some("identity-a"));
+
+        let legacy_json = r#"{
+            "email": "dev@example.com",
+            "display_name": "Dev",
+            "team_id": "TEAM123",
+            "team_name": "Example Team",
+            "adsid": "000123-00-abcdef",
+            "app_token": {
+                "token": "secret-app-token",
+                "duration": 3600,
+                "expiry": 1828692517768,
+                "saved_at_unix": 1797156517
+            },
+            "spd_plist_base64": "",
+            "anisette_url": "https://anisette.example.invalid",
+            "machine_serial": "0",
+            "saved_at_unix": 1797156517
+        }"#;
+        let parsed: AppleCredentials = serde_json::from_str(legacy_json).unwrap();
+        assert!(parsed.anisette_identity.is_none());
+        assert_eq!(parsed.expires_at_unix(), 1_828_692_517);
     }
 
     #[test]
