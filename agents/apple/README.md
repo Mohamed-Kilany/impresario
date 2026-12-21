@@ -199,16 +199,16 @@ impresario account status
 impresario account logout
 ```
 
-**Current status (2026-12-21):** the stored session returns Apple developer
-error 1100 and the `default` tvOS/iOS profiles expired `2026-12-20T10:12:56Z`.
-Renew when GrandSlam is reachable with
-`impresario account login --force` (password/2FA stay in the terminal), then
-`impresario apple signing provision --name default --platform tvos` (add
-`--with-stub` only when stub plays are wanted). PR #128 fixed millisecond
-token-expiry parsing and pinned sessions to the anisette identity; PR #130
-normalized `X-Mme-Client-Info` to `<Mac OS X;...>`, but live login attempts on
-2026-12-21 still failed at the GSA network layer (`Failed to send initial login
-request`, TLS `UnexpectedEof`). No renewal is claimed yet; see
+**Current status (2026-12-21):** the interactive `account login --force`
+renewal succeeded when GrandSlam was reachable (SMS refused by Apple,
+trusted-device 2FA accepted; exit 0), and `account status --online` verified
+the session (developer token expires `2027-12-21T12:44:43Z`). The `default`
+tvOS profiles were renewed through `2026-12-28T12:45:43Z`-`:45Z` and the
+`ios-523d45d` profiles through `2026-12-28T12:46:25Z`-`:28Z`, reusing both
+identities. Apple TV `appletv` passed `device check`, device-first inspector
+attach and the live browser-shell pass 10/10; iPhone `192.168.93.14` was
+unreachable so iOS/SpringBoard remains open. Free-team profiles need renewal
+again by `2026-12-28` with `impresario apple signing provision`; see
 `docs/STATUS.md`.
 
 ## 3. Configure a device and run
@@ -321,9 +321,10 @@ Bonjour is available, and prints its addresses in the device log.
   `impresario`, and saved the record under the device UDID; the later hardware
   runs reused that machine-global record.
 * The free-team Apple ID login/2FA completed on 2026-10-28 (I-156); the
-  optional paid-team API-key path remains unexercised. The current stored
-  session is rejected (developer error 1100) and profiles expired on
-  2026-12-20; renewal is pending a reachable GrandSlam login (see §2.5).
+  optional paid-team API-key path remains unexercised. On 2026-12-21 the
+  session and tvOS/iOS profiles were renewed again (trusted-device 2FA;
+  profiles expire 2026-12-28), and Apple TV passed `device check` plus the
+  live browser-shell pass; iPhone remained unreachable (see §2.5).
 
 ## 7. Troubleshooting
 
@@ -337,6 +338,6 @@ Bonjour is available, and prints its addresses in the device log.
 | agent port already in use | the port is allocated dynamically; if a firewall blocks the ephemeral range, allow the host and Apple TV to reach each other |
 | `UNSUPPORTED_ACTION … tvos-only / ios-only` | platform gap by design; see `docs/PARITY.md` |
 | `clear_app_data` warns the reinstall is unavailable | give the app a signed `package` and `id` (see §4) |
-| profile expired | renew the session when needed (`impresario account login --force`), then generate new profiles for the current bundle ids with `impresario apple signing provision` and use/import the signing set |
+| profile expired | generate new profiles for the current bundle ids with `impresario apple signing provision` (renew the session with `account login --force` first if needed) and use/import the signing set; free-team profiles last about 7 days |
 | Apple ID login not stored | `impresario account status`; log in with trusted-device or SMS 2FA |
-| login fails: `Failed to send initial login request` / TLS `UnexpectedEof` | GSA closed the connection (intermittent edge connectivity seen 2026-12-21); retry `impresario account login --force` when reachable and do not delete/reset `anisette.bin` (sessions are pinned to that identity, PR #128) |
+| login fails: `Failed to send initial login request` / TLS `UnexpectedEof` | GSA closed the connection (intermittent edge connectivity seen 2026-12-21; a login succeeded once GSA was reachable); retry `impresario account login --force` when reachable and do not delete/reset `anisette.bin` (sessions are pinned to that identity, PR #128) |

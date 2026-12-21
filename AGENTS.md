@@ -229,22 +229,39 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-21)
 
+- **Apple session/profile renewal and Apple TV browser-shell (2026-12-21):**
+  with the PR #130 CI Windows artifact (`target/device-setup/windows-pr130/impresario.exe`
+  SHA256 `D690CB441698C9D12C5E22C654274DCEFC5DB73DFBE14B16270155BF3A6F1583`)
+  and GSA reachable, `account login --force` succeeded (SMS refused, trusted-device
+  2FA accepted; exit 0) and `account status --online` verified the session
+  (developer token expires `2027-12-21T12:44:43Z`). Profile renewal exited 0
+  reusing both identities: `default` tvOS profiles for Apple TV UDID
+  `1145997adadd761e5d0f48a33f8666e24c4d9491` expire
+  `2026-12-28T12:45:43Z`-`:45Z`; `ios-523d45d` iOS profiles (with stub) for
+  iPhone UDID `00008101-0016506A0CD0001E` expire
+  `2026-12-28T12:46:25Z`-`:28Z`. Apple TV `appletv` (`192.168.93.19`,
+  AppleTV6,2, tvOS 26.6.1 `23L781`) passed `device check`; a fresh inspector
+  attached device-first (29 nodes rev 1, layer `a`, 1920x1080 PNG 2,871,357
+  bytes) and the live Playwright browser-shell pass went 10/10 (24 rows,
+  `testid=ic_logo` unique/visible/stable, no dialogs/errors), then detached
+  cleanly. iPhone `192.168.93.14` remains unreachable (ICMP host unreachable,
+  TCP 49152 closed), so iOS/SpringBoard is still unvalidated. Evidence:
+  `target/device-setup/live-20261221b/evidence/apple-renewal-20261221/`
+  (ignored, `SUMMARY.md`). Free-team profiles need renewal by `2026-12-28`.
 - **Apple GrandSlam client-info fix and docs refresh (2026-12-21, PR #130
   merged `bb3ad63`):** `normalize_apple_client_info` rewrites Apple's
   `<macOS;...>` token to `<Mac OS X;...>` in `X-Mme-Client-Info` (remote v3
   anisette client info and `GrandSlam::base_headers`; `URL_BAG_CLIENT_INFO`
   updated). PR CI run `50795379823` passed all jobs. The downloaded CI Windows
-  artifact (`target/device-setup/windows-pr130/impresario.exe` SHA256
-  `D690CB441698C9D12C5E22C654274DCEFC5DB73DFBE14B16270155BF3A6F1583`) contains
-  `<Mac OS X;27.0;26A5378j>` (3 occurrences, 0 old constant). A live login with
-  that artifact still failed after ~24 s at `grandslam.rs:163` (`Failed to send
-  initial login request`; reqwest/hyper `UnexpectedEof`: peer closed connection
-  without sending TLS `close_notify`). Three scoped Rust probes failed the same
-  way; Python probes saw mostly `RemoteDisconnected`/timeouts with occasional
-  HTTP 200 (including normalized/minimal headers), indicating intermittent GSA
-  edge connectivity from this host rather than header spelling. No login success
-  is claimed: the stored session still returns Apple developer error 1100 and
-  the tvOS/iOS profiles expired `2026-12-20T10:12:56Z`. Evidence:
+  artifact (`target/device-setup/windows-pr130/impresario.exe`, SHA256 above)
+  contains `<Mac OS X;27.0;26A5378j>` (3 occurrences, 0 old constant). Its
+  first live login attempt failed after ~24 s at `grandslam.rs:163` (`Failed to
+  send initial login request`; reqwest/hyper `UnexpectedEof`: peer closed
+  connection without sending TLS `close_notify`); scoped probes failed the same
+  way while Python probes saw intermittent HTTP 200/`RemoteDisconnected`,
+  indicating intermittent GSA edge connectivity from this host rather than
+  header spelling. A later interactive login with the same artifact succeeded
+  (see the renewal bullet above). Evidence of the earlier failed attempt:
   `target/device-setup/live-20261221b/evidence/apple-login-pr130/` (ignored).
   Documentation refresh: rewrote `README.md`; updated `IMPRESARIO.md`,
   `REMAINING-TASKS.md`, `docs/STATUS.md` (top summary and archived historical
@@ -270,9 +287,8 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `account status --online` returned Apple developer error 1100 without
   resetting anisette or logging "Resetting anisette state", `anisette.bin`
   stayed unchanged, and a second online run left both files unchanged.
-  Apple still rejects the stored session, so one final interactive
-  `impresario account login --force` is needed for profile renewal and Apple
-  browser-shell/iOS checks. Evidence:
+  That 1100 session was later renewed by the successful interactive login
+  above. Evidence:
   `target/device-setup/live-20261221b/evidence/apple-fix-pr128/` (ignored).
 - **Live device validation (2026-12-21):** CI artifacts only, no local build.
   Master CI run `50778653823` at `ba4f5c7` supplied the Windows pair
@@ -308,17 +324,16 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `/api/attach stub-alt` and back to `stub` both 200 (rev 2/3); real second
   app `browser` returned 503 `expected exactly one page target, found 0`,
   `stub` recovered rev 4 and detached. Apple TV `appletv` (`192.168.93.19`)
-  passed `device check` but prepare fails `0xe8008015` (profiles expired
-  `2026-12-20T10:12:56Z`); at the time `account status --online` returned
-  developer error 1100 after the remote anisette state reset; the later
-  PR #128 fix reports the 2027-12-13 expiry and preserves `anisette.bin`,
-  but Apple still rejects the stored session, so one final login is needed;
-  iPhone `192.168.93.14` was unreachable. Evidence:
+  was blocked by expired profiles/session during that pass; the renewal later
+  the same day renewed the session and profiles, then passed `device check`,
+  device-first inspector attach and a 10/10 live browser-shell pass (see the
+  renewal bullet above). iPhone `192.168.93.14` was unreachable and remains
+  unvalidated. Evidence:
   `target/device-setup/live-20261221b/evidence/`
   and `target/device-setup/live-20261221/evidence/` (ignored), including
   `SUMMARY.md`; details in `INSPECTOR.md` §8.1 and `docs/STATUS.md`. RD-7 and
-  INS-R15 remain partial: remaining gaps are Apple browser-shell and
-  iOS/SpringBoard, Tizen real cross-app re-attach, and webOS real second-app
+  INS-R15 remain partial: remaining gaps are iOS/SpringBoard (iPhone
+  unreachable), Tizen real cross-app re-attach, and webOS real second-app
   content switch.
 - **Legacy LG webOS SSH fallback (2026-12-21, PR #126 merged `0047253`,
   I-249):** the LG TV's OpenSSH 6.1 server offers only NISTP ECDH
@@ -836,7 +851,8 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   0.23.1 (#121 `0c16e61`), the legacy webOS SSH fallback (#126 `0047253`,
   I-249), the Apple session expiry/anisette identity fix (#128 `42cf08e`,
   I-250), the Apple GrandSlam client-info normalization (#130 `bb3ad63`) are
-  merged on `master`, and the documentation refresh is in its own PR; the
+  merged on `master`; the documentation refresh plus the Apple renewal and
+  Apple TV browser-shell evidence are in PR #131. The
   TypeScript 7.1.2 PR
   #117 and ureq 3.6.0 PR #122 were closed with TypeScript major and major
   `ureq` updates ignored (I-247/I-248), and the release workflow now covers
@@ -845,20 +861,21 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `e2fdac6` (PR #124 docs). The current docs record the live 2026-12-21
   Android phone/Tizen/Android TV/LG webOS validation, the legacy webOS SSH
   fallback (#126 `0047253`, I-249), the Apple session fix (#128 `42cf08e`,
-  I-250) and dependency merge evidence while keeping the physical-device
-  RD-7 / INS-R15 gaps open. The only intentionally untracked file remains
+  I-250), the successful Apple session/profile renewal and Apple TV
+  browser-shell pass, and dependency merge evidence while keeping the
+  physical-device RD-7 / INS-R15 gaps (iOS/SpringBoard, Tizen cross-app, webOS
+  second app) open. The only intentionally untracked file remains
   `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
-  iOS/SpringBoard check, Tizen real cross-app re-attach (YouTube still closes
-  at `0 debug`; alias re-attach passes after an SDB retry), a real second
-  webOS app content switch (`stub-alt` re-attach passes; `browser` had 0 CDP
-  page targets), and the browser-shell pass on Apple (blocked by expired tvOS
-  profiles and an expired stored Apple session; PR #128 fixed expiry parsing
-  and anisette identity pinning; PR #130 normalized GrandSlam client info, but
-  the current stored session still returns developer error 1100 and 2026-12-21
-  login attempts failed at the network layer, so renewal needs an interactive
-  `impresario account login --force` when GSA is reachable).
+  iOS/SpringBoard check (profiles renewed through 2026-12-28; iPhone
+  `192.168.93.14` unreachable on 2026-12-21), Tizen real cross-app re-attach
+  (YouTube still closes at `0 debug`; alias re-attach passes after an SDB
+  retry), and a real second webOS app content switch (`stub-alt` re-attach
+  passes; `browser` had 0 CDP page targets). Apple browser-shell and tvOS
+  device-first validation now pass on `appletv` (29 nodes rev 1, 10/10 live
+  browser-shell, detached cleanly). Free-team Apple profiles expire
+  `2026-12-28` (tvOS `12:45Z`, iOS `12:46Z`) and will need renewal again.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile gap (`IMP-SIGN-002`, no install/uninstall claim) still
@@ -870,14 +887,14 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   alias `stub-alt` re-attached after a 503 SDB `early eof` retry (15 nodes
   rev 25). Real cross-app re-attach remains open.
 - **Next:** with the devices reachable again, finish the remaining INS-R15
-  checks on CI Windows artifacts: Tizen real cross-app re-attach (`youtube`
-  `0 debug` channel or `browser`/`netflix`), webOS real second-app content
-  switch, and Apple browser-shell/iOS/SpringBoard after renewing the tvOS
-  signing profiles (expired `2026-12-20T10:12:56Z`) and re-authenticating the
-  expired stored Apple account (`account login --force`; PR #128 fixed
-  millisecond expiry parsing and anisette identity preservation and PR #130
-  normalized the macOS client-info header, so retry the interactive login when
-  GrandSlam is reachable; 2026-12-21 attempts failed with TLS closes). Retry
-  setup-swift v3 when upstream fixes its GPG import, and clear the SEC-R4/
-  SEC-R5 upstream blockers (including rsa #31) before removing any Dependabot
-  ignore or audit allowlist entry.
+  checks on CI Windows artifacts: iOS/SpringBoard attach/switch/Settings/
+  notifications when the iPhone (`192.168.93.14`) is reachable (the
+  `ios-523d45d` profiles were renewed through `2026-12-28`), Tizen real
+  cross-app re-attach (`youtube` `0 debug` channel or `browser`/`netflix`),
+  and webOS real second-app content switch. Renew the free-team Apple profiles
+  before `2026-12-28` (`impresario apple signing provision --name default
+  --platform tvos --udid 1145997adadd761e5d0f48a33f8666e24c4d9491` and
+  `--name ios-523d45d --platform ios --udid 00008101-0016506A0CD0001E
+  --with-stub`). Retry setup-swift v3 when upstream fixes its GPG import, and
+  clear the SEC-R4/SEC-R5 upstream blockers (including rsa #31) before
+  removing any Dependabot ignore or audit allowlist entry.

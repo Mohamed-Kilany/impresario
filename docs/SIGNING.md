@@ -275,15 +275,20 @@ under `~/.impresario/apple/`. The password is entered interactively with
 state are AES-256-GCM blobs; the 32-byte key lives in the OS credential store
 under service `impresario.apple`.
 
-**Current state (2026-12-21):** the stored session is rejected by Apple
-(developer error 1100) and the `default` tvOS/iOS profiles expired
-`2026-12-20T10:12:56Z`. PR #128 fixed millisecond expiry parsing and pinned
-sessions to the anisette identity; PR #130 normalized the macOS
-`X-Mme-Client-Info` header (`<Mac OS X;...>`) but live login attempts on
-2026-12-21 failed at the GSA network layer (`Failed to send initial login
-request`, TLS `UnexpectedEof`). Retry `impresario account login --force` when
-GrandSlam is reachable, then `impresario apple signing provision`; no renewal
-is claimed yet. See `docs/STATUS.md`.
+**Current state (2026-12-21):** the stored session and profiles were renewed
+with the PR #130 CI artifact. SMS was refused by Apple, a trusted-device 2FA
+code completed `impresario account login --force` (exit 0), and
+`impresario account status --online` verified the session (developer token
+expires `2027-12-21T12:44:43Z`). `impresario apple signing provision --name
+default --platform tvos --udid 1145997adadd761e5d0f48a33f8666e24c4d9491`
+reused certificate `14737F87C0645B68831D9AA806AAAADF`; the tvOS profiles
+expire `2026-12-28T12:45:43Z`-`:45Z`. `--name ios-523d45d --platform ios
+--udid 00008101-0016506A0CD0001E --with-stub` reused certificate
+`23F84E161C06E86D31F3FCD2935EE45`; the iOS profiles expire
+`2026-12-28T12:46:25Z`-`:28Z`. Apple TV passed `device check`, device-first
+inspector attach and live browser-shell 10/10; iPhone `192.168.93.14` was
+unreachable so iOS/SpringBoard remains open. Free-team profiles need renewal
+again by `2026-12-28`. See `docs/STATUS.md`.
 
 2FA accepts either a trusted-device code or an SMS code. The default is
 `--two-factor auto`, which tries an SMS-capable trusted number first and falls
@@ -498,12 +503,13 @@ ordinary no-stub run re-passed (`20261028-112028-80fd`, 2/2, 34.9 s), with no
 stub selected, and the `impresario apple restart` recovery command is
 available if a killed run wedges testmanagerd.
 
-Current renewal state (2026-12-21): the stored session returns error 1100 and
-the profiles expired `2026-12-20T10:12:56Z`; PR #128 fixed expiry parsing and
-anisette identity pinning and PR #130 normalized the macOS client-info header,
-but live login attempts on 2026-12-21 failed at the GSA network layer. Retry
-`impresario account login --force` then `impresario apple signing provision`
-when reachable; no renewal is claimed yet.
+Current renewal state (2026-12-21): earlier login attempts failed at the GSA
+network layer, but when GSA was reachable the interactive `account login
+--force` completed and `account status --online` verified the session
+(developer token expires `2027-12-21T12:44:43Z`). Both signing sets were
+renewed and the Apple TV live browser-shell pass went 10/10; iPhone
+`192.168.93.14` was unreachable so iOS/SpringBoard validation remains open.
+Free-team profiles expire `2026-12-28`.
 
 The physical P0 run `20261027-063121-00d6` used the **long** tvOS bundle ids
 and profiles created outside this new flow; it remains the earlier 105-step

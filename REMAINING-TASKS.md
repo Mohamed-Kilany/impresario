@@ -24,8 +24,8 @@ local builds).
 | `androidtv` (`192.168.93.22`) | Android TV, G03_4K_GB, Android 11 | Inspector/notifications/Settings/activate passes 2026-12-20/21; STC TV `com.intigral.jawwytv` |
 | `samsung-tv` (`192.168.93.17`) | Tizen TV, Tizen 9.0 | STC TV `aMu5lvXNXE.JawwyTV`; live browser-shell 10/10 on 2026-12-21; real cross-app `youtube` re-attach still fails at `0 debug`; alias `stub-alt` re-attaches after an SDB retry; `app check` blocked by missing `samsung` profile (`IMP-SIGN-002`), package IDs max 10 chars |
 | `lg-webos` (`192.168.93.35`) | LG webOS TV (OpenSSH 6.1) | PR #126 legacy SSH fallback; `stub` attach/locator/browser-shell 10/10 on 2026-12-21; real second app `browser` returned 0 CDP page targets |
-| `appletv` (`192.168.93.19`) | Apple TV, AppleTV6,2, tvOS 26.6.1 (`23L781`) | `device check` passes, but `default` profiles expired `2026-12-20T10:12:56Z`; stored Apple session rejected with developer error 1100; renewal needs interactive `account login --force` + `apple signing provision` |
-| `iphone` (`192.168.93.14`) | iPhone13,2, iOS 18.7.8 | unreachable on 2026-12-21; earlier Wi-Fi transport/inspector/107-step suite passed 2026-11-15/16 |
+| `appletv` (`192.168.93.19`) | Apple TV, AppleTV6,2, tvOS 26.6.1 (`23L781`) | Session verified and `default` tvOS profiles renewed 2026-12-21 (expire `2026-12-28T12:45Z`); `device check`, device-first inspector attach (29 nodes rev 1) and live browser-shell pass 10/10 with `testid=ic_logo`; detached cleanly |
+| `iphone` (`192.168.93.14`) | iPhone13,2, iOS 18.7.8 | unreachable on 2026-12-21 (ICMP host unreachable, TCP 49152 closed); earlier Wi-Fi transport/inspector/107-step suite passed 2026-11-15/16; `ios-523d45d` profiles renewed 2026-12-21 through `2026-12-28T12:46Z` |
 | `android-flutter` (`192.168.93.55:38103`) | Android 15, Honor ALI-NX1, release Doo Staging | Flutter Layer A detection/acceptance passed; no VM service/debug build; OEM PowerGenie freezes the agent; not used for final acceptance |
 
 ## 2. TASK-2 partials
@@ -59,14 +59,12 @@ Completed TASK-3 IDs (evidence in `docs/STATUS.md`):
 
 ## 4. Apple operational tasks
 
-| ID | Remaining item | Source | Device-feasible now | Status |
-|---|---|---|---|---|
-| A-R4 | Renew the expired tvOS/iOS signing profiles and stored Apple ID session | docs/STATUS.md, PR #128/#130 | Needs interactive account + network | blocked - profiles expired `2026-12-20T10:12:56Z`; stored session returns Apple developer error 1100. PR #128 fixed millisecond expiry parsing and anisette identity pinning; PR #130 normalized `X-Mme-Client-Info` to `<Mac OS X;...>` (CI `50795379823`, artifact verified). Live login attempts with that artifact on 2026-12-21 failed at `grandslam.rs:163` with `Failed to send initial login request` / TLS `UnexpectedEof`; probes saw mostly `RemoteDisconnected` with occasional HTTP 200, so retry `impresario account login --force` when GSA is reachable, then `impresario apple signing provision`, then finish Apple browser-shell/iOS/SpringBoard checks |
-
-Completed Apple operational IDs (evidence in `docs/STATUS.md`):
-- **A-R1** (2026-11-16): refreshed tvOS/iOS profiles at that time and re-ran the iPhone Home pass (later refreshed again before the 2026-12-20 expiry).
+No open Apple operational task. Completed IDs (evidence in `docs/STATUS.md`;
+ignored evidence under `target/device-setup/live-20261221b/evidence/apple-renewal-20261221/`):
+- **A-R1** (2026-11-16): refreshed tvOS/iOS profiles at that time and re-ran the iPhone Home pass (those profiles later expired and were renewed again on 2026-12-21).
 - **A-R2** (2026-11-16): imported the personalized tvOS DDI into the `23J582` store.
 - **A-R3** (2026-11-16): tvOS inspector acceptance (also INS-R10).
+- **A-R4** (2026-12-21): renewed the stored Apple ID session (interactive `account login --force`, trusted-device 2FA after SMS refusal, exit 0; `account status --online` verified, token expires `2027-12-21T12:44:43Z`) and the expired signing profiles with the PR #130 CI artifact: `default` tvOS profiles for Apple TV (`1145997adadd761e5d0f48a33f8666e24c4d9491`, expire `2026-12-28T12:45:43Z`-`:45Z`) and `ios-523d45d` profiles for iPhone (`00008101-0016506A0CD0001E`, with stub, expire `2026-12-28T12:46:25Z`-`:28Z`), both identities reused. Apple TV then passed `device check`, device-first inspector attach (29 nodes rev 1) and live browser-shell 10/10; the iPhone remained unreachable so iOS/SpringBoard validation stays with `INS-R15`.
 
 ## 5. Flutter and standalone local agent stack (`ai/`)
 

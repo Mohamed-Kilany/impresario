@@ -15,24 +15,29 @@ unrun checks stay `unverifiable`/not claimed.
 
 ## Current gaps at a glance (2026-12-21)
 
-- **Apple:** the stored Apple ID session is rejected by Apple (developer error
-  1100) and the tvOS/iOS signing profiles expired `2026-12-20T10:12:56Z`.
-  PR #128 fixed millisecond token-expiry parsing and pinned sessions to the
-  anisette identity; PR #130 normalized the GrandSlam `X-Mme-Client-Info`
-  macOS token (`<macOS;...>` -> `<Mac OS X;...>`) and its CI artifact verified
-  the header. Live login attempts on 2026-12-21 still failed at the network
-  layer (GSA TLS close / `Failed to send initial login request`; probes saw
-  intermittent HTTP 200 vs `RemoteDisconnected`). Renew with interactive
-  `impresario account login --force` when GSA is reachable, then
-  `impresario apple signing provision`; Apple browser-shell, iOS/SpringBoard
-  and Apple profile checks remain blocked (`RD-7`, `INS-R15`, `A-R4`).
+- **Apple:** the Apple ID session and tvOS/iOS signing profiles were renewed
+  on 2026-12-21 with the PR #130 CI artifact (`bb3ad63`, run `50795379823`):
+  the interactive login completed 2FA (SMS refused, trusted-device code
+  accepted) and `account status --online` verified the session, token expires
+  `2027-12-21T12:44:43Z`; `default` tvOS profiles expire
+  `2026-12-28T12:45:43Z`-`:45Z` and `ios-523d45d` iOS profiles expire
+  `2026-12-28T12:46:25Z`-`:28Z` (both identities reused). Apple TV `appletv`
+  then passed `device check`, device-first inspector attach (29 nodes rev 1,
+  1920x1080 PNG 2,871,357 bytes) and the live browser-shell pass 10/10
+  (`testid=ic_logo` unique/visible/stable, no dialogs/errors) and detached
+  cleanly. The iPhone (`192.168.93.14`) remained unreachable (ICMP host
+  unreachable, TCP 49152 closed), so iOS/SpringBoard attach/switch/Settings/
+  notifications remain open (`RD-7`, `INS-R15`). Free-team profiles need
+  renewal again by `2026-12-28`; PR #128's expiry/identity fixes and PR #130's
+  client-info normalization remain in place.
 - **Inspector:** live device-first/browser-shell passes exist for Android TV,
-  Android phone, Tizen, LG webOS and Flutter web (2026-12-18-21). Remaining
-  `INS-R15` checks: Apple browser-shell/iOS/SpringBoard, Tizen real cross-app
-  re-attach (YouTube `0 debug` fails; alias reattach passes after an SDB
-  retry), and a real second webOS app (`browser` returned 0 CDP page targets).
-  Inspector backlog: `INS-R1` (iOS Layer B), `INS-R7` (native WebView
-  bridges), `INS-R11`, `INS-R13`, `RD-7`; see `INSPECTOR.md` §7-§8.
+  Android phone, Tizen, LG webOS, Apple TV and Flutter web (2026-12-18-21).
+  Remaining `INS-R15` checks: iOS/SpringBoard attach/switch/Settings/
+  notifications (iPhone unreachable; iOS profiles renewed), Tizen real
+  cross-app re-attach (YouTube `0 debug` fails; alias reattach passes after an
+  SDB retry), and a real second webOS app (`browser` returned 0 CDP page
+  targets). Inspector backlog: `INS-R1` (iOS Layer B), `INS-R7` (native
+  WebView bridges), `INS-R11`, `INS-R13`, `RD-7`; see `INSPECTOR.md` §7-§8.
 - **Other deferred/open items:** `T2-R4` (clean-VM), `T3-R3` (iOS local-network
   prompt), `T3-R5` (FairPlay/DRM asset), `T3-R6` (streaming journey),
   `T3-R7` (four-device matrix), `T3-R8` (Android USB), `T3-R9` (managed
@@ -44,6 +49,50 @@ unrun checks stay `unverifiable`/not claimed.
   closed; the Rust advisory audit and full editor npm audit run in CI.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
+
+## Apple session/profile renewal and Apple TV browser-shell (2026-12-21)
+
+When GSA was reachable again, the interactive login with the PR #130 CI
+Windows artifact (`impresario.exe` SHA256
+`D690CB441698C9D12C5E22C654274DCEFC5DB73DFBE14B16270155BF3A6F1583`) completed:
+SMS was refused by Apple ("This phone number cannot be used at this time"), a
+trusted-device 2FA code was accepted, `account login --force` exited 0, and
+`account status --online` exited 0 with "Session verified with Apple." and
+developer token expiry `2027-12-21T12:44:43.000Z`.
+
+Profile renewal with the same artifact then exited 0 for both signed sets,
+reusing their existing identities/keys:
+- `default` tvOS, device `1145997adadd761e5d0f48a33f8666e24c4d9491` (Apple TV):
+  certificate `14737F87C0645B68831D9AA806AAAADF` reused; `com.impresario.agent`,
+  `.tests`, `.tests.xctrunner` profiles expire `2026-12-28T12:45:43Z`-`:45Z`.
+- `ios-523d45d` iOS with `--with-stub`, device
+  `00008101-0016506A0CD0001E` (iPhone): certificate
+  `23F84E161C06E86D31F3FCD2935EE45` reused; profiles for the agent host,
+  `.tests`, `.tests.xctrunner` and `com.impresario.stub` expire
+  `2026-12-28T12:46:25Z`-`:28Z`.
+
+Apple TV `192.168.93.19` (`appletv`, AppleTV6,2, tvOS 26.6.1 `23L781`):
+`device check` exited 0. A fresh `inspector --port 7330 --device appletv`
+attached device-first (29 nodes rev 1, layer `a`, settled, session
+`9a5b2f95-52fd-407d-8591-6d4b22460597`, 1920x1080 PNG 2,871,357 bytes) and the
+live Playwright browser-shell pass passed 10/10 checks: boot/tree (24 rows),
+tabs, Session (attached `appletv`/`tvos`), node selection with 3 suggestions,
+locator `testid=ic_logo` resolved 1 unique match and verified
+unique/visible/stable (`e29 image ic_logo`), clear matches, filter `ic_logo`
+(5 rows) + `Shift+Esc`, theme toggle, shortcuts dialog, and zero
+dialogs/page/console/HTTP errors. `/api/detach` returned ok and status showed
+`attached: false`, `nodes: 0`. No system Settings/action or app switch was
+re-run in this pass beyond the browser-shell; earlier Apple TV app/launch/
+Settings evidence remains in the dated records below.
+
+The iPhone (`192.168.93.14`) remained unreachable (ICMP destination host
+unreachable, TCP 49152 not reachable), so iOS/SpringBoard attach/switch/
+Settings/notifications were not validated even though `ios-523d45d` profiles
+are renewed. Evidence is in the ignored
+`target/device-setup/live-20261221b/evidence/apple-renewal-20261221/`
+(`SUMMARY.md`, login/status logs, signing status, device check, status JSON,
+screenshots, browser-shell result and detach JSON; the earlier failed login
+attempt remains under `../apple-login-pr130/`).
 
 ## Apple GrandSlam client-info fix and login attempt (2026-12-21, PR #130)
 
@@ -68,7 +117,9 @@ the profiles still expired `2026-12-20T10:12:56Z`; evidence is in the ignored
 `target/device-setup/live-20261221b/evidence/apple-login-pr130/`. Next: retry
 `impresario account login --force` when GSA is reachable, verify
 `account status --json`/`--online`, then `impresario apple signing provision`
-and the Apple browser-shell/iOS checks.
+and the Apple browser-shell/iOS checks. (Later the same day the login,
+provisioning and Apple TV browser-shell pass succeeded; see the renewal
+section above.)
 
 ## Documentation refresh (2026-12-21)
 
@@ -84,7 +135,10 @@ git history), this file, `docs/CLI.md`, `docs/DEVICES.md`, `docs/THIRD_PARTY.md`
 Normative specs (`TASK*.md`) and the append-only decision log were left intact.
 Verification: relative-link check, documented-command spot checks against the
 PR #130 CI artifact (`workspace new --example` + `fmt` + `validate` + dry-run),
-and `git diff --check`; CI is the final gate.
+and `git diff --check`; CI is the final gate. The same docs branch was later
+updated with the successful Apple session/profile renewal and Apple TV
+browser-shell evidence above (PR #131; CI passed before that update and was
+re-run after it).
 
 ## Device-first inspector and system actions (2026-12-12)
 
@@ -2332,12 +2386,15 @@ marked, so the numbers used elsewhere remain stable.
    playback passed on tvOS and iPhone on 2026-11-16; iOS hardware and the fresh
    DDI mount are also verified, so only the one-time local-network prompt and
    iOS hook/decoder evidence remain unverified (`agents/apple/README.md`,
-   `docs/DEVICES.md` §3.3) and HD-1. **Current blocker (2026-12-21):** the
-   stored Apple session is rejected (developer error 1100) and the tvOS/iOS
-   profiles expired `2026-12-20T10:12:56Z`; PR #130 normalized GrandSlam
-   client info but live login attempts failed at GSA with TLS closes
-   (`Failed to send initial login request`). Renewal awaits interactive
-   `impresario account login --force` when GSA is reachable.
+   `docs/DEVICES.md` §3.3) and HD-1. The earlier 2026-12-21 blocker
+   (stored Apple session rejected with developer error 1100, tvOS/iOS profiles
+   expired `2026-12-20T10:12:56Z`) was cleared later the same day: the
+   interactive `account login --force` succeeded when GSA was reachable, the
+   session verified (`account status --online`), both signing sets were
+   renewed through `2026-12-28`, and Apple TV passed `device check`,
+   device-first inspector attach and the live browser-shell pass 10/10. The
+   iPhone remained unreachable, so iOS/SpringBoard hardware validation is the
+   remaining Apple gap (see the renewal section and `INSPECTOR.md` §8.1).
 2. Phase 0 spike 2 (NIO gRPC in XCUITest): **verified on hardware** on
    2026-10-26/27 through the direct outer-RSD XCUITest path; `testServe()`
    served NIO gRPC and the 105-step play drove it. D-18 remains an unused

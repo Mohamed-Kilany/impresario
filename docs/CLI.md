@@ -529,17 +529,14 @@ Apple invalidates the underlying session. `logout` removes both encrypted
 files and the key.
 
 The flow and store are covered by offline unit tests, and a live free-team
-Apple ID login with 2FA completed on 2026-10-28 (see `docs/STATUS.md`).
-Paid-team App Store Connect API-key provisioning remains unexercised
-(`T3-R10`). As of 2026-12-21 the stored session is rejected by Apple
-(developer error 1100) and the tvOS/iOS signing profiles expired
-(`2026-12-20T10:12:56Z`), so renew with an interactive
-`impresario account login --force` and `impresario apple signing provision`
-when GrandSlam is reachable. PR #130 normalized the macOS
-`X-Mme-Client-Info` token to `<Mac OS X;...>` and its CI artifact verified the
-header, but live login attempts on 2026-12-21 failed at the network layer
-(`Failed to send initial login request` after GSA closed the TLS connection),
-so renewal is not yet complete.
+Apple ID login with 2FA completed on 2026-10-28 (see `docs/STATUS.md`); after
+SMS was refused by Apple on 2026-12-21, a trusted-device 2FA code completed a
+`--force` renewal and `account status --online` verified the session
+(developer token expires `2027-12-21T12:44:43Z`). The `default` tvOS profiles
+(expire `2026-12-28T12:45Z`) and `ios-523d45d` iOS profiles (expire
+`2026-12-28T12:46Z`) were renewed with the PR #130 CI artifact. Free-team
+profiles need periodic renewal; paid-team App Store Connect API-key
+provisioning remains unexercised (`T3-R10`).
 
 ## Impresario Agent for Apple (global setup)
 

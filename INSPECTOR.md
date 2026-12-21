@@ -313,7 +313,7 @@ tree); cross-origin web frames stay opaque; Apple has no push events.
 | RD-4 | Locator lab and scene studio presentation | **Done 2026-12-14** | Structured results, ranked candidate cards, full-panel scene composer; scene flow smoke still green |
 | RD-5 | Documentation consolidation into `INSPECTOR.md`; retire old inspector docs | **Done 2026-12-14** | `TASK-INSPECTOR.md` and `INSPECTOR-NOTES.md` deleted; `REMAINING-TASKS.md` §1 moved here with non-inspector sections preserved |
 | RD-6 | Committed Playwright suite against the mock server + SPA stack migration (TypeScript/Preact-or-Solid/Vite) | **Done 2026-12-17** | Playwright suite committed under `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, axe accessibility, Linux visual baselines) and the SPA migrated to TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/stale-asset gate (I-240, PR #89). Extended 2026-12-18 with mock-UI device-switching/re-attach, input/freeze/read-only and locator-lab specs. Mock-UI checks only: no device acceptance and no screen-reader pass |
-| RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Partial (live browser-shell passes on Android TV, Android phone, Tizen and LG webOS 2026-12-21; Apple blocked by expired profiles)** | CI `d46b3c0` validated Android TV and Tizen; CI `ba4f5c7` (Windows + Android APKs) added Android phone device-first attach and live browser-shell 10/10 (plus stub launch/activate and notifications/Settings) and the Tizen alias re-attach; PR #126 CI `50784330237` fixed legacy LG SSH and validated webOS inspector attach, locator, live browser-shell 10/10 and `stub-alt` re-attach. Apple TV only passed `device check`; profiles expired `2026-12-20T10:12:56Z` and the stored Apple session is expired (error 1100), so Apple browser-shell/iOS remain open. PR #130 normalized GrandSlam client info (CI `50795379823`) but 2026-12-21 login attempts failed at the GSA network layer; renewal is pending. Remaining: Apple browser-shell and iOS/SpringBoard, Tizen real cross-app YouTube attach, and a real second webOS app (`browser` returned 0 CDP page targets). Evidence in §8.1 / `target/device-setup/live-20261221b/evidence/` |
+| RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Partial (live browser-shell passes on Android TV, Android phone, Tizen, LG webOS and Apple TV 2026-12-21; iOS/SpringBoard awaits a reachable iPhone)** | CI `d46b3c0` validated Android TV and Tizen; CI `ba4f5c7` (Windows + Android APKs) added Android phone device-first attach and live browser-shell 10/10 (plus stub launch/activate and notifications/Settings) and the Tizen alias re-attach; PR #126 CI `50784330237` fixed legacy LG SSH and validated webOS inspector attach, locator, live browser-shell 10/10 and `stub-alt` re-attach. The Apple session/profiles were renewed 2026-12-21 (PR #130 CI artifact `D690CB44...A6F1583`; tvOS profiles expire `2026-12-28T12:45Z`, iOS profiles `2026-12-28T12:46Z`); Apple TV passed `device check`, device-first inspector attach (29 nodes rev 1, layer `a`, 1920x1080 PNG 2,871,357 bytes) and live browser-shell 10/10 (`testid=ic_logo` unique/visible/stable, no dialogs/errors) then detached cleanly. iPhone `192.168.93.14` stayed unreachable, so iOS/SpringBoard remains open. Remaining: iOS/SpringBoard attach/switch/Settings/notifications, Tizen real cross-app YouTube attach, and a real second webOS app (`browser` returned 0 CDP page targets). Evidence in §8.1 / `target/device-setup/live-20261221b/evidence/` |
 | RD-8 | Accessibility audit (keyboard traps, focus order, screen-reader labels, RTL labels in details/tree) | **Done 2026-12-16** | `tests/accessibility.spec.mjs`: axe scans in both themes (four panels, scene table, palette, shortcuts), Tab/Shift+Tab traps with Escape close and focus restore, tablist arrow/Home/End roving tabindex, focusable tree rows with `aria-selected`/`aria-level`/`aria-expanded`, labelled search inputs and raw-JSON region, contrast-token fixes, and RTL-safe (`unicode-bidi: plaintext`) names/values. Automated only: no screen-reader pass. PR #83 |
 | RD-9 | Visual-regression snapshots for the mock UI (dark/light, elements/locators/scenes/session, mobile) | **Done 2026-12-16** | `tests/visual.spec.mjs` captures the four panels in both themes, palette and shortcuts, and the narrow stacked layout (top plus an inspector element capture). 14 committed `-linux.png` baselines are generated on the CI `ubuntu-latest` runner with pinned Chromium; non-Linux runs skip unless `IMPRESARIO_VISUAL_LOCAL=1`. The captures exposed and fixed two narrow-layout defects (sidebar `flex-shrink` to 1px, appbar flex-basis overlap). PR #85 |
 
@@ -328,7 +328,7 @@ Open items first; completed items are kept as one-line evidence records.
 | INS-R11 | Appium Inspector baseline and full device benchmark | **Deferred**: no Appium/device baseline available; only the mock core benchmark exists. Run on real hardware when available |
 | INS-R13 | Owner review of `CLI.md`, `WEB.md`, `MCP.md`, `INSPECTOR.md` | **Deferred**: owner review |
 | INS-R14 | Committed Playwright suite + SPA stack migration | **Done** = RD-6 (2026-12-17). The suite lives in `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, device switching/re-attach, input/freeze/read-only, locator lab, axe accessibility and Linux visual baselines against the mock API), with `check-ids.mjs`/`check-assets.mjs`; the SPA source is TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/drift checks in the `inspector UI` job (I-240, PR #89). The 2026-12-18 mock specs are UI regression only and do not close any device acceptance gap (RD-7/INS-R15) |
-| INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV/Tizen pass 2026-12-21 on CI `d46b3c0` (incl. 10/10 live browser-shell on both; Tizen cross-app YouTube still failed at `0 debug` and recovered to `stc-tv`). Second 2026-12-21 pass on CI `ba4f5c7` Windows + Android APKs: Android phone (`192.168.93.76`) device-first attach, Home launcher, locator verify, `stub` launch, 10/10 live browser-shell, notifications/Settings and `stub` activate/clean detach; Tizen alias `stub-alt` re-attach succeeded on retry after 503 SDB `early eof`. PR #126 (merged `0047253`) enabled NISTP ECDH/AES-CTR for legacy webOS SSH; with its CI artifact, LG webOS (`192.168.93.35`) passed `device check`, `stub` attach 28 nodes/locator/114,827-byte PNG/10/10 live browser-shell, `/api/app` 409 -> `/api/attach` `stub-alt`/`stub` 200, and detached; real second app `browser` returned 503 with 0 CDP page targets. Apple TV API pass 2026-12-20 remains blocked by expired profiles; iPhone `192.168.93.14` unreachable. PR #130 normalized GrandSlam client info (CI `50795379823`) but 2026-12-21 login attempts failed at the GSA network layer, so Apple profile/session renewal is pending. Flutter web Layer A host-browser live URL switch passed 2026-12-18 (CI `c5646a4`). Remaining: iOS/SpringBoard attach + switch + Settings/notifications, Tizen real cross-app re-attach, webOS real second-app content switch, and Apple browser-shell after profile renewal |
+| INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV/Tizen pass 2026-12-21 on CI `d46b3c0` (incl. 10/10 live browser-shell on both; Tizen cross-app YouTube still failed at `0 debug` and recovered to `stc-tv`). Second 2026-12-21 pass on CI `ba4f5c7` Windows + Android APKs: Android phone (`192.168.93.76`) device-first attach, Home launcher, locator verify, `stub` launch, 10/10 live browser-shell, notifications/Settings and `stub` activate/clean detach; Tizen alias `stub-alt` re-attach succeeded on retry after 503 SDB `early eof`. PR #126 (merged `0047253`) enabled NISTP ECDH/AES-CTR for legacy webOS SSH; with its CI artifact, LG webOS (`192.168.93.35`) passed `device check`, `stub` attach 28 nodes/locator/114,827-byte PNG/10/10 live browser-shell, `/api/app` 409 -> `/api/attach` `stub-alt`/`stub` 200, and detached; real second app `browser` returned 503 with 0 CDP page targets. Apple TV API pass 2026-12-20 was blocked by expired profiles; the session and profiles were renewed 2026-12-21 (iOS profiles with stub expire `2026-12-28T12:46Z`, tvOS `12:45Z`), and Apple TV `appletv` then passed `device check`, device-first inspector attach (29 nodes rev 1, layer `a`, 1920x1080 PNG 2,871,357 bytes) and live browser-shell 10/10 (`testid=ic_logo` unique/visible/stable, 24 rows, no dialogs/errors) and detached cleanly. iPhone `192.168.93.14` remained unreachable (ICMP host unreachable, TCP 49152 closed), so iOS/SpringBoard stays unvalidated. Flutter web Layer A host-browser live URL switch passed 2026-12-18 (CI `c5646a4`). Remaining: iOS/SpringBoard attach + switch + Settings/notifications, Tizen real cross-app re-attach, and webOS real second-app content switch |
 | INS-R2 | Shared sessions, leases, scheduler preemption | **Done** for file leases: `readonly`/`exclusive`/`block_run`, HTTP 409 `LEASE_READONLY`, status/SPA surfacing. Shared device sessions/resident scheduler out of scope |
 | INS-R3 | In-page push binding instead of polling | **Done**: ES5 `MutationObserver` + listeners → `Runtime.addBinding`; connector `Watch` long-poll; polling fallback |
 | INS-R4 | Runner execution of canonical `LOCATOR` cells | **Done**: web/webOS/Tizen connector rewrite to unique CSS; Android/Apple master-side snapshot + `NODE_REF` with revision validation; hardware-accepted Android, tvOS execution awaits profile renewal |
@@ -469,10 +469,42 @@ Open items first; completed items are kept as one-line evidence records.
   parsing and pinned saved sessions to the anisette identity; revalidation
   with that CI artifact reported the 2027-12-13 expiry and kept `anisette.bin`
   unchanged through two online attempts, but Apple still returned 1100, so one
-  interactive `account login --force` is still needed. iPhone
+  interactive `account login --force` is still needed (superseded later the
+  same day: the renewal succeeded and Apple TV passed device-first attach and
+  the live browser-shell pass; see the Apple renewal pass below). iPhone
   `192.168.93.14` was unreachable (ICMP and TCP 49152), so iOS was not
   attempted. No local build, no screen-reader pass, and no Tizen install/sign
   claim.
+- **Apple session/profile renewal + Apple TV browser-shell pass (2026-12-21):**
+  PR #130 CI Windows artifact (`impresario.exe` SHA256
+  `D690CB441698C9D12C5E22C654274DCEFC5DB73DFBE14B16270155BF3A6F1583`), no local
+  build. When GSA was reachable, `account login --force` exited 0 after SMS
+  was refused by Apple and a trusted-device 2FA code was accepted;
+  `account status --online` exited 0 with token expiry
+  `2027-12-21T12:44:43.000Z`. Profile renewal exited 0 reusing identities:
+  `default` tvOS profiles for Apple TV UDID
+  `1145997adadd761e5d0f48a33f8666e24c4d9491` expire
+  `2026-12-28T12:45:43Z`-`:45Z` (certificate
+  `14737F87C0645B68831D9AA806AAAADF`); `ios-523d45d` iOS profiles with stub
+  for iPhone UDID `00008101-0016506A0CD0001E` expire
+  `2026-12-28T12:46:25Z`-`:28Z` (certificate
+  `23F84E161C06E86D31F3FCD2935EE45`). Apple TV `appletv` (`192.168.93.19`,
+  AppleTV6,2, tvOS 26.6.1 `23L781`): `device check` exited 0; fresh
+  `inspector --port 7330 --device appletv` attached device-first at 29 nodes
+  rev 1 (`layer: a`, settled, session
+  `9a5b2f95-52fd-407d-8591-6d4b22460597`, 1920x1080 PNG 2,871,357 bytes). The
+  live Playwright browser-shell pass passed 10/10 checks: boot/tree (24 rows),
+  tab switching, Session (attached `appletv`/`tvos`), node selection with 3
+  suggestions, locator `testid=ic_logo` resolved 1 unique match and verified
+  `count 1 unique visible stable e29 image ic_logo`, clear matches, filter
+  `ic_logo` (5 rows) + `Shift+Esc`, theme toggle, shortcuts dialog, and zero
+  dialogs/page/console/HTTP errors. `/api/detach` returned ok (`attached:
+  false`, `nodes: 0`) and the inspector was stopped. iPhone `192.168.93.14`
+  remained unreachable (ICMP destination host unreachable, TCP 49152 closed),
+  so iOS/SpringBoard is still unvalidated. Evidence:
+  `target/device-setup/live-20261221b/evidence/apple-renewal-20261221/`
+  (ignored, `SUMMARY.md` plus logs, status JSON, screenshots, result JSON and
+  detach); earlier failed login attempt under `../apple-login-pr130/`.
 - **Tizen RD-7 partial (2026-12-17/18):** CI `50013723380` at `e15fbbb`,
   Samsung Tizen 9.0 `192.168.93.17`, STC TV `aMu5lvXNXE.JawwyTV`. Attached
   `stc-tv` on port 7317 (`session-1`, `layer: a`, settled, 282 ms / 7 nodes
@@ -730,25 +762,26 @@ are historical references, not a second spec.
   live browser-shell passed 10/10 checks (24 rows), `/api/app stub-alt` -> 409
   then `/api/attach` `stub-alt` and back to `stub` -> 200 (rev 2/3); real app
   `browser` returned 503 with 0 CDP page targets, `stub` recovered rev 4 and
-  detached. Apple TV `appletv` passed `device check` but prepare failed
-  `0xe8008015` (profiles expired `2026-12-20T10:12:56Z`), `account
-  status --online` returned developer error 1100 after the remote anisette
-  state reset, and iPhone `192.168.93.14` was unreachable. PR #128 then fixed
-  the millisecond expiry parsing and anisette identity pinning (its CI
-  artifact reported the 2027-12-13 expiry and preserved `anisette.bin`, while
-  Apple still returned 1100), so one interactive `account login --force`
-  remains before Apple UI validation; no Apple/iOS UI validation is claimed.
-  PR #130 then normalized `X-Mme-Client-Info` to `<Mac OS X;...>` (merged
-  `bb3ad63`; CI `50795379823` passed; Windows artifact header verified), but
-  live login attempts with that artifact on 2026-12-21 failed at the GSA
-  network layer (`Failed to send initial login request`, TLS `UnexpectedEof`;
-  probes saw intermittent `RemoteDisconnected` vs occasional HTTP 200). No
-  renewal is claimed; retry `account login --force` when GSA is reachable.
-  Combined with the earlier same-day `d46b3c0` pass,
-  live browser-shell passes now exist on Android TV, Android phone, Tizen and
-  LG webOS. Evidence: `target/device-setup/live-20261221b/evidence/`
-  (ignored), `SUMMARY.md` plus per-step JSON/PNG files. RD-7 and INS-R15 remain
-  partial (remaining gaps in §8).
+  detached. Apple TV `appletv` was blocked during that pass by expired
+  profiles/session (`0xe8008015`, developer error 1100, anisette state reset);
+  PR #128 fixed expiry parsing and anisette identity pinning, and PR #130
+  normalized `X-Mme-Client-Info` to `<Mac OS X;...>` (merged `bb3ad63`; CI
+  `50795379823` passed). Later on 2026-12-21 the interactive `account login
+  --force` succeeded when GSA was reachable (trusted-device 2FA; online
+  verification exit 0, token expiry `2027-12-21T12:44:43Z`), both signing sets
+  were renewed (tvOS profiles expire `2026-12-28T12:45Z`, iOS
+  `2026-12-28T12:46Z`), and Apple TV passed `device check`, device-first
+  inspector attach (29 nodes rev 1, 1920x1080 PNG 2,871,357 bytes) and the
+  live browser-shell pass 10/10 (`testid=ic_logo` unique/visible/stable, no
+  dialogs/errors) and detached cleanly. iPhone `192.168.93.14` remained
+  unreachable (ICMP host unreachable, TCP 49152 closed), so iOS/SpringBoard is
+  not validated. Combined with the earlier same-day `d46b3c0` pass, live
+  browser-shell passes now exist on Android TV, Android phone, Tizen,
+  LG webOS and Apple TV. Evidence:
+  `target/device-setup/live-20261221b/evidence/` (ignored), `SUMMARY.md` plus
+  per-step JSON/PNG files, including `apple-renewal-20261221/`. RD-7 and
+  INS-R15 remain partial: remaining gaps are iOS/SpringBoard, Tizen real
+  cross-app re-attach, and a real second webOS app.
 - **Live three-TV inspector validation (2026-12-20):** the CI Windows artifact
   from master run `50498073262` at `72ade0d`, plus the same run's Android agent
   APKs, attached to all three reachable TVs and verified inspector sessions
@@ -931,14 +964,26 @@ are historical references, not a second spec.
   is recorded above and RD-7 remains open.
 - **Sequencing:** `REMAINING-TASKS.md` is blocked on hardware/credentials/owner
   input; pick up the remaining RD-7 / INS-R15 device checks (Tizen real
-  cross-app re-attach, webOS real second-app content switch, Apple
-  browser-shell after profile renewal, iOS/SpringBoard) plus
-  INS-R1/R7/R11/R13/R15. RD-6 is done; Tizen/Android TV/Android phone/LG webOS
-  live browser-shell passes, the Android phone/Tizen/webOS evidence and
-  Flutter web Layer A host-browser acceptance are recorded above.
+  cross-app re-attach, webOS real second-app content switch, iOS/SpringBoard
+  when the iPhone is reachable) plus INS-R1/R7/R11/R13/R15. RD-6 is done;
+  Tizen/Android TV/Android phone/LG webOS/Apple TV live browser-shell passes,
+  the Android phone/Tizen/webOS evidence, the Apple renewal and Flutter web
+  Layer A host-browser acceptance are recorded above.
 
 ## 12. Change log
 
+- **2026-12-21 (Apple session/profile renewal + Apple TV browser-shell):**
+  recorded the PR #130 CI artifact pass: interactive `account login --force`
+  exit 0 (SMS refused, trusted-device 2FA accepted), `account status --online`
+  verified with token expiry `2027-12-21T12:44:43Z`, `default` tvOS profiles
+  renewed through `2026-12-28T12:45Z` and `ios-523d45d` iOS profiles with stub
+  through `2026-12-28T12:46Z` (identities reused). Apple TV `appletv` passed
+  `device check`, device-first inspector attach (29 nodes rev 1, layer `a`,
+  1920x1080 PNG 2,871,357 bytes) and live browser-shell 10/10
+  (`testid=ic_logo` unique/visible/stable, no dialogs/errors), detached
+  cleanly. iPhone `192.168.93.14` remained unreachable, so iOS/SpringBoard is
+  still open. Updated RD-7, INS-R15, §8.1 and §11; evidence under
+  `target/device-setup/live-20261221b/evidence/apple-renewal-20261221/`.
 - **2026-12-21 (Android phone, Tizen re-attach, LG webOS):** added the
   `ba4f5c7` CI Windows + Android APK pass and the PR #126 merged `0047253`
   legacy-SSH fix with its CI artifact `50784330237`. Android phone device-first
@@ -947,9 +992,11 @@ are historical references, not a second spec.
   still failed at `0 debug` while alias `stub-alt` re-attach passed on retry;
   LG webOS passed `device check` over SSH, inspector attach, locator, PNG,
   10/10 live browser-shell, `stub-alt`/`stub` re-attach and clean detach, with
-  real `browser` returning 503 (0 CDP page targets). Apple TV/iOS remain
-  blocked by expired profiles, expired stored session (1100) and an
-  unreachable iPhone. Updated RD-7, INS-R15, §8.1 and §11; evidence under
+  real `browser` returning 503 (0 CDP page targets). Apple TV/iOS were blocked
+  in that pass by expired profiles, expired stored session (1100) and an
+  unreachable iPhone (superseded later the same day: session and profiles were
+  renewed, Apple TV browser-shell passed 10/10, iPhone stayed unreachable; see
+  the renewal entry above). Updated RD-7, INS-R15, §8.1 and §11; evidence under
   `target/device-setup/live-20261221b/evidence/`.
 - **2026-12-21 (live Tizen/Android TV validation):** recorded the CI `d46b3c0`
   Windows artifact plus same-run Android APK pass: Android TV `stc-tv` attach

@@ -86,14 +86,14 @@ next to it) instead of driving taps from the host.
 - Live device evidence (web, Android phone/TV, webOS/Tizen TVs, Apple TV and
   iPhone) is recorded with dates, run IDs and artifact hashes in
   `docs/STATUS.md` and `INSPECTOR.md`; the latest passes validated the
-  device-first inspector/browser-shell path on Android TV, Android phone, Tizen
-  and LG webOS on 2026-12-21.
-- Open limits are tracked, not hidden: the stored Apple session is rejected by
-  Apple (developer error 1100) and the tvOS/iOS signing profiles expired on
-  2026-12-20, so Apple browser-shell/iOS/SpringBoard checks await an interactive
-  `impresario account login --force` and profile renewal (PR #130 normalized
-  the GrandSlam client info, but live login attempts on 2026-12-21 failed at
-  the network layer). Other gaps include Tizen real cross-app re-attach, a real
+  device-first inspector/browser-shell path on Android TV, Android phone, Tizen,
+  LG webOS and Apple TV on 2026-12-21.
+- Open limits are tracked, not hidden: the Apple ID session and tvOS/iOS
+  profiles were renewed on 2026-12-21 (token expires 2027-12-21; profiles
+  expire 2026-12-28) and Apple TV `appletv` passed `device check`,
+  device-first inspector attach and the live browser-shell pass 10/10, but
+  the iPhone (`192.168.93.14`) remained unreachable so iOS/SpringBoard is not
+  validated yet. Other gaps include Tizen real cross-app re-attach, a real
   second webOS app, iOS Flutter Layer B, Android USB, non-Windows managed
   Chromium, a clean-VM check, and the nightly fuzz target (the stable proptest
   suite covers never-panics). See the current-gaps summary in `docs/STATUS.md`,
