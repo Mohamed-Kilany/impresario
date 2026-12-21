@@ -54,9 +54,9 @@ facts only).
 | `rcgen` | =0.14.10 | MIT OR Apache-2.0 | generated test certificates for Tizen RSA/ECDSA signing tests (dev-dependency only) | chosen, test-only — I-141 |
 | `mdns-sd` | 0.21.6 | Apache-2.0 OR MIT | discovery of `_adb-tls-pairing` / `_adb-tls-connect` | chosen - I-121 |
 | `ureq` | 2.12.1 | MIT OR Apache-2.0 | managed Chromium HTTPS download (consented, pinned) | chosen - I-123 |
-| `zip` | =9.9.0 | MIT | managed Chromium archive extraction; deterministic Tizen `.wgt` read/write; apple-codesign's optional notarize zip is not enabled | chosen - I-123/I-141 |
+| `zip` | =9.10.0 | MIT | managed Chromium archive extraction; deterministic Tizen `.wgt` read/write; apple-codesign's optional notarize zip is not enabled | chosen - I-123/I-141; bumped in PR #118 (2026-12-21) |
 | `png` | =0.18.1 | MIT OR Apache-2.0 | connector screenshot-region coverage for `Showing` probes | chosen - TASK-3 probe |
-| `windows-sys` | 0.61.2 | MIT OR Apache-2.0 | Windows AppContainer ACL grant for the managed browser; daemon `CreateProcess`/standard-handle inheritance and console features (Windows-only) | chosen - I-123/I-126 |
+| `windows-sys` | 0.61.2 (direct; 0.101.0 also in lock for `notify`, `termina` and `zip` 9.10.0) | MIT OR Apache-2.0 | Windows AppContainer ACL grant for the managed browser; daemon `CreateProcess`/standard-handle inheritance and console features (Windows-only) | chosen - I-123/I-126 |
 | `russh` | 0.66.2 | Apache-2.0 | webOS SSH transport (`ring` backend, no NASM/OpenSSL) | chosen — I-99; bumped in PR #111 (2026-12-21) |
 | `russh-sftp` | 3.0.1 | Apache-2.0 | webOS SFTP upload (exec `cat` fallback) | chosen — I-99 |
 | `rsa` | =0.9.10 | MIT OR Apache-2.0 | Tizen RSA PKCS#1 v1.5/SHA-512 signing and SDB AUTH/SHA-1 tokens | chosen — I-140/I-141 |
@@ -122,7 +122,7 @@ bundled into the runtime extension; the rest are build/test tooling.
 |---|---|---|---|---|
 | `vscode-languageclient` | 9.0.1 | MIT | LSP client bundled by esbuild | chosen, shipped - I-136 |
 | `esbuild` | 0.28.2 | MIT | bundle `src/extension.ts` into `out/` | chosen, build-only - I-136 |
-| `typescript` | 5.9.3 | Apache-2.0 | strict type-checking (`tsc --noEmit`) | chosen, build-only - I-136 |
+| `typescript` | 5.9.3 | Apache-2.0 | strict type-checking (`tsc --noEmit`) | chosen, build-only - I-136; major updates ignored until typescript-eslint supports TypeScript 7 (I-247) |
 | `eslint` | 10.17.0 | MIT | lint `src/`, tests and build scripts | chosen, build-only - I-136; bumped in PR #99 (2026-12-20) |
 | `typescript-eslint` | 8.76.0 | MIT | TypeScript ESLint parser/config | chosen, build-only - I-136; bumped in PR #98 (2026-12-20) |
 | `@vscode/vsce` | 4.1.1 | MIT | VSIX packaging | chosen, build-only - I-136 |
