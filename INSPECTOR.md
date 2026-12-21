@@ -313,7 +313,7 @@ tree); cross-origin web frames stay opaque; Apple has no push events.
 | RD-4 | Locator lab and scene studio presentation | **Done 2026-12-14** | Structured results, ranked candidate cards, full-panel scene composer; scene flow smoke still green |
 | RD-5 | Documentation consolidation into `INSPECTOR.md`; retire old inspector docs | **Done 2026-12-14** | `TASK-INSPECTOR.md` and `INSPECTOR-NOTES.md` deleted; `REMAINING-TASKS.md` §1 moved here with non-inspector sections preserved |
 | RD-6 | Committed Playwright suite against the mock server + SPA stack migration (TypeScript/Preact-or-Solid/Vite) | **Done 2026-12-17** | Playwright suite committed under `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, axe accessibility, Linux visual baselines) and the SPA migrated to TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/stale-asset gate (I-240, PR #89). Extended 2026-12-18 with mock-UI device-switching/re-attach, input/freeze/read-only and locator-lab specs. Mock-UI checks only: no device acceptance and no screen-reader pass |
-| RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Partial (all three TVs API pass 2026-12-20; live browser-shell passes Tizen/Android 2026-12-21)** | The CI `d46b3c0` Windows artifact and same-run Android APKs validated Tizen and Android TV inspector sessions and live Playwright browser-shell 10/10 checks on both (Android full UI; Tizen still shows intermittent CDP degradation to 0 nodes); the CI `72ade0d` pass validated Apple TV APIs before its signing profiles expired. Remaining: Apple browser-shell and Tizen cross-app re-attach. Evidence in §8.1 / `target/device-setup/live-20261221/evidence/` |
+| RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Partial (live browser-shell passes on Android TV, Android phone, Tizen and LG webOS 2026-12-21; Apple blocked by expired profiles)** | CI `d46b3c0` validated Android TV and Tizen; CI `ba4f5c7` (Windows + Android APKs) added Android phone device-first attach and live browser-shell 10/10 (plus stub launch/activate and notifications/Settings) and the Tizen alias re-attach; PR #126 CI `50784330237` fixed legacy LG SSH and validated webOS inspector attach, locator, live browser-shell 10/10 and `stub-alt` re-attach. Apple TV only passed `device check`; profiles expired `2026-12-20T10:12:56Z` and the stored Apple session is expired (error 1100), so Apple browser-shell/iOS remain open. Remaining: Apple browser-shell and iOS/SpringBoard, Tizen real cross-app YouTube attach, and a real second webOS app (`browser` returned 0 CDP page targets). Evidence in §8.1 / `target/device-setup/live-20261221b/evidence/` |
 | RD-8 | Accessibility audit (keyboard traps, focus order, screen-reader labels, RTL labels in details/tree) | **Done 2026-12-16** | `tests/accessibility.spec.mjs`: axe scans in both themes (four panels, scene table, palette, shortcuts), Tab/Shift+Tab traps with Escape close and focus restore, tablist arrow/Home/End roving tabindex, focusable tree rows with `aria-selected`/`aria-level`/`aria-expanded`, labelled search inputs and raw-JSON region, contrast-token fixes, and RTL-safe (`unicode-bidi: plaintext`) names/values. Automated only: no screen-reader pass. PR #83 |
 | RD-9 | Visual-regression snapshots for the mock UI (dark/light, elements/locators/scenes/session, mobile) | **Done 2026-12-16** | `tests/visual.spec.mjs` captures the four panels in both themes, palette and shortcuts, and the narrow stacked layout (top plus an inspector element capture). 14 committed `-linux.png` baselines are generated on the CI `ubuntu-latest` runner with pinned Chromium; non-Linux runs skip unless `IMPRESARIO_VISUAL_LOCAL=1`. The captures exposed and fixed two narrow-layout defects (sidebar `flex-shrink` to 1px, appbar flex-basis overlap). PR #85 |
 
@@ -328,7 +328,7 @@ Open items first; completed items are kept as one-line evidence records.
 | INS-R11 | Appium Inspector baseline and full device benchmark | **Deferred**: no Appium/device baseline available; only the mock core benchmark exists. Run on real hardware when available |
 | INS-R13 | Owner review of `CLI.md`, `WEB.md`, `MCP.md`, `INSPECTOR.md` | **Deferred**: owner review |
 | INS-R14 | Committed Playwright suite + SPA stack migration | **Done** = RD-6 (2026-12-17). The suite lives in `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, device switching/re-attach, input/freeze/read-only, locator lab, axe accessibility and Linux visual baselines against the mock API), with `check-ids.mjs`/`check-assets.mjs`; the SPA source is TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/drift checks in the `inspector UI` job (I-240, PR #89). The 2026-12-18 mock specs are UI regression only and do not close any device acceptance gap (RD-7/INS-R15) |
-| INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV and Apple TV passes 2026-12-13, the 2026-12-20 all-three-TV API pass, and the 2026-12-21 Tizen/Android pass with the CI `d46b3c0` Windows artifact and same-run Android APKs: Android TV STC TV attach/input/screenshot/notifications/Settings/`activate` plus 10/10 live browser-shell; Tizen STC TV attach/locators/input/PNG screenshot plus 10/10 live browser-shell; Apple TV API pass 2026-12-20. Tizen cross-app re-attach still fails (`APP_SWITCH_REQUIRES_ATTACH` -> 503 SDB `early eof`/os error 10054, recovered to `stc-tv` after device check + restart). Flutter web Layer A host-browser live URL switch passed 2026-12-18 (CI `c5646a4`). Remaining: iOS/SpringBoard attach + switch + Settings/notifications, webOS/Tizen `APP_SWITCH_REQUIRES_ATTACH` re-attach check, Android phone device-first attach, and Apple browser-shell after profile renewal |
+| INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV/Tizen pass 2026-12-21 on CI `d46b3c0` (incl. 10/10 live browser-shell on both; Tizen cross-app YouTube still failed at `0 debug` and recovered to `stc-tv`). Second 2026-12-21 pass on CI `ba4f5c7` Windows + Android APKs: Android phone (`192.168.93.76`) device-first attach, Home launcher, locator verify, `stub` launch, 10/10 live browser-shell, notifications/Settings and `stub` activate/clean detach; Tizen alias `stub-alt` re-attach succeeded on retry after 503 SDB `early eof`. PR #126 (merged `0047253`) enabled NISTP ECDH/AES-CTR for legacy webOS SSH; with its CI artifact, LG webOS (`192.168.93.35`) passed `device check`, `stub` attach 28 nodes/locator/114,827-byte PNG/10/10 live browser-shell, `/api/app` 409 -> `/api/attach` `stub-alt`/`stub` 200, and detached; real second app `browser` returned 503 with 0 CDP page targets. Apple TV API pass 2026-12-20 remains blocked by expired profiles; iPhone `192.168.93.14` unreachable. Flutter web Layer A host-browser live URL switch passed 2026-12-18 (CI `c5646a4`). Remaining: iOS/SpringBoard attach + switch + Settings/notifications, Tizen real cross-app re-attach, webOS real second-app content switch, and Apple browser-shell after profile renewal |
 | INS-R2 | Shared sessions, leases, scheduler preemption | **Done** for file leases: `readonly`/`exclusive`/`block_run`, HTTP 409 `LEASE_READONLY`, status/SPA surfacing. Shared device sessions/resident scheduler out of scope |
 | INS-R3 | In-page push binding instead of polling | **Done**: ES5 `MutationObserver` + listeners → `Runtime.addBinding`; connector `Watch` long-poll; polling fallback |
 | INS-R4 | Runner execution of canonical `LOCATOR` cells | **Done**: web/webOS/Tizen connector rewrite to unique CSS; Android/Apple master-side snapshot + `NODE_REF` with revision validation; hardware-accepted Android, tvOS execution awaits profile renewal |
@@ -381,8 +381,8 @@ Open items first; completed items are kept as one-line evidence records.
   (48 nodes rev 9, "Network & Internet"), `activate` returned STC TV (41 nodes
   rev 11), and the session detached cleanly. Evidence:
   `target/device-setup/live-20261220/evidence/` (ignored). Device API/session
-  evidence only; the 2026-12-21 pass below adds the live browser-shell runs on
-  Tizen and Android TV. No install/signing claim.
+  evidence only; the 2026-12-21 passes below add live browser-shell runs on
+  Android TV, Tizen, Android phone and LG webOS. No install/signing claim.
 - **Live Tizen/Android TV pass (2026-12-21):** CI Windows artifact from master
   run `50659615895` at `d46b3c0` (`impresario.exe` SHA256
   `38397E1E...C90BA8`, `impresario-connector.exe` SHA256 `404C6248...C594B3`)
@@ -419,6 +419,55 @@ Open items first; completed items are kept as one-line evidence records.
   `2026-12-20T10:12:56Z`; no Apple session/UI validation is claimed. Evidence:
   `target/device-setup/live-20261221/evidence/` (ignored), `SUMMARY.md` plus
   per-step JSON/PNG files.
+- **Live phone/webOS/Tizen re-attach pass (2026-12-21b):** master CI run
+  `50778653823` at `ba4f5c7` Windows artifact (`impresario.exe` SHA256
+  `5A60D4E5...8510EB1`, `impresario-connector.exe` SHA256 `D5BFEF2E...05A9A9`)
+  plus same-run Android APKs supplied explicitly via
+  `IMPRESARIO_ANDROID_AGENT_APK`/`IMPRESARIO_ANDROID_AGENT_TEST_APK`/
+  `IMPRESARIO_ANDROID_STUB_APK`; PR #126 Windows artifact from run
+  `50784330237` (`impresario.exe` SHA256 `0B6785B7...959116`,
+  `impresario-connector.exe` SHA256 `9D5C14A0...5D8209F`). No local build was
+  used; evidence under `target/device-setup/live-20261221b/evidence/`
+  (ignored). Android phone `192.168.93.76` (`android-phone`, SM-A515F/a51nsxx,
+  Android 13, wireless-debugging pairing code not stored, endpoint
+  `192.168.93.76:34453`): `device check --refresh` passed with the CI APKs;
+  device-first inspector attach (port 7324) landed on the Wireless debugging
+  surface (64 nodes, `bridge_endpoint:127.0.0.1:61939`), Home moved to the
+  Samsung launcher (29 nodes rev 4), `role=button[name="Gallery"]` verified
+  unique/visible/stable, `/api/app` launch `stub` attached `com.impresario.stub`
+  (18 nodes rev 5) with `testid=stub_title` verified and a 96,570-byte PNG,
+  live Playwright browser-shell passed 10/10 checks (18 rows, 5 suggestions),
+  notifications opened the shade (158-node view, PNG 208,387 bytes); after a
+  fresh re-attach `/api/system settings` opened Settings directly (22 nodes),
+  `stub` launch then activate succeeded (19/18 nodes) and the session detached.
+  Tizen `192.168.93.17` (`samsung-tv`): `device check` passed (`IMP-SIGN-002`
+  only); `stc-tv` attached at 53 nodes rev 4 (1920x568 PNG 926,398 bytes),
+  later 99 nodes rev 14; real `youtube` re-attach still failed at 503 SDB
+  `device closed 'shell:0 debug 9Ur5IzDKqV.TizenYouTube' before OKAY`;
+  `device check` recovered `stc-tv`; second name `stub-alt` bound to the same
+  STC TV id returned `/api/app` 409 `APP_SWITCH_REQUIRES_ATTACH`, first
+  `/api/attach` 503 SDB `early eof`, immediate retry 200 at 15 nodes rev 25,
+  then detached. LG webOS `192.168.93.35` (`lg-webos`, OpenSSH 6.1): the
+  `ba4f5c7` artifact failed `No common Kex algorithm`; PR #126 (`0047253`,
+  I-249) fixed the client and its CI artifact passed `device check` over SSH
+  (host key trust-on-first-use, `deviceInfo` query still warned denied method
+  call), installed `stub` (`com.impresario.stub`), and attached inspector
+  `stub` at 28 nodes rev 1 settled/layer `a`/1920x1080 with a 114,827-byte PNG
+  and unique/visible/stable `role=heading[name="Impresario remote stub"]`; live
+  Playwright browser-shell passed 10/10 checks (24 rows, 4 suggestions);
+  `/api/app stub-alt` returned 409, `/api/attach` `stub-alt` and back to `stub`
+  both returned 200 (rev 2/3); real second app `browser` returned 503
+  `handshake rejected: expected exactly one page target, found 0: []` after
+  launching, `stub` recovered at rev 4 and detached cleanly. Apple TV
+  `192.168.93.19` (`appletv`): `device check` passed (AppleTV6,2, tvOS 26.6.1
+  `23L781`, DDI mounted) but prepare still failed installing
+  `com.impresario.agent` with `0xe8008015` (profiles expired
+  `2026-12-20T10:12:56Z`); `account status --online` reported developer error
+  1100 "Your session has expired. Please log in." (the remote anisette service
+  said "anisette not provisioned" and the client reset its anisette state).
+  iPhone `192.168.93.14` was unreachable (ICMP and TCP 49152), so iOS was not
+  attempted. No local build, no screen-reader pass, and no Tizen install/sign
+  claim.
 - **Tizen RD-7 partial (2026-12-17/18):** CI `50013723380` at `e15fbbb`,
   Samsung Tizen 9.0 `192.168.93.17`, STC TV `aMu5lvXNXE.JawwyTV`. Attached
   `stc-tv` on port 7317 (`session-1`, `layer: a`, settled, 282 ms / 7 nodes
@@ -649,22 +698,42 @@ are historical references, not a second spec.
 
 ## 11. Current state (last updated 2026-12-21)
 
-- **Live Tizen/Android TV validation (2026-12-21):** the CI Windows artifact
-  from master run `50659615895` at `d46b3c0` plus the same run's Android agent
-  APKs (no local build) validated Tizen `samsung-tv` and Android TV
-  `androidtv` with live Playwright browser-shell passes (10/10 checks each;
-  details in §8.1). Android attached `stc-tv` at 41 nodes rev 2
-  (`bridge_endpoint:127.0.0.1:57106`), screenshot 868,462 bytes, unique
-  `testid=jb_explore`, D-pad input, notifications (53 nodes), Settings (50
-  nodes), in-session `activate` and clean detach. Tizen recovered after SDB
-  auth drops and attached `stc-tv` at 99 nodes rev 5, screenshot 1,978,680
-  bytes, unique `role=heading[name="My profile"]`, but cross-app re-attach
-  still failed (`APP_SWITCH_REQUIRES_ATTACH` then 503 SDB auth errors) and the
-  CDP channel intermittently degraded to 0 nodes/`NO_SCREENSHOT`. Apple TV
-  `appletv` passed `device check` but prepare failed with `0xe8008015` because
-  signing profiles expired `2026-12-20T10:12:56Z`; no Apple session/UI
-  validation is claimed. Evidence: `target/device-setup/live-20261221/evidence/`
-  (ignored). RD-7 and INS-R15 remain partial (remaining gaps in §8).
+- **Live device validation (2026-12-21, second pass):** master CI run
+  `50778653823` at `ba4f5c7` (Windows artifact `impresario.exe` SHA256
+  `5A60D4E5...8510EB1`, connector `D5BFEF2E...05A9A9`, plus same-run Android
+  APKs supplied explicitly) validated the Android phone and Tizen re-attach,
+  and PR #126 CI run `50784330237` at merged `0047253` validated LG webOS after
+  the legacy-SSH fix (I-249); no local build was used. Android phone
+  `192.168.93.76` (`android-phone`, SM-A515F/a51nsxx, Android 13): wireless
+  debugging paired (code not stored) at `192.168.93.76:34453`,
+  `device check --refresh` passed, device-first attach landed on the Wireless
+  debugging surface (64 nodes, `bridge_endpoint:127.0.0.1:61939`), Home moved
+  to the launcher (29 nodes rev 4), `role=button[name="Gallery"]` verified
+  unique/visible/stable, `stub` launch attached 18 nodes rev 5 with
+  `testid=stub_title` verified and a 96,570-byte PNG, live Playwright
+  browser-shell passed 10/10 checks (18 rows), notifications opened a 158-node
+  shade, a fresh re-attach opened Settings directly (22 nodes), `stub`
+  launch/activate succeeded and detach was clean. Tizen `samsung-tv` attached
+  `stc-tv` (53 nodes rev 4, 99 nodes rev 14, 1920x568 PNG 926,398 bytes);
+  real `youtube` attach still failed at `device closed 'shell:0 debug
+  9Ur5IzDKqV.TizenYouTube' before OKAY`, but alias `stub-alt` re-attached on
+  the second try after a 503 SDB `early eof` (15 nodes rev 25). LG webOS
+  `192.168.93.35`: PR #126 added NISTP ECDH/AES-CTR for its OpenSSH 6.1
+  server; `device check` passed over SSH, `stub` was installed, inspector
+  attached 28 nodes rev 1 settled/layer `a`/1920x1080 with a 114,827-byte PNG
+  and unique/visible/stable `role=heading[name="Impresario remote stub"]`,
+  live browser-shell passed 10/10 checks (24 rows), `/api/app stub-alt` -> 409
+  then `/api/attach` `stub-alt` and back to `stub` -> 200 (rev 2/3); real app
+  `browser` returned 503 with 0 CDP page targets, `stub` recovered rev 4 and
+  detached. Apple TV `appletv` passed `device check` but prepare failed
+  `0xe8008015` (profiles expired `2026-12-20T10:12:56Z`), `account
+  status --online` returned developer error 1100 after the remote anisette
+  state reset, and iPhone `192.168.93.14` was unreachable; no Apple/iOS UI
+  validation is claimed. Combined with the earlier same-day `d46b3c0` pass,
+  live browser-shell passes now exist on Android TV, Android phone, Tizen and
+  LG webOS. Evidence: `target/device-setup/live-20261221b/evidence/`
+  (ignored), `SUMMARY.md` plus per-step JSON/PNG files. RD-7 and INS-R15 remain
+  partial (remaining gaps in §8).
 - **Live three-TV inspector validation (2026-12-20):** the CI Windows artifact
   from master run `50498073262` at `72ade0d`, plus the same run's Android agent
   APKs, attached to all three reachable TVs and verified inspector sessions
@@ -682,8 +751,8 @@ are historical references, not a second spec.
   verify, input, screenshot, notifications panel, Settings and in-session
   `activate` all passed; an initial attach that picked up stale local Gradle
   APKs was discarded. That pass was device API/session evidence only; the
-  2026-12-21 pass above adds live browser-shell passes on Tizen and Android TV.
-  RD-7 and INS-R15 remain partial. Evidence:
+  2026-12-21 passes add live browser-shell passes on Android TV, Tizen,
+  Android phone and LG webOS. RD-7 and INS-R15 remain partial. Evidence:
   `target/device-setup/live-20261220/evidence/` (ignored). Full detail in
   §8.1.
 - **MCP keyboard hide (2026-12-19):** added `inspector_hide_keyboard`, a
@@ -846,14 +915,27 @@ are historical references, not a second spec.
   `49482297437` at `d39f001`. Mock-UI runs only; the partial Tizen device pass
   is recorded above and RD-7 remains open.
 - **Sequencing:** `REMAINING-TASKS.md` is blocked on hardware/credentials/owner
-  input; pick up the remaining RD-7 / INS-R15 device checks (Tizen cross-app
-  re-attach, Apple browser-shell after profile renewal, iOS/SpringBoard, webOS
-  re-attach, Android phone device-first attach) plus INS-R1/R7/R11/R13/R15.
-  RD-6 is done, Tizen/Android live browser-shell passes and Flutter web Layer A
-  host-browser acceptance are recorded above.
+  input; pick up the remaining RD-7 / INS-R15 device checks (Tizen real
+  cross-app re-attach, webOS real second-app content switch, Apple
+  browser-shell after profile renewal, iOS/SpringBoard) plus
+  INS-R1/R7/R11/R13/R15. RD-6 is done; Tizen/Android TV/Android phone/LG webOS
+  live browser-shell passes, the Android phone/Tizen/webOS evidence and
+  Flutter web Layer A host-browser acceptance are recorded above.
 
 ## 12. Change log
 
+- **2026-12-21 (Android phone, Tizen re-attach, LG webOS):** added the
+  `ba4f5c7` CI Windows + Android APK pass and the PR #126 merged `0047253`
+  legacy-SSH fix with its CI artifact `50784330237`. Android phone device-first
+  attach, launcher/stub locators, 10/10 live browser-shell, notifications,
+  direct Settings and stub launch/activate passed; Tizen real YouTube attach
+  still failed at `0 debug` while alias `stub-alt` re-attach passed on retry;
+  LG webOS passed `device check` over SSH, inspector attach, locator, PNG,
+  10/10 live browser-shell, `stub-alt`/`stub` re-attach and clean detach, with
+  real `browser` returning 503 (0 CDP page targets). Apple TV/iOS remain
+  blocked by expired profiles, expired stored session (1100) and an
+  unreachable iPhone. Updated RD-7, INS-R15, §8.1 and §11; evidence under
+  `target/device-setup/live-20261221b/evidence/`.
 - **2026-12-21 (live Tizen/Android TV validation):** recorded the CI `d46b3c0`
   Windows artifact plus same-run Android APK pass: Android TV `stc-tv` attach
   (41 nodes, bridge endpoint, screenshot), live browser-shell 10/10 pass,

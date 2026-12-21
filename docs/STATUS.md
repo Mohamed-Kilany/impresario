@@ -664,6 +664,121 @@ Evidence: `target/device-setup/live-20261221/evidence/` (ignored),
   commands were run. Remaining RD-7/INS-R15 gaps are recorded in
   `INSPECTOR.md` §8.1, RD-7 and INS-R15.
 
+## Live Android phone, Tizen re-attach and LG webOS validation (2026-12-21)
+
+Second 2026-12-21 validation pass, again from CI artifacts only (no local
+build). Master CI run `50778653823` at `ba4f5c7` supplied the Windows artifact
+(`impresario.exe` SHA256
+`5A60D4E50A04D92DFF62E13117413BA10E397A45C40CC70712E6AB69F8510EB1`; version
+1.0.0; `impresario-connector.exe` SHA256
+`D5BFEF2E5F7EC39527D2DE0E55930B08E074F9AE65D6F26E0D3CD288CD05A9A9`) and the
+same-run Android APKs supplied explicitly via `IMPRESARIO_ANDROID_AGENT_APK`,
+`IMPRESARIO_ANDROID_AGENT_TEST_APK` and `IMPRESARIO_ANDROID_STUB_APK`
+(`agent-debug.apk` `1D7F0EED...DCD548C`,
+`agent-instrumentation-debug.apk` `0E27B392...BFEA1F`,
+`agent-target-stub-debug.apk` `90AEC67B...3F3FFF7`). PR #126 supplied the
+Windows artifact from CI run `50784330237` (`impresario.exe` SHA256
+`0B6785B7B56C0764A04A39AFC4831584354DED352C0AAA356A01734A19959116`,
+`impresario-connector.exe` SHA256
+`9D5C14A06FC0C14BA227CE2CA9802E470D3A3E4CE962AA3FE39EB9A4C5D8209F`).
+Evidence: `target/device-setup/live-20261221b/evidence/` (ignored),
+`SUMMARY.md` and per-step JSON/PNG files.
+
+- **Android phone `192.168.93.76` (`android-phone`, SM-A515F/a51nsxx,
+  Android 13):** wireless-debugging pairing was performed with the phone's
+  pairing endpoint/code (not stored) and mDNS reported connect endpoint
+  `192.168.93.76:34453`. `device check android-phone --refresh` removed the
+  stale agent/test/stub packages and installed the three CI APKs; the check
+  passed (`a51nsxx · Android 13 · 1080x2400 @2.625x · UiAutomator2`).
+  Device-first inspector attach (no `--app`, port 7324) landed on the open
+  Wireless debugging settings surface (64 nodes rev 1, `layer: a`, `app: null`,
+  `bridge_endpoint: 127.0.0.1:61939`, `system_actions:
+  [notifications, settings]`). Input `key=home` moved to the Samsung launcher
+  (29 nodes rev 4); `role=button[name="Gallery"]` resolved count 1 unique and
+  verified unique/visible/stable. `/api/app` launch `stub` attached
+  `com.impresario.stub` (18 nodes rev 5, `Impresario Stub` / `stub badge`,
+  96,570-byte PNG), and `testid=stub_title` resolved/verified unique, visible
+  and stable `e10`. The live Playwright browser-shell pass on the real SPA
+  passed 10/10 checks (18 tree rows, tab switching, Session with
+  `android-phone`/`stub`/`127.0.0.1:61939`, 5 locator suggestions, clear,
+  filter `Basic` + `Shift+Esc`, palette theme toggle, shortcuts, no
+  dialogs/page errors). `/api/system notifications` opened the shade (158-node
+  view, 208,387-byte PNG); in the first sequence Settings reported ok while
+  the shade stayed captured and `stub` activate returned 503. After a fresh
+  device-first re-attach, `/api/system settings` opened Settings directly
+  (`Settings` title, 22 nodes, PNG captured), then `stub` launch and activate
+  both succeeded (19/18 nodes) and the session detached cleanly.
+- **Tizen TV `192.168.93.17` (`samsung-tv`):** `device check` passed (Tizen
+  9.0, DUID `P7CIFS3MU3C26`, 905 apps, only the expected `IMP-SIGN-002`
+  warning). `stc-tv` (`aMu5lvXNXE.JawwyTV`) attached at 53 nodes rev 4
+  (`layer: a`, settled, 1920x568 PNG 926,398 bytes), later 99 nodes rev 14.
+  Real cross-app YouTube attach still failed: `/api/attach` with `youtube`
+  returned 503 `transport error: SDB protocol: device closed 'shell:0 debug
+  9Ur5IzDKqV.TizenYouTube' before OKAY`; `device check` recovered `stc-tv`
+  (HTTP 200). A second configured name `stub-alt` bound to the same STC TV id
+  returned `/api/app` 409 `APP_SWITCH_REQUIRES_ATTACH`, the first
+  `/api/attach` returned 503 `SDB authentication failed: SDB I/O: early eof`,
+  and the immediate retry returned 200 (`app: stub-alt`, 15 nodes rev 25),
+  then detached cleanly. The re-attach API sequence works after an SDB retry;
+  switching to the real YouTube app remains blocked at its `0 debug` launch
+  channel.
+- **LG webOS TV `192.168.93.35` (`lg-webos`):** the passphrase is stored in the
+  OS credential store for `lg-webos` (never in the repo/docs). The first
+  `device check` with the `ba4f5c7` artifact failed `No common Kex algorithm`:
+  this TV runs OpenSSH 6.1 and offers only `ecdh-sha2-nistp256/384/521` (plus
+  weak SHA-1 DH groups), AES-CTR ciphers, `hmac-sha2-256/512` and `ssh-rsa`.
+  PR #126 (`fix/webos-legacy-ssh-kex`) enables russh `kex-ecdh` and
+  `cipher-aes-ctr` and advertises NISTP ECDH after curve25519 (no SHA-1 DH or
+  CBC added); its unit test pins the order/fallback list. PR CI
+  `50784330237` passed all jobs plus the aggregate, Dependency review
+  `50784329457` and Rust advisories `50784329713`; merged as `0047253`
+  (I-249). With the PR #126 CI artifact, `device check lg-webos` passed over
+  SSH (`webOS TV · webOS unknown · 0x0 @1x · SSH/luna (native)`, host key
+  trust-on-first-use, 1 app installed; the `deviceInfo` luna query still
+  warned `Denied method call "query" for category "/deviceInfo"` without
+  failing the check). `app check stub browser --device lg-webos` reported
+  neither installed; `app install stub --device lg-webos` installed
+  `com.impresario.stub`. Inspector `--device lg-webos --app stub --port 7327`
+  attached (`app: stub`, `layer: a`, settled, 28 nodes rev 1, 1920x1080,
+  114,827-byte PNG). `role=heading[name="Impresario remote stub"]` resolved
+  count 1 unique `e5` and verified unique/visible/stable. The live Playwright
+  browser-shell pass passed 10/10 checks (24 rows, 4 suggestions, clear,
+  filter `Basic` 10 rows + `Shift+Esc`, palette theme toggle, shortcuts, no
+  dialogs/page errors; one expected 422 from `css=body:nth-of-type(1)`).
+  `/api/app` for `stub-alt` returned 409 `APP_SWITCH_REQUIRES_ATTACH`;
+  `/api/attach` with `stub-alt` returned 200 (28 nodes rev 2) and back to
+  `stub` returned 200 (28 nodes rev 3). Attaching the real second configured
+  app `browser` (`com.webos.app.browser`) returned 503 `handshake rejected:
+  expected exactly one page target, found 0: []` and left the inspector
+  detached, so a real browser-app content switch is not claimed; a following
+  `stub` attach recovered at 28 nodes rev 4 and `/api/detach` returned
+  attached false. No screen-reader or webOS install-signature claim.
+- **Apple TV `192.168.93.19` (`appletv`) and iPhone:** `device check appletv`
+  passed on the current CI artifact (AppleTV6,2, tvOS 26.6.1 `23L781`, UDID
+  `1145997adadd761e5d0f48a33f8666e24c4d9491`, DDI mounted). Inspector
+  device-first prepare still failed installing `com.impresario.agent` with
+  `0xe8008015 (A valid provisioning profile for this executable was not
+  found.)`; the `default` signing profiles expired `2026-12-20T10:12:56Z`.
+  `account status --online` reported developer error 1100 (`Your session has
+  expired. Please log in.`) after the remote anisette service said "not
+  provisioned" and the client reset its anisette state. Profile renewal needs
+  an interactive `impresario account login --force` (no password/2FA in this
+  session). The iPhone at `192.168.93.14` was unreachable (ICMP and TCP 49152
+  failed), so iOS/SpringBoard was not attempted. No Apple session or UI
+  validation is claimed.
+- **Apple session-expiry observation (follow-up, no code change yet):** the
+  stored `xcode.auth` app token has `expiry = 1828692517768`, which decodes as
+  milliseconds (`2027-12-13T10:08:37.768Z`, one year after `session.bin` was
+  written on 2026-12-13), while `TokenRecord::expires_at_unix` treats values
+  above `1_000_000_000` as Unix seconds (`59918-12-17`), so `is_expired(300)`
+  is never true and `load_session` never proactively refreshes the token.
+  Independently, Apple ties the developer token/session to the anisette
+  machine identity: when `ani.jkcoxson.com` returned "-45061 not provisioned"
+  the client reset `anisette.bin` and provisioned a new identity, after which
+  the stored token/session returned 1100. The two defects need a separate
+  auth fix (correct expiry parsing plus preserving/compatible anisette state
+  or a stable self-hosted anisette service).
+
 ## Connector scroll auto-wait and fixture race fix (2026-12-21)
 
 Two recent master CI runs each hit an intermittent connector fixture failure:

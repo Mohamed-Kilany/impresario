@@ -194,7 +194,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-248). Track open non-inspector work by ID in
+  (current last id is I-249). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -224,58 +224,62 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-21)
 
-- **Live Tizen/Android TV validation (2026-12-21):** the CI Windows artifact
-  from master run `50659615895` at `d46b3c0` (`impresario.exe` SHA256
-  `38397E1E...C90BA8`, `impresario-connector.exe` SHA256
-  `404C6248...C594B3`) and the same run's Android agent APKs (refresh-installed
-  after removing differently signed stale packages) validated two TVs; no
-  local build was used. Tizen `samsung-tv` (`192.168.93.17`) recovered after SDB
-  auth drops and attached STC TV (`aMu5lvXNXE.JawwyTV`, 99 nodes rev 5 settled,
-  1920x1080 PNG 1,978,680 bytes). Cross-app re-attach still failed: `/api/app
-  youtube` returned 409 `APP_SWITCH_REQUIRES_ATTACH`; `/api/attach` with
-  `youtube` returned 503 SDB `os error 10054`, then 503 `early eof` after a
-  `device check`; `stc-tv` recovered after a `device check` and inspector
-  restart. The Tizen CDP channel later degraded intermittently (`UTF-8 encoding
-  error`, 0 nodes, screenshot 404 `NO_SCREENSHOT`). A live Playwright
-  browser-shell pass on the real SPA passed 10/10 checks (tabs/session,
-  locator `role=heading[name="My profile"]` count 1 unique visible stable e96,
-  filter, palette/theme, shortcuts, no dialogs/page errors; one expected 422
-  from the SPA's auto-resolve of `css=body:nth-of-type(1)`). Android TV
-  `androidtv` (`192.168.93.22`, STC TV `com.intigral.jawwytv`, 41 nodes rev 2,
-  `bridge_endpoint:127.0.0.1:57106`, screenshot 868,462 bytes) passed a 10/10
-  live Playwright browser-shell pass (`testid=jb_explore` count 1 unique visible
-  stable e33), input, notifications (53 nodes), Settings (50 nodes), in-session
-  `activate` in both directions and clean detach with the CI APKs. Apple TV
-  `appletv` (`192.168.93.19`) passed `device check` but inspector prepare failed
-  installing `com.impresario.agent` with `0xe8008015` because the signing
-  profiles expired `2026-12-20T10:12:56Z`; no Apple session/UI validation is
-  claimed. Evidence: `target/device-setup/live-20261221/evidence/` (ignored);
-  details in `INSPECTOR.md` §8.1 and `docs/STATUS.md`. Android's full
-  browser-shell gap is closed; RD-7/INS-R15 remain partial.
-- **Live three-TV validation (2026-12-20):** all three TVs were validated with
-  CI artifacts only—the CI `72ade0d` Windows CLI/connector pair (SHA256
-  `040E4AAE...5B92AF7D` / `A7156DB2...B00EE7DE`) plus the same run's Android
-  agent APKs supplied explicitly (an initial Android attach that picked up
-  stale local Gradle APKs was discarded). Tizen `samsung-tv` (`192.168.93.17`)
-  attached STC TV (`aMu5lvXNXE.JawwyTV`, 53 nodes rev 3), verified
-  `role=button[name="Explore"]`, sent D-pad right and returned a 1920x568 PNG
-  screenshot; `/api/app youtube` returned 409 `APP_SWITCH_REQUIRES_ATTACH`,
-  re-attach failed with 503 SDB `early eof`, then `stc-tv` re-attached after a
-  `device check` retry—cross-app re-attach remains failed/unverified. Apple TV
-  `appletv` (`192.168.93.19`): switched `products/current` to `tvos-8ef4b84`
-  (backup `current-ios-backup-20261220`; signing profiles expire
-  `2026-12-20T10:12:56Z`), device-first attach 51 nodes, launched `stc-tv`
-  (`net.gadm.tv`, 59 nodes rev 4), verified `testid`/role locators, D-pad down,
-  1920x1080 PNG screenshot, Settings (98 nodes rev 9) and return launch
-  (59 nodes rev 12), then detached. Android TV `androidtv`
-  (`192.168.93.22`, `com.intigral.jawwytv`): STC TV attach 41 nodes rev 3 with
-  `bridge_endpoint:127.0.0.1:53391`, `testid=jb_explore` visible/stable, input,
-  960x540 PNG screenshot, notifications (53 nodes rev 5), Settings (48 nodes
-  rev 9) and in-session `activate` all passed with the CI APKs. That pass was
-  device API/session evidence only; the 2026-12-21 pass above adds the live
-  browser-shell runs on Tizen and Android TV, while RD-7/INS-R15 remain partial.
-  Evidence: `target/device-setup/live-20261220/evidence/` (ignored); details in
-  `INSPECTOR.md` §8.1 and `docs/STATUS.md`.
+- **Live device validation (2026-12-21):** CI artifacts only, no local build.
+  Master CI run `50778653823` at `ba4f5c7` supplied the Windows pair
+  (`impresario.exe` SHA256 `5A60D4E5...8510EB1`, `impresario-connector.exe`
+  SHA256 `D5BFEF2E...05A9A9`) and the same-run Android APKs (supplied
+  explicitly); earlier same-day CI `50659615895` at `d46b3c0` supplied the
+  TV browser-shell pass. Android phone `android-phone` (`192.168.93.76`,
+  SM-A515F/a51nsxx, Android 13, wireless-debugging endpoint
+  `192.168.93.76:34453`, pairing code not stored): `device check --refresh`
+  with the CI APKs, device-first attach (64 nodes, `bridge_endpoint:
+  127.0.0.1:61939`), Home launcher (29 nodes rev 4),
+  `role=button[name="Gallery"]` unique/visible/stable, `stub` launch (18 nodes
+  rev 5) with `testid=stub_title` verified and 96,570-byte PNG, live Playwright
+  browser-shell 10/10 (18 rows), notifications (158-node view), Settings
+  directly after fresh re-attach (22 nodes), `stub` launch/activate and clean
+  detach. Android TV `androidtv` (`192.168.93.22`, STC TV
+  `com.intigral.jawwytv`): 41 nodes rev 2, `bridge_endpoint:127.0.0.1:57106`,
+  868,462-byte PNG, `testid=jb_explore` unique/visible/stable, input,
+  notifications (53 nodes), Settings (50 nodes), `activate` both ways and
+  10/10 live browser-shell. Tizen `samsung-tv` (`192.168.93.17`, STC TV
+  `aMu5lvXNXE.JawwyTV`): 99 nodes rev 5, 1920x1080 PNG 1,978,680 bytes,
+  `role=heading[name="My profile"]` unique/visible/stable, 10/10 live
+  browser-shell (intermittent CDP degradation recovered by restart); real
+  cross-app YouTube re-attach still fails at `device closed 'shell:0 debug
+  9Ur5IzDKqV.TizenYouTube' before OKAY` (503 SDB), while alias `stub-alt`
+  bound to the same TV id re-attached 200 after a 503 SDB `early eof` retry
+  (15 nodes rev 25). LG webOS `lg-webos` (`192.168.93.35`, OpenSSH 6.1): with
+  PR #126 CI artifact `device check` passed over SSH (host key TOFU;
+  `deviceInfo` luna query still warns denied), `stub` installed, inspector
+  attached 28 nodes rev 1 settled/layer `a`/1920x1080/114,827-byte PNG,
+  `role=heading[name="Impresario remote stub"]` unique/visible/stable, live
+  Playwright browser-shell 10/10 (24 rows), `/api/app stub-alt` 409 then
+  `/api/attach stub-alt` and back to `stub` both 200 (rev 2/3); real second
+  app `browser` returned 503 `expected exactly one page target, found 0`,
+  `stub` recovered rev 4 and detached. Apple TV `appletv` (`192.168.93.19`)
+  passed `device check` but prepare fails `0xe8008015` (profiles expired
+  `2026-12-20T10:12:56Z`); `account status --online` returns developer error
+  1100 after the remote anisette state reset (stored token expiry is in ms
+  but parsed as seconds, so refresh never triggers); iPhone `192.168.93.14`
+  was unreachable. Evidence: `target/device-setup/live-20261221b/evidence/`
+  and `target/device-setup/live-20261221/evidence/` (ignored), including
+  `SUMMARY.md`; details in `INSPECTOR.md` §8.1 and `docs/STATUS.md`. RD-7 and
+  INS-R15 remain partial: remaining gaps are Apple browser-shell and
+  iOS/SpringBoard, Tizen real cross-app re-attach, and webOS real second-app
+  content switch.
+- **Legacy LG webOS SSH fallback (2026-12-21, PR #126 merged `0047253`,
+  I-249):** the LG TV's OpenSSH 6.1 server offers only NISTP ECDH
+  (`ecdh-sha2-nistp256/384/521`) and AES-CTR besides weak SHA-1 DH groups;
+  `russh` advertised only curve25519, so the first `device check` failed `No
+  common Kex algorithm`. `Cargo.toml` enables russh `kex-ecdh` and
+  `cipher-aes-ctr`; `crates/impresario-clients/src/webos.rs` sets an explicit
+  KEX list (curve25519 first, NISTP256/384/521 fallbacks; no SHA-1 DH or CBC
+  added), pinned by a unit test; `Cargo.lock` adds `p521 0.14.1`. PR CI
+  `50784330237` passed all jobs plus the aggregate, Dependency review
+  `50784329457` and Rust advisories `50784329713`; merged as `0047253`. No
+  local build was used; validation used that run's CI Windows artifact and is
+  recorded above and in the ignored evidence.
 - **p256 0.14 migration (2026-12-20, PR #103):** `p256` moved from 0.13.2 to
   0.14.0, which uses the signature 3 / pkcs8 0.11 / spki 0.8 traits while
   `rsa` 0.9 and `p384` 0.13 still used the 2.x / 0.10 / 0.7 family (p384
@@ -644,8 +648,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `build-ios/` and `build-tvos/` products, the VSIX is `impresario` 1.0.0 and
   the published assets were downloaded back from the release and re-verified.
   Nothing was rebuilt outside CI. No new physical-device acceptance is claimed
-  for this build; the latest 2026-12-21 Tizen/Android TV validation used the CI
-  Windows artifact from run `50659615895` at `d46b3c0`.
+  for this build; the 2026-12-21 validation passes used the CI `ba4f5c7`
+  Windows/Android artifacts and the PR #126 CI Windows artifact (`0047253`),
+  plus the earlier `d46b3c0` TV pass.
 - **Release artifacts (2026-12-21):** `.github/workflows/release.yml` now
   also builds an Ubuntu 24.04 Linux x86_64 host zip, downloads the same-SHA
   CI VS Code VSIX and Android hook AAR, packages `impresario-android-hook.zip`
@@ -775,23 +780,28 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   0.23.49 ring decision (#109 `b6c7a25`, I-246), russh 0.66.2 (#111
   `d46b3c0`), test-electron 4.0/Node 24 (#115 `59aa819`), notify 9 (#113
   `ec6d393`), the connector scroll/fixture wait fix (#116 `4d69c31`), zip
-  9.10.0 (#118 `da28125`), quick-junit 0.9.0 (#119 `1f5b270`) and mdns-sd
-  0.23.1 (#121 `0c16e61`) are merged on `master`; the TypeScript 7.1.2 PR
+  9.10.0 (#118 `da28125`), quick-junit 0.9.0 (#119 `1f5b270`), mdns-sd
+  0.23.1 (#121 `0c16e61`) and the legacy webOS SSH fallback (#126 `0047253`,
+  I-249) are merged on `master`; the TypeScript 7.1.2 PR
   #117 and ureq 3.6.0 PR #122 were closed with TypeScript major and major
   `ureq` updates ignored (I-247/I-248), and the release workflow now covers
   Linux, the VS Code VSIX, the Android hook AAR and the web/Flutter/Apple SDK
   zips (PR #123 `73950a3`) and release `master-20261221` is published from
-  `e2fdac6` (PR #124 docs). The current docs record the live Tizen/Android TV
-  validation and dependency merge evidence while keeping the physical-device
-  RD-7 / INS-R15 gaps open. The only intentionally untracked file remains
-  `logos/impresario-big.png`.
+  `e2fdac6` (PR #124 docs). The current docs record the live 2026-12-21
+  Android phone/Tizen/Android TV/LG webOS validation, the legacy webOS SSH
+  fallback (#126 `0047253`, I-249) and dependency merge evidence while keeping
+  the physical-device RD-7 / INS-R15 gaps open. The only intentionally
+  untracked file remains `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
-  iOS/SpringBoard check, Tizen cross-app re-attach (current fail path and
-  recovery recorded above), webOS re-attach check, Android phone device-first
-  attach, and the browser-shell pass on Apple (blocked by expired tvOS
-  profiles; Tizen/Android live browser-shell passes are done, and Flutter web
-  Layer A host-browser live URL switch is done).
+  iOS/SpringBoard check, Tizen real cross-app re-attach (YouTube still closes
+  at `0 debug`; alias re-attach passes after an SDB retry), a real second
+  webOS app content switch (`stub-alt` re-attach passes; `browser` had 0 CDP
+  page targets), and the browser-shell pass on Apple (blocked by expired tvOS
+  profiles and an expired stored Apple session; renewal needs interactive
+  `impresario account login --force`). Also fix the Apple token-expiry
+  millisecond parsing and anisette-reset session invalidation found in this
+  pass.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile gap (`IMP-SIGN-002`, no install/uninstall claim) still
@@ -799,12 +809,16 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   1920x1080 PNG (1,978,680 bytes) on 2026-12-21 before the CDP channel degraded
   to `NO_SCREENSHOT`. The 2026-12-21 pass attached STC TV, completed a live
   browser-shell pass and again recovered `stc-tv` after a failed YouTube
-  re-attach; cross-app re-attach remains open.
+  re-attach; the YouTube `0 debug` channel still fails on 2026-12-21b, while
+  alias `stub-alt` re-attached after a 503 SDB `early eof` retry (15 nodes
+  rev 25). Real cross-app re-attach remains open.
 - **Next:** with the devices reachable again, finish the remaining INS-R15
-  checks on CI Windows artifacts: Tizen cross-app re-attach (`browser`/`netflix`
-  or a second app name bound to the STC TV id), webOS re-attach, Android
-  phone device-first attach and Apple browser-shell/iOS/SpringBoard after
-  renewing the tvOS signing profiles (expired `2026-12-20T10:12:56Z`). Retry
+  checks on CI Windows artifacts: Tizen real cross-app re-attach (`youtube`
+  `0 debug` channel or `browser`/`netflix`), webOS real second-app content
+  switch, and Apple browser-shell/iOS/SpringBoard after renewing the tvOS
+  signing profiles (expired `2026-12-20T10:12:56Z`) and re-authenticating the
+  expired stored Apple account (`account login --force`; also fix millisecond
+  expiry parsing and preserve anisette identity across resets). Retry
   setup-swift v3 when upstream fixes its GPG import, and clear the SEC-R4/
   SEC-R5 upstream blockers (including rsa #31) before removing any Dependabot
   ignore or audit allowlist entry.
