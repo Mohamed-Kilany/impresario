@@ -48,6 +48,39 @@ fn assert_runs_on(value: &serde_yaml_ng::Value, expected: &str) {
     );
 }
 
+fn uploaded_artifacts(value: &serde_yaml_ng::Value) -> Vec<String> {
+    value
+        .get("steps")
+        .and_then(|steps| steps.as_sequence())
+        .map(|steps| {
+            steps
+                .iter()
+                .filter(|step| {
+                    step.get("uses")
+                        .and_then(|uses| uses.as_str())
+                        .is_some_and(|uses| uses.starts_with("actions/upload-artifact"))
+                })
+                .filter_map(|step| {
+                    step.get("with")
+                        .and_then(|with| with.get("name"))
+                        .and_then(|name| name.as_str())
+                        .map(str::to_string)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn assert_uploads(job_name: &str, value: &serde_yaml_ng::Value, expected: &[&str]) {
+    let uploads = uploaded_artifacts(value);
+    for artifact in expected {
+        assert!(
+            uploads.iter().any(|name| name == artifact),
+            "{job_name} job is missing upload `{artifact}`: {uploads:?}"
+        );
+    }
+}
+
 #[test]
 fn ci_workflow_stays_valid_and_runs_the_documented_gates() {
     let doc = workflow();
@@ -97,6 +130,7 @@ fn ci_workflow_stays_valid_and_runs_the_documented_gates() {
             "npm run package",
         ],
     );
+    assert_uploads("editor", editor, &["impresario-vscode-vsix"]);
 
     let android = job(&doc, "android");
     assert_runs_on(android, "ubuntu-latest");
@@ -109,6 +143,11 @@ fn ci_workflow_stays_valid_and_runs_the_documented_gates() {
             "bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01",
             "repo.huaweicloud.com/gradle",
         ],
+    );
+    assert_uploads(
+        "android",
+        android,
+        &["impresario-android-agent", "impresario-android-hook"],
     );
 
     let apple = job(&doc, "apple");
@@ -134,4 +173,124 @@ fn ci_workflow_stays_valid_and_runs_the_documented_gates() {
         );
     }
     assert_runs("gate", gate, &["needs.fmt.result", "needs.apple.result"]);
+}
+
+fn release_workflow() -> serde_yaml_ng::Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/release.yml");
+    let text = std::fs::read_to_string(&path).expect(".github/workflows/release.yml exists");
+    serde_yaml_ng::from_str(&text).expect("release.yml is valid YAML")
+}
+
+#[test]
+fn release_workflow_packages_every_distributable_artifact() {
+    let doc = release_workflow();
+    for name in [
+        "macos",
+        "linux",
+        "windows",
+        "android",
+        "vscode",
+        "sdks",
+        "apple",
+        "apple-package",
+        "release",
+    ] {
+        let _ = job(&doc, name);
+    }
+
+    let linux = job(&doc, "linux");
+    assert_runs_on(linux, "ubuntu-24.04");
+    assert_runs(
+        "linux",
+        linux,
+        &["cargo build --locked --release", "impresario-linux-x64.zip"],
+    );
+
+    let android = job(&doc, "android");
+    assert_runs(
+        "android",
+        android,
+        &[
+            "impresario-android-hook",
+            "impresario-hook-debug.aar",
+            "impresario-android-hook.zip",
+        ],
+    );
+    assert_uploads(
+        "android",
+        android,
+        &[
+            "impresario-android-agent-zip",
+            "impresario-android-hook-zip",
+        ],
+    );
+
+    let vscode = job(&doc, "vscode");
+    assert_runs("vscode", vscode, &["impresario-vscode-vsix", "*.vsix"]);
+    assert_uploads("vscode", vscode, &["impresario-vscode-vsix"]);
+
+    let sdks = job(&doc, "sdks");
+    assert_runs(
+        "sdks",
+        sdks,
+        &[
+            "sdk/flutter/impresario_flutter",
+            "sdk/web/impresario-hook.js",
+            "agents/apple/Sources/ImpresarioHook/ImpresarioHook.swift",
+            "impresario-flutter-sdk.zip",
+            "impresario-web-hook.zip",
+            "impresario-apple-hook.zip",
+        ],
+    );
+    assert_uploads(
+        "sdks",
+        sdks,
+        &[
+            "impresario-flutter-sdk-zip",
+            "impresario-web-hook-zip",
+            "impresario-apple-hook-zip",
+        ],
+    );
+
+    let release = job(&doc, "release");
+    let needs: Vec<&str> = release
+        .get("needs")
+        .and_then(|value| value.as_sequence())
+        .expect("release job needs")
+        .iter()
+        .filter_map(|value| value.as_str())
+        .collect();
+    for expected in [
+        "macos",
+        "linux",
+        "windows",
+        "android",
+        "vscode",
+        "sdks",
+        "apple-package",
+    ] {
+        assert!(
+            needs.contains(&expected),
+            "release job must depend on {expected}: {needs:?}"
+        );
+    }
+    let commands = run_commands(release).join("\n");
+    for artifact in [
+        "impresario-windows-x64.zip",
+        "impresario-macos-universal.zip",
+        "impresario-linux-x64.zip",
+        "impresario-android-agent.zip",
+        "impresario-android-hook.zip",
+        "impresario-apple-unsigned.zip",
+        "impresario-flutter-sdk.zip",
+        "impresario-web-hook.zip",
+        "impresario-apple-hook.zip",
+        "*.vsix",
+        "SHA256SUMS.txt",
+    ] {
+        assert!(
+            commands.contains(artifact),
+            "release job must bundle {artifact}: {commands}"
+        );
+    }
 }

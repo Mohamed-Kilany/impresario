@@ -52,8 +52,8 @@ facts only).
 | `rustls` | 0.23.49 | Apache-2.0 OR ISC OR MIT | Apple ID/App Store Connect HTTPS and other TLS 1.3 channels; direct in `impresario-apple-auth` for the provider install and transitive via `libadb`, `idevice`, `reqwest` and `rustls-platform-verifier` | chosen — I-151; stays on the `ring` provider (the 0.23.48 deprecation is allowed in `init_tls`) — I-246 |
 | `tokio-rustls` | 0.26.6 | MIT OR Apache-2.0 | async TLS glue (S-1 plan) | **not used** - I-121 |
 | `rcgen` | =0.14.10 | MIT OR Apache-2.0 | generated test certificates for Tizen RSA/ECDSA signing tests (dev-dependency only) | chosen, test-only — I-141 |
-| `mdns-sd` | 0.21.6 | Apache-2.0 OR MIT | discovery of `_adb-tls-pairing` / `_adb-tls-connect` | chosen - I-121 |
-| `ureq` | 2.12.1 | MIT OR Apache-2.0 | managed Chromium HTTPS download (consented, pinned) | chosen - I-123 |
+| `mdns-sd` | 0.23.1 | Apache-2.0 OR MIT | discovery of `_adb-tls-pairing` / `_adb-tls-connect` | chosen - I-121; bumped in PR #121 (2026-12-21) |
+| `ureq` | 2.12.1 | MIT OR Apache-2.0 | managed Chromium HTTPS download (consented, pinned) | chosen - I-123; semver-major updates ignored until a deliberate ureq 3 migration (I-248) |
 | `zip` | =9.10.0 | MIT | managed Chromium archive extraction; deterministic Tizen `.wgt` read/write; apple-codesign's optional notarize zip is not enabled | chosen - I-123/I-141; bumped in PR #118 (2026-12-21) |
 | `png` | =0.18.1 | MIT OR Apache-2.0 | connector screenshot-region coverage for `Showing` probes | chosen - TASK-3 probe |
 | `windows-sys` | 0.61.2 (direct; 0.101.0 also in lock for `notify`, `termina` and `zip` 9.10.0) | MIT OR Apache-2.0 | Windows AppContainer ACL grant for the managed browser; daemon `CreateProcess`/standard-handle inheritance and console features (Windows-only) | chosen - I-123/I-126 |
