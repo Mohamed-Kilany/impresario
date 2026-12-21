@@ -965,6 +965,22 @@ async fn run_fixture_suite(backend: &str) {
         )
         .await;
     scrolling.check_visible(css("#inner-target"), 500).await;
+    // `scroll` with a container selector honours the command timeout while it
+    // waits for the element to appear (the fixture adds it 250 ms after click).
+    scrolling
+        .run_ok(
+            body(action(
+                pb::ActionType::Click,
+                Some(css("#add-late-scroller")),
+            )),
+            2_000,
+        )
+        .await;
+    let mut late_scroll = action(pb::ActionType::Scroll, Some(css("#late-scroller")));
+    late_scroll.direction = pb::Direction::Down as i32;
+    late_scroll.count = 1;
+    scrolling.run_ok(body(late_scroll), 2_000).await;
+    scrolling.text_is(css("#late-state"), "scrolled").await;
     let mut missing = action(pb::ActionType::Scroll, Some(css("#no-such-scroller")));
     missing.direction = pb::Direction::Down as i32;
     scrolling
@@ -1065,7 +1081,7 @@ async fn run_locator_suite(backend: &str) {
 
     // Warm up through the legacy path: locator resolution only starts once the
     // fixture page is loaded and the inspector script is available.
-    web.check_visible(css("body"), 5_000).await;
+    web.check_visible(css("#locator-title"), 5_000).await;
 
     // The canonical expression a scene cell carries.
     web.run_ok(
@@ -1521,7 +1537,10 @@ async fn run_flutter_web_semantics_suite(backend: &str) {
     );
     let session_id = response.session_id.clone();
     let mut web = Driver::open(&mut harness.client, &session_id).await;
-    web.check_visible(css("body"), 5_000).await;
+    // Wait for the fixture element rather than `body`: a freshly launched
+    // Chromium page can still be on `about:blank`, whose body is visible
+    // before the fixture document commits.
+    web.check_visible(css("#flutter-button"), 5_000).await;
 
     let mut inspector = harness.inspector.clone();
     let snapshot = inspector
@@ -1633,8 +1652,9 @@ async fn run_push_watch_suite(backend: &str) {
     let mut web = Driver::open(&mut harness.client, &session_id).await;
 
     // Warm up the legacy path, then take one snapshot: the snapshot injects
-    // the ES5 observer that calls the binding.
-    web.check_visible(css("body"), 5_000).await;
+    // the ES5 observer that calls the binding. Wait for the fixture button so
+    // a not-yet-committed `about:blank` document cannot satisfy the wait.
+    web.check_visible(css("#locator-click"), 5_000).await;
     let mut inspector = harness.inspector.clone();
     let snapshot = inspector
         .snapshot(

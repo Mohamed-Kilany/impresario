@@ -309,6 +309,16 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `50655284178`; merged as `ecaf1fa`, with master CI `50656698644` and CodeQL
   `50656698672` passing. No device was involved; SEC-R4 now only
   tracks rsa 0.9.10.
+- **Connector scroll auto-wait and fixture race fix (2026-12-21, PR #116):**
+  web `scroll` with a container selector now polls for the element up to the
+  command timeout instead of failing on the first probe, and connector fixture
+  tests wait for real fixture elements instead of `body` so a freshly launched
+  Chromium `about:blank` document cannot satisfy the wait. A delayed
+  `#late-scroller` fixture case pins the wait. PR #116 CI run `50745273941`
+  attempt 2 passed all jobs plus the aggregate (attempt 1's Android job failed
+  only on transient Kotlin plugin resolution); no local cargo build/test and
+  no device were involved. This addresses the connector fixture failures seen
+  on master runs `50740012114` and `50743688190`.
 - **Dependency updates (2026-12-21):**
   - **russh 0.66.2 (PR #111, merged `d46b3c0`):** workspace `russh` moved
     0.65.4 -> 0.66.2 keeping `default-features = false` with

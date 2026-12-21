@@ -648,6 +648,28 @@ Evidence: `target/device-setup/live-20261221/evidence/` (ignored),
   commands were run. Remaining RD-7/INS-R15 gaps are recorded in
   `INSPECTOR.md` §8.1, RD-7 and INS-R15.
 
+## Connector scroll auto-wait and fixture race fix (2026-12-21)
+
+Two recent master CI runs each hit an intermittent connector fixture failure:
+`50740012114` attempt 1 (at `ec6d393`) failed
+`flutter_web_semantics_suite_raw_backend` with `[raw] missing tappable child
+under wrapper`, and `50743688190` attempt 1 (at `c041776`) failed
+`fixture_suite_raw_backend` with `scroll: the element css:#scroller did not
+appear within the timeout`. Root causes were in the tests and the scroll path:
+the web `scroll` implementation performed one find probe and ignored the
+command timeout when a container selector was supplied, and several fixture
+tests waited only for `body`, which is visible on a freshly launched
+Chromium's `about:blank` page before the fixture document commits. `scroll`
+now polls the container up to the command timeout, the scroll fixture adds a
+delayed `#late-scroller` case, and the fixture suites wait for real fixture
+elements (`#locator-title`, `#flutter-button`, `#locator-click`). PR #116 CI
+run `50745273941` attempt 2 passed all jobs plus the aggregate (`cargo test`
+includes the delayed-container case); attempt 1's Android job failed only on
+transient Kotlin plugin resolution and passed on rerun. The format gate
+(`cargo fmt --all -- --check`) and `git diff --check` are clean; no local cargo
+build/test was run and no device was involved. Evidence is the CI run and the
+committed fixture changes.
+
 ## Dependency updates (2026-12-21)
 
 - **russh 0.66.2 (PR #111, merged `d46b3c0`):** workspace `russh` moved

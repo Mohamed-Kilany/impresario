@@ -1126,9 +1126,14 @@ return {{ok:true, found:true, value:(picked.value == null ? '' : String(picked.v
     ) -> Result<CommandOutput, ConnectorError> {
         if self.platform == Platform::Web {
             if let Some(sel) = container {
-                let probe: FindProbe = self.probe(&find_body(sel), cancel).await?;
-                if !probe.found {
-                    return Err(element_not_found(sel, "scroll"));
+                match self
+                    .poll(timeout_ms, cancel, &find_body(sel), |probe: &FindProbe| {
+                        probe.found
+                    })
+                    .await?
+                {
+                    Polled::Satisfied(_) => {}
+                    Polled::Elapsed(_) => return Err(element_not_found(sel, "scroll")),
                 }
             }
             let mut steps = 0;

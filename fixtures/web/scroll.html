@@ -11,6 +11,8 @@
   #scroller { height: 120px; width: 320px; overflow-y: auto; border: 1px solid #999; }
   #inner-spacer { height: 600px; }
   #tall-spacer { height: 1400px; }
+  #late-scroller { height: 60px; width: 320px; overflow-y: auto; border: 1px solid #999; }
+  #late-spacer { height: 400px; }
 </style>
 </head>
 <body>
@@ -33,6 +35,12 @@
   <div id="window-scroll-state" class="mirror">-</div>
 </section>
 
+<section id="late-section">
+  <h2>Delayed container</h2>
+  <button id="add-late-scroller">Add late scroller</button>
+  <div id="late-state" class="mirror">-</div>
+</section>
+
 <script>
 (function () {
   function mirror(id, text) {
@@ -44,6 +52,17 @@
   });
   window.addEventListener('scroll', function () {
     mirror('window-scroll-state', 'scrolled');
+  });
+  document.getElementById('add-late-scroller').addEventListener('click', function () {
+    setTimeout(function () {
+      var late = document.createElement('div');
+      late.id = 'late-scroller';
+      late.innerHTML = '<div id="late-spacer"></div>';
+      late.addEventListener('scroll', function () {
+        mirror('late-state', 'scrolled');
+      });
+      document.getElementById('late-section').appendChild(late);
+    }, 250);
   });
 })();
 </script>
