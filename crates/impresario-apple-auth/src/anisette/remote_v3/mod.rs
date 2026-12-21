@@ -155,7 +155,7 @@ impl AnisetteProvider for RemoteV3AnisetteProvider {
 
     // Can be hardcoded, but apple is changing things so much nowadays it makes more sense to just get it from the server
     async fn get_client_info(&self) -> Result<AnisetteClientInfo, Report> {
-        let info = self
+        let mut info = self
             .client
             .get(format!("{}/v3/client_info", self.url))
             .send()
@@ -166,6 +166,7 @@ impl AnisetteProvider for RemoteV3AnisetteProvider {
             .json::<AnisetteClientInfo>()
             .await
             .context("Failed to parse /v3/client_info response")?;
+        info.client_info = crate::anisette::normalize_apple_client_info(&info.client_info);
 
         // let info = AnisetteClientInfo {
         //     client_info:

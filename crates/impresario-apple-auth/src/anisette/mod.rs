@@ -17,6 +17,19 @@ pub struct AnisetteClientInfo {
     pub user_agent: String,
 }
 
+/// Rewrite the modern `<macOS;...>` OS token in anisette client info to the
+/// classic `<Mac OS X;...>` form Apple's GrandSlam edge accepts.
+///
+/// Since 2026-11-20 `POST https://gsa.apple.com/grandslam/GsService2` answers
+/// HTTP 503 (or closes the connection) when `X-Mme-Client-Info` says
+/// `<macOS;...>`. Remote v3 anisette servers now return that spelling; only
+/// the OS token is changed, leaving the device model, version/build and
+/// user-agent untouched.
+#[must_use]
+pub fn normalize_apple_client_info(client_info: &str) -> String {
+    client_info.replace("<macOS;", "<Mac OS X;")
+}
+
 #[derive(Debug, Clone)]
 pub struct AnisetteData {
     machine_id: String,
@@ -209,5 +222,30 @@ impl AnisetteDataGenerator {
         let arc_data = Arc::new(data);
         self.data = Some(arc_data.clone());
         Ok(arc_data)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apple_client_info_uses_classic_mac_os_x_token() {
+        assert_eq!(
+            normalize_apple_client_info(
+                "<Mac15,7> <macOS;27.0;26A5378j> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+            ),
+            "<Mac15,7> <Mac OS X;27.0;26A5378j> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+        );
+        assert_eq!(
+            normalize_apple_client_info(
+                "<Mac15,7> <Mac OS X;27.0;26A5378j> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+            ),
+            "<Mac15,7> <Mac OS X;27.0;26A5378j> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+        );
+        assert_eq!(
+            normalize_apple_client_info("<Pixel 7> <Android;14;X> <com.apple.AuthKit/1>"),
+            "<Pixel 7> <Android;14;X> <com.apple.AuthKit/1>"
+        );
     }
 }
