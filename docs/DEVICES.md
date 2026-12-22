@@ -1446,10 +1446,24 @@ Windows artifact (`impresario.exe` SHA256
 Apple Xcode `aa5eb77` iOS products imported as `ios-aa5eb77`, production
 `stc tv` (`net.gadm.tv`, not BETA, no stub) passed app-based and device-first
 inspector validation (Home 245 nodes rev 1, Settings, notifications refusal
-as designed, locators, live browser-shell 10/10 on STC TV, clean detach).
-`netflix` (`com.netflix.Netflix`) is not installed so Netflix testing is
-blocked/not claimed; see `target/device-setup/live-20261222/evidence/ios-521ac48/`
-(ignored). Free-team profiles need renewal again by `2026-12-28`. See
+as designed, locators, live browser-shell 10/10 on STC TV, clean detach). The
+phone was then updated to iOS 27.3.1 (`24C101`); the missing `24C101` DDI
+assets were imported from the existing generic `27B52` assets
+(`impresario apple ddi import 'C:\Users\user\.impresario\apple\ddi\27B52'
+--build 24C101 --plain`; `24C101: complete`, `apple doctor` ready) and no new
+DDI download was needed. With the same CI `521ac48` Windows artifact, signing
+`ios-523d45d` and PR #134's `ios-060d1d9` products, `app check` reported both
+production `stc tv` and newly installed Netflix (`com.netflix.Netflix`)
+installed: device-first no-`--app` attach (Home, Settings, notifications
+refusal as designed, production STC TV profile/Home/Search/type, Netflix real
+welcome/Sign In screen, app ops, live browser-shell 10/10, clean detach),
+`/api/attach` switching between `stc-tv` and `netflix` (each new session ID),
+device-first reattach, and fresh `--app netflix`/`--app stc-tv` starts passed.
+Netflix was not signed in (no credentials), so authenticated Netflix
+browsing/streaming is not claimed; see
+`target/device-setup/live-20261222/evidence/ios-521ac48/` and
+`target/device-setup/live-20261222b/evidence/ios-osupdate/` (ignored,
+`SUMMARY.md`). Free-team profiles need renewal again by `2026-12-28`. See
 `docs/STATUS.md` and `agents/apple/README.md`.
 
 Building the payload on a Mac (optional; CI produces the same unsigned apps):
@@ -1733,6 +1747,17 @@ imported as `tvos-173d0de`); the old `current` set is an iOS build and the TV
 rejects it with `DeviceFamilyNotSupported`. The device-first switch and
 Settings run are recorded in `docs/STATUS.md` / `INSPECTOR.md`; evidence
 is under `target/device-setup/appletv-inspector/evidence/`.
+
+**2026-12-22 - iPhone iOS 27.3.1 (`24C101`) DDI.** The OS update introduced
+build `24C101`, which had no DDI assets (`device check` warned
+`Image.dmg`/`Image.dmg.trustcache`/`BuildManifest.plist` missing). The existing
+generic `27B52` asset set was imported under the update's build
+(`impresario apple ddi import 'C:\Users\user\.impresario\apple\ddi\27B52'
+--build 24C101 --plain`; `ddi list` showed `24C101: complete`), and the
+inspector's `prepare` personalized/mounted it; `apple doctor` reported
+`ready`. No new DDI download was needed. STC TV production and Netflix
+inspector validation is recorded in `docs/STATUS.md`; evidence is under
+`target/device-setup/live-20261222b/evidence/ios-osupdate/` (ignored).
 
 **Sleep/lock prevention.** The agent host (`ImpresarioAgentAppDelegate`) and
 the UI-test runner (`ImpresarioAgentTests.testServe`) now set

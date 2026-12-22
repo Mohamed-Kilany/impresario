@@ -275,7 +275,7 @@ under `~/.impresario/apple/`. The password is entered interactively with
 state are AES-256-GCM blobs; the 32-byte key lives in the OS credential store
 under service `impresario.apple`.
 
-**Current state (2026-12-21):** the stored session and profiles were renewed
+**Current state (2026-12-22):** the stored session and profiles were renewed
 with the PR #130 CI artifact. SMS was refused by Apple, a trusted-device 2FA
 code completed `impresario account login --force` (exit 0), and
 `impresario account status --online` verified the session (developer token
@@ -289,9 +289,16 @@ expire `2026-12-28T12:45:43Z`-`:45Z`. `--name ios-523d45d --platform ios
 inspector attach and live browser-shell 10/10. On 2026-12-22 the iPhone was
 re-paired at `192.168.93.21` and passed iOS/SpringBoard validation on the
 production `stc tv` app (not BETA, no stub) with the CI `521ac48` Windows
-artifact and `aa5eb77` iOS products imported as `ios-aa5eb77`; `netflix`
-(`com.netflix.Netflix`) is not installed so Netflix testing was not claimed.
-Free-team profiles need renewal again by `2026-12-28`. See `docs/STATUS.md`.
+artifact and `aa5eb77` iOS products imported as `ios-aa5eb77`. Later on
+2026-12-22 the phone was updated to iOS 27.3.1 (`24C101`, DDI assets imported
+from the generic `27B52` set) and Netflix (`com.netflix.Netflix`) was installed;
+production `stc tv` and Netflix passed device-first no-`--app` attach,
+`/api/attach` switching (new session IDs), device-first reattach, fresh `--app
+netflix`/`--app stc-tv` starts and live browser-shell 10/10 with PR #134's
+`ios-060d1d9` products. Netflix launches to its real welcome/Sign In screen but
+was not signed in (no credentials), so authenticated browsing/streaming was
+not claimed. Free-team profiles need renewal again by `2026-12-28`. See
+`docs/STATUS.md`.
 
 2FA accepts either a trusted-device code or an SMS code. The default is
 `--two-factor auto`, which tries an SMS-capable trusted number first and falls
