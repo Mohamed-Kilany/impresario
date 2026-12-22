@@ -286,9 +286,12 @@ expire `2026-12-28T12:45:43Z`-`:45Z`. `--name ios-523d45d --platform ios
 --udid 00008101-0016506A0CD0001E --with-stub` reused certificate
 `23F84E161C06E86D31F3FCD2935EE45`; the iOS profiles expire
 `2026-12-28T12:46:25Z`-`:28Z`. Apple TV passed `device check`, device-first
-inspector attach and live browser-shell 10/10; iPhone `192.168.93.14` was
-unreachable so iOS/SpringBoard remains open. Free-team profiles need renewal
-again by `2026-12-28`. See `docs/STATUS.md`.
+inspector attach and live browser-shell 10/10. On 2026-12-22 the iPhone was
+re-paired at `192.168.93.21` and passed iOS/SpringBoard validation on the
+production `stc tv` app (not BETA, no stub) with the CI `521ac48` Windows
+artifact and `aa5eb77` iOS products imported as `ios-aa5eb77`; `netflix`
+(`com.netflix.Netflix`) is not installed so Netflix testing was not claimed.
+Free-team profiles need renewal again by `2026-12-28`. See `docs/STATUS.md`.
 
 2FA accepts either a trusted-device code or an SMS code. The default is
 `--two-factor auto`, which tries an SMS-capable trusted number first and falls
@@ -507,9 +510,11 @@ Current renewal state (2026-12-21): earlier login attempts failed at the GSA
 network layer, but when GSA was reachable the interactive `account login
 --force` completed and `account status --online` verified the session
 (developer token expires `2027-12-21T12:44:43Z`). Both signing sets were
-renewed and the Apple TV live browser-shell pass went 10/10; iPhone
-`192.168.93.14` was unreachable so iOS/SpringBoard validation remains open.
-Free-team profiles expire `2026-12-28`.
+renewed and the Apple TV live browser-shell pass went 10/10. On 2026-12-22
+the iPhone was re-paired over USB at `192.168.93.21` and iOS/SpringBoard
+validation passed on the production `stc tv` app with the CI `521ac48`
+Windows artifact and `aa5eb77` iOS products (`ios-aa5eb77`). Free-team
+profiles expire `2026-12-28`.
 
 The physical P0 run `20261027-063121-00d6` used the **long** tvOS bundle ids
 and profiles created outside this new flow; it remains the earlier 105-step

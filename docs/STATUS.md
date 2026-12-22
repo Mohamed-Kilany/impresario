@@ -1,7 +1,7 @@
 # Status
 
 Current development status and dated verification records. Last updated
-2026-12-21.
+2026-12-22.
 
 `AGENTS.md` "Current state"/"Next" is the short operational summary;
 `INSPECTOR.md` is the Element Inspector single source of truth;
@@ -21,29 +21,34 @@ unrun checks stay `unverifiable`/not claimed.
   accepted) and `account status --online` verified the session, token expires
   `2027-12-21T12:44:43Z`; `default` tvOS profiles expire
   `2026-12-28T12:45:43Z`-`:45Z` and `ios-523d45d` iOS profiles expire
-  `2026-12-28T12:46:25Z`-`:28Z` (both identities reused). Apple TV `appletv`
-  then passed `device check`, device-first inspector attach (29 nodes rev 1,
-  1920x1080 PNG 2,871,357 bytes) and the live browser-shell pass 10/10
-  (`testid=ic_logo` unique/visible/stable, no dialogs/errors) and detached
-  cleanly. The iPhone (`192.168.93.14`) remained unreachable (ICMP host
-  unreachable, TCP 49152 closed) on 2026-12-21 and again on 2026-12-22, so
-  iOS/SpringBoard attach/switch/Settings/notifications remain open (`RD-7`,
-  `INS-R15`). Free-team profiles need renewal again by `2026-12-28`; PR #128's
-  expiry/identity fixes and PR #130's client-info normalization remain in
-  place.
+  `2026-12-28T12:46:25Z`-`:28Z` (both identities reused). On 2026-12-22 the
+  iPhone (UDID `00008101-0016506A0CD0001E`) was re-paired over USB at
+  `192.168.93.21`, and iOS/SpringBoard validation passed on the production
+  `stc tv` app (`net.gadm.tv`, not `STC TV BETA`, no stub) with master CI
+  `521ac48` Windows artifact and Apple Xcode `aa5eb77` iOS products: device
+  check/doctor, app-based attach/search/type/Settings/notifications refusal
+  (503 `UNSUPPORTED_ACTION`)/live-TV player overlay and clean detach;
+  device-first attach at SpringBoard Home (245 nodes rev 1) and STC TV
+  (49 nodes rev 1), background/activate/terminate, locators, live
+  Playwright browser-shell 10/10 on STC TV follow foreground and clean detach.
+  `netflix` (`com.netflix.Netflix`) is not installed on the iPhone (`app check`
+  failed; no Netflix icon), so Netflix testing is blocked and not claimed;
+  local-network prompt (`T3-R3`), FairPlay/DRM (`T3-R5`) and a full streaming
+  journey (`T3-R6`) remain deferred. PR #128's expiry/identity fixes and PR
+  #130's client-info normalization remain in place. Free-team profiles need
+  renewal again by `2026-12-28`.
 - **Inspector:** live device-first/browser-shell passes exist for Android TV,
-  Android phone, Tizen, LG webOS, Apple TV and Flutter web (2026-12-18-21).
-  A 2026-12-22 retry with the master CI `75d450a` artifact reproduced the same
-  remaining gaps: Tizen real cross-app `youtube` re-attach still failed at the
-  debug channel (`device closed 'shell:0 debug 9Ur5IzDKqV.TizenYouTube' before
-  OKAY`, plus SDB auth `early eof`/10054 on retries), and LG webOS real second
-  app `browser` still returned 503 `expected exactly one page target, found 0`
-  while `stub-alt`/`stub` re-attach returned 200 and detached cleanly. Remaining
-  `INS-R15` checks: iOS/SpringBoard attach/switch/Settings/notifications
-  (iPhone unreachable; iOS profiles renewed), Tizen real cross-app re-attach,
-  and a real second webOS app. Inspector backlog: `INS-R1` (iOS Layer B),
-  `INS-R7` (native WebView bridges), `INS-R11`, `INS-R13`, `RD-7`; see
-  `INSPECTOR.md` §7-§8.
+  Android phone, Tizen, LG webOS, Apple TV, iPhone and Flutter web
+  (2026-12-18-22). The 2026-12-22 iPhone pass closed the iOS/SpringBoard part
+  of `INS-R15` and `RD-7` (device-first Home/STC TV attach, Settings,
+  notifications refusal as designed, app ops, live browser-shell 10/10).
+  Remaining `INS-R15` gaps are Tizen real cross-app `youtube` re-attach (still
+  failed at `0 debug`/SDB `early eof`/10054 on 2026-12-22) and LG webOS real
+  second app `browser` content switch (still 503 `expected exactly one page
+  target, found 0`; `stub-alt`/`stub` re-attach 200 and detach 200 on
+  2026-12-22). Inspector backlog: `INS-R1` (iOS Layer B), `INS-R7` (native
+  WebView bridges), `INS-R11`, `INS-R13`; `RD-7` is done, see `INSPECTOR.md`
+  §7-§8.
 - **Other deferred/open items:** `T2-R4` (clean-VM), `T3-R3` (iOS local-network
   prompt), `T3-R5` (FairPlay/DRM asset), `T3-R6` (streaming journey),
   `T3-R7` (four-device matrix), `T3-R8` (Android USB), `T3-R9` (managed
@@ -55,6 +60,137 @@ unrun checks stay `unverifiable`/not claimed.
   closed; the Rust advisory audit and full editor npm audit run in CI.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
+
+## iPhone 192.168.93.21 validation (STC TV production, 2026-12-22)
+
+The previously unreachable iPhone (UDID `00008101-0016506A0CD0001E`,
+iPhone13,2, iOS 18.7.8 build `22H352`, name "Rama’s iPhone") was re-paired
+over USB at `192.168.93.21` (`impresario apple pair-usb --save
+192.168.93.21 --wait 60 --plain`, exit 0; pairing record
+`C:\Users\user\.impresario\apple\pairing\192.168.93.21.plist`). All evidence
+is in the ignored `target/device-setup/live-20261222/evidence/ios-521ac48/`
+(`SUMMARY.md` plus request/response JSON, logs and PNGs).
+
+Artifact and products: no local build. Downloaded master CI run `51012453681`
+at `521ac48` Windows artifact (`impresario.exe` SHA256
+`F907357279BFE464DFB8447F7BEE612DAACA5CD76FDAE540B2761A5FD5F97F9C`,
+`impresario-connector.exe` SHA256
+`2FB861DCBD07E8C59819BBF7A769121FD7FFE6831BDAD55B0D63046ED3B019B1`), signing
+set `ios-523d45d` (profiles valid through `2026-12-28T12:46:25Z`-`:28Z`), and
+Apple Xcode run `50809330439` at `aa5eb77` iOS products imported as
+`ios-aa5eb77` (the older `ios-523d45d` products predate #44 and failed
+device-first with `app_id` required). `device check iphone --plain` and
+`apple doctor` passed (`iphone-device-check-after-pair.txt`,
+`apple-doctor-iphone.txt`); DDI mounted.
+
+Real apps: the workspace
+`target/device-setup/live-20261222/ios-workspace/impresario.apps.config` maps
+`stc-tv` to iOS `net.gadm.tv` (production STC TV, distinct from the
+`STC TV BETA` icon on the Home screen) and `netflix` to iOS
+`com.netflix.Netflix`. `impresario app check --device iphone --plain`
+(`iphone-app-check-2.txt`) reported `stc-tv` `net.gadm.tv installed`, while
+`netflix` `com.netflix.Netflix is not installed`; the Home screen shows no
+Netflix icon. **No stub was used for the production-app acceptance pass**
+(an earlier app-based probe session before switching to production apps hit
+the transient snapshot crash recorded below and was discarded), and **Netflix
+testing is blocked/not claimed** because the app is not installed and no App
+Store install/account was available.
+
+App-based inspector (`inspector --device iphone --app stc-tv --port 7333`,
+no stub):
+- Attached (12 nodes rev 1 loading) and loaded the production STC TV profile
+  screen (`testid=jawwy.profiles.editProfile` unique/visible/stable `e11`,
+  50 nodes rev 6), selected the signed-in `Test` profile, and reached STC TV
+  Home (174 nodes rev 14) with `testid=jawwy.homeheader.logo`
+  unique/visible/stable `e24`; screenshots included
+  `iphone-stc-screenshot-profile-loaded.png` (1,390,395 bytes).
+- Tapped the Search tab and typed `test` into the search field via
+  `/api/input`; the real STC TV search screen returned results (e.g. "Beta
+  Test") with 123 nodes (`iphone-stc-view-typed.json`,
+  `iphone-stc-screenshot-typed.png`). `/api/input {"kind":"keyboard"}` on
+  that search screen returned HTTP 422 `NOT_INTERACTABLE: the on-screen
+  keyboard did not dismiss after the outside tap` (honest documented iOS
+  outside-tap limitation; `iphone-stc-input-keyboard-hide-search-raw.txt`).
+- `/api/system settings` opened real iOS Settings (160-ish/14 nodes, PNG
+  182,315 bytes); `/api/system notifications` returned the designed HTTP 503
+  `UNSUPPORTED_ACTION: Notification Center has no reliable XCUITest surface
+  on Apple platforms (docs/PARITY.md)` (`iphone-system-notifications-raw.txt`).
+- `/api/app` launch/activate/background/terminate were exercised; `launch`
+  relaunched STC TV to profile selection, `activate` returned to it.
+- Opened the real production content detail "حرب الجزر" (2026, PG) with
+  `jawwy.movieDetail.trailerPlayerView` / `jawwy.VideoPlayerView.
+  playerRenderView` and a rent button; no purchase was made
+  (`iphone-stc-playback-detail.png`, 1,213,123 bytes).
+- STC TV production Live TV: opened the Live TV tab (212 nodes rev 19),
+  showing the real EPG grid (CBC Sofra/Fatafeat/LBC/TLC/Travel Channel/Al
+  Kahera Wal Nas) and the player surface; a player tap revealed the live
+  controls overlay (229 nodes rev 23) with `jawwy.PlayPauseButton.pauseButton`
+  (pause action, player presents as playing),
+  `jawwy.LiveTvView.liveButton | White` ("Is Live Arabic"),
+  `jawwy.playerOverLay.titleLabel` ("مطبخ منال العالم: الحلقة 18") and
+  `jawwy.PlayerOverlay.timeSlider`. The protected AVPlayer surface is black
+  in screenshots; no decoded-frame/FairPlay or pause/resume claim is made
+  (an attempted pause tap closed the overlay and the next overlay still
+  showed the pause action). Evidence `iphone-stc-liveplay-*`.
+- Live Playwright browser-shell pass **10/10** on production STC TV (24 tree
+  rows, locator `testid=jawwy.profiles.editProfile` unique/visible/stable,
+  zero dialogs/page/console/HTTP errors; `iphone-live-ui-result.txt`), then
+  clean `/api/detach` (200; `attached:false`, `nodes:0`).
+
+Device-first inspector (`inspector --device iphone --port 7333`, no `--app`):
+- With STC TV foreground, attached device-first (49 nodes rev 1, layer `a`,
+  screenshot 2,966,810 bytes). `/api/app background` moved to the real
+  SpringBoard Home screen (245 nodes rev 7, screenshot 2,585,404 bytes,
+  status `app` empty); locators `testid=Weather`, `testid=stc tv` and
+  `testid=STC TV BETA` were unique/visible/stable, and tapping the production
+  `testid=stc tv` icon made capture follow foreground STC TV (52 nodes
+  rev 12).
+- Device-first live Playwright browser-shell pass **10/10** on STC TV follow
+  foreground (24 rows, `testid=jawwy.profiles.editProfile`,
+  `Application device surface`, zero dialogs/page/console/HTTP errors;
+  `iphone-devicefirst-stc-live-ui-result.txt`). A Home-screen run was 9/10
+  because the helper selected a filtered row with no locator suggestions; no
+  app/browser errors (`iphone-devicefirst-live-ui-result.txt`).
+- `/api/system settings` opened Settings (160 nodes rev 8, PNG 180,774
+  bytes); `/api/system notifications` returned the same designed 503
+  `UNSUPPORTED_ACTION`. `/api/app` ops: background -> Home 245 nodes,
+  activate `stc-tv` -> STC TV 51 nodes, terminate `stc-tv` -> Home 245 nodes,
+  activate again -> STC TV 50 nodes, all HTTP 200.
+- Fresh device-first attach with the iPhone already on SpringBoard Home:
+  attached directly at Home (245 nodes rev 1, screenshot 2,585,321 bytes,
+  `testid=stc tv` unique/visible/stable), then clean detach (200;
+  `attached:false`, `nodes:0`).
+
+Transient failures recorded: the first device-first prepare attempt failed
+with `XCUITest run: unexpected response from device` after
+`_XCT_initializationForUITestingDidFailWithError:`; a retry attached cleanly.
+An earlier app-based probe session (before switching to production apps) hit
+`XCUITest case issue: Current context must not be nil
+(NSInternalInconsistencyException)` from `XCUIDriver.capture` ->
+`app.snapshot()` -> `snapshotWithParameters:error:` ->
+`resolveOrRaiseTestFailure:` -> `+[XCTContext currentContext]`, killing
+`testServe` (`iphone-inspector-app-stub.err.log`). PR #134
+(`fix/apple-snapshot-exception`) wrapped the bulk snapshot in
+`IMPXCUShim.snapshot(_:error:)` (`@try/@catch` around `snapshotWithError:`)
+and used it from `XCUIDriver.capture`, turning a transient snapshot failure
+into a normal `AgentError` instead of killing `testServe`. PR CI run
+`51037576175` and Apple Xcode run `51037576168` passed; PR #134 merged as
+`c402dae`. The same iPhone re-validation with the workflow's unsigned iOS
+products imported as `ios-060d1d9` and the CI `521ac48` Windows artifact
+attached device-first to the STC TV live screen (212 nodes rev 1), `background`
+showed SpringBoard Home with the live video in picture-in-picture (PiP tree
+217 nodes rev 2), `terminate` revealed the full Home screen (245 nodes rev 3,
+`testid=stc tv` unique/visible/stable `e194`) and detach returned 200
+(`attached:false`, `nodes:0`); no snapshot failure was forced, so this is a
+device regression check plus the workflow compile of the shim for tvOS/iOS
+(`iphone-pr134-*`).
+
+Remaining/not claimed: Netflix (`com.netflix.Netflix`) is not installed;
+T3-R3 local-network prompt (needs a permission reset and on-phone tap),
+T3-R5 FairPlay/DRM, and T3-R6 full Netflix-class streaming journey remain
+deferred; no decoded-frame or pause/resume claim is made for the protected
+live-TV player surface. Free-team Apple profiles expire `2026-12-28` and need
+renewal again afterwards.
 
 ## Apple session/profile renewal and Apple TV browser-shell (2026-12-21)
 
@@ -149,8 +285,10 @@ request/response/status files):
   (`attached: false`, `nodes: 0`); the inspector was stopped. Real second-app
   `browser` content switch remains unverified.
 - **iPhone `192.168.93.14`:** still unreachable on 2026-12-22 (ICMP failed,
-  TCP 49152 closed), so iOS/SpringBoard was not attempted; `ios-523d45d`
-  profiles remain valid through `2026-12-28T12:46Z`.
+  TCP 49152 closed), so iOS/SpringBoard was not attempted at that address;
+  `ios-523d45d` profiles remain valid through `2026-12-28T12:46Z`. (Later on
+  2026-12-22 the iPhone was re-paired at `192.168.93.21` and the iOS/SpringBoard
+  checks passed; see the iPhone validation section above.)
 
 ## Apple GrandSlam client-info fix and login attempt (2026-12-21, PR #130)
 

@@ -229,6 +229,56 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-22)
 
+- **iPhone 192.168.93.21 validation and snapshot-failure resilience
+  (2026-12-22):** the iPhone (UDID `00008101-0016506A0CD0001E`, iPhone13,2,
+  iOS 18.7.8 `22H352`) was re-paired over USB at `192.168.93.21` (the old
+  `.14` address stayed unreachable) and validated with master CI `51012453681`
+  at `521ac48` Windows artifact (`impresario.exe` SHA256
+  `F907357279BFE464DFB8447F7BEE612DAACA5CD76FDAE540B2761A5FD5F97F9C`,
+  connector `2FB861DCBD07E8C59819BBF7A769121FD7FFE6831BDAD55B0D63046ED3B019B1`),
+  signing `ios-523d45d` (profiles valid through `2026-12-28T12:46:25Z`-`:28Z`)
+  and Apple Xcode `aa5eb77` products imported as `ios-aa5eb77`; no local
+  build. Production `stc tv` (`net.gadm.tv`, not `STC TV BETA`, no stub) was
+  used for every acceptance path; `netflix` (`com.netflix.Netflix`) is not
+  installed (`app check` failed; no Home icon), so Netflix testing is
+  blocked/not claimed. App-based (`--app stc-tv`): attach/profile `Test` ->
+  Home 174 nodes with `testid=jawwy.homeheader.logo` unique/visible/stable,
+  Search tab + typed `test` returned real STC TV results (123 nodes),
+  keyboard hide returned honest 422 `NOT_INTERACTABLE` on the search screen,
+  Settings opened (160-ish/14 nodes), notifications returned the designed 503
+  `UNSUPPORTED_ACTION`, content detail opened (trailer + rent button, no
+  purchase), Live TV EPG/player overlay showed `jawwy.PlayPauseButton.pauseButton`
+  / `jawwy.LiveTvView.liveButton | White` / `jawwy.PlayerOverlay.timeSlider`
+  (protected surface black in screenshots; no decoded/pause claim), live
+  Playwright browser-shell 10/10 (24 rows, zero errors), clean detach.
+  Device-first (`--device iphone`, no `--app`): attached STC TV foreground
+  (49 nodes rev 1), background -> SpringBoard Home (245 nodes rev 7,
+  screenshot 2,585,404 bytes; `testid=Weather`/`testid=stc tv`
+  unique/visible/stable), tapped production `stc tv` icon to follow foreground
+  (52 nodes rev 12), live browser-shell 10/10 on STC TV (Home 9/10 only due
+  to the helper selecting a filtered row with no locator suggestions; zero
+  errors), Settings 160 nodes rev 8, notifications designed 503, app ops
+  background/activate/terminate/activate all 200, fresh device-first attach
+  while already at Home landed at Home 245 nodes rev 1 and detached cleanly.
+  Transient first device-first prepare `unexpected response from device` /
+  `_XCT_initializationForUITestingDidFailWithError:` passed on retry; an
+  earlier app-based probe session (before switching to production apps, not
+  an acceptance claim) killed `testServe` with `Current context must not be
+  nil` from `XCUIDriver.capture` -> `app.snapshot()` -> `resolveOrRaiseTestFailure`
+  -> `+[XCTContext currentContext]`. PR #134 (`fix/apple-snapshot-exception`,
+  PR CI `51037576175` and Apple Xcode `51037576168` passed, merged `c402dae`)
+  wraps the bulk snapshot in `IMPXCUShim.snapshot(_:error:)` (`@try/@catch`
+  around `snapshotWithError:`) and uses it from `XCUIDriver.capture` so a
+  transient snapshot failure raises a normal `AgentError` instead of killing
+  the agent; the iPhone regression check with the PR's `ios-060d1d9` products
+  attached device-first to STC TV (212 nodes rev 1), `background` left live
+  video in PiP over Home (217 nodes rev 2), `terminate` revealed Home
+  (245 nodes rev 3, `testid=stc tv` unique/visible/stable `e194`) and detached
+  cleanly (no snapshot failure forced). This closes the iOS/SpringBoard part
+  of `RD-7`/`INS-R15` (`RD-7` done; `INS-R15` remains partial only for Tizen
+  real cross-app re-attach and webOS real second-app content switch).
+  Evidence: `target/device-setup/live-20261222/evidence/ios-521ac48/`
+  (ignored, `SUMMARY.md`).
 - **CI test-order fix and device retry (2026-12-22, PR #132 merged `75d450a`):**
   PR #131 merged as `aa5eb77` (PR CI `50805921567` and Apple Xcode
   `50805921618` passed), but master CI `50809330519` failed in `cargo test`:
@@ -249,7 +299,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `APP_SWITCH_REQUIRES_ATTACH`, `/api/attach browser` 503 `expected exactly
   one page target, found 0`, `stub-alt`/`stub` re-attach 200 (rev 2/3), detach
   200; iPhone `192.168.93.14` was still unreachable (ICMP and TCP 49152).
-  Evidence: `target/device-setup/live-20261222/evidence/SUMMARY.md` (ignored).
+  (Later the same day the iPhone was re-paired at `192.168.93.21` and
+  validated; see the bullet above.) Evidence:
+  `target/device-setup/live-20261222/evidence/SUMMARY.md` (ignored).
 - **Apple session/profile renewal and Apple TV browser-shell (2026-12-21):**
   with the PR #130 CI Windows artifact (`target/device-setup/windows-pr130/impresario.exe`
   SHA256 `D690CB441698C9D12C5E22C654274DCEFC5DB73DFBE14B16270155BF3A6F1583`)
@@ -266,8 +318,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   bytes) and the live Playwright browser-shell pass went 10/10 (24 rows,
   `testid=ic_logo` unique/visible/stable, no dialogs/errors), then detached
   cleanly. iPhone `192.168.93.14` remained unreachable on 2026-12-21 and
-  2026-12-22 (ICMP host unreachable, TCP 49152 closed), so iOS/SpringBoard is
-  still unvalidated. Evidence:
+  initially on 2026-12-22 (ICMP host unreachable, TCP 49152 closed) at that
+  address, but was later re-paired at `192.168.93.21` and validated on
+  2026-12-22 (see the bullet above). Evidence:
   `target/device-setup/live-20261221b/evidence/apple-renewal-20261221/`
   (ignored, `SUMMARY.md`). Free-team profiles need renewal by `2026-12-28`.
 - **Apple GrandSlam client-info fix and docs refresh (2026-12-21, PR #130
@@ -349,14 +402,14 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   was blocked by expired profiles/session during that pass; the renewal later
   the same day renewed the session and profiles, then passed `device check`,
   device-first inspector attach and a 10/10 live browser-shell pass (see the
-  renewal bullet above). iPhone `192.168.93.14` was unreachable and remains
-  unvalidated. Evidence:
+  renewal bullet above). iPhone `192.168.93.14` was unreachable at that
+  point; the iPhone was later re-paired at `192.168.93.21` and validated on
+  2026-12-22 (see the top bullet). Evidence:
   `target/device-setup/live-20261221b/evidence/`
   and `target/device-setup/live-20261221/evidence/` (ignored), including
-  `SUMMARY.md`; details in `INSPECTOR.md` §8.1 and `docs/STATUS.md`. RD-7 and
-  INS-R15 remain partial: remaining gaps are iOS/SpringBoard (iPhone
-  unreachable), Tizen real cross-app re-attach, and webOS real second-app
-  content switch.
+  `SUMMARY.md`; details in `INSPECTOR.md` §8.1 and `docs/STATUS.md`. RD-7 is
+  done and INS-R15 remains partial only for Tizen real cross-app re-attach
+  and webOS real second-app content switch.
 - **Legacy LG webOS SSH fallback (2026-12-21, PR #126 merged `0047253`,
   I-249):** the LG TV's OpenSSH 6.1 server offers only NISTP ECDH
   (`ecdh-sha2-nistp256/384/521`) and AES-CTR besides weak SHA-1 DH groups;
@@ -885,21 +938,25 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   Android phone/Tizen/Android TV/LG webOS validation, the legacy webOS SSH
   fallback (#126 `0047253`, I-249), the Apple session fix (#128 `42cf08e`,
   I-250), the successful Apple session/profile renewal and Apple TV
-  browser-shell pass, the 2026-12-22 CI fix and Tizen/webOS retry results, and
-  dependency merge evidence while keeping the physical-device RD-7 / INS-R15
-  gaps (iOS/SpringBoard, Tizen cross-app, webOS second app) open. The only
-  intentionally untracked file remains `logos/impresario-big.png`.
+  browser-shell pass, the 2026-12-22 CI fix and Tizen/webOS retry results, the
+  2026-12-22 iPhone `.21` production-STC-TV validation (iOS/SpringBoard,
+  `RD-7` done), the PR #134 snapshot-failure wrapper (`c402dae`, Apple Xcode
+  `51037576168`), and dependency merge evidence while keeping the INS-R15 gaps
+  for Tizen cross-app and webOS second app open. The only intentionally
+  untracked file remains `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
-  `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
-  iOS/SpringBoard check (profiles renewed through 2026-12-28; iPhone
-  `192.168.93.14` unreachable on 2026-12-21 and 2026-12-22), Tizen real
-  cross-app re-attach (YouTube still closes at `0 debug`; alias re-attach
+  `INSPECTOR.md` (INS-R1/R7/R11/R13/R15; `RD-7` done). INS-R15 still needs
+  Tizen real cross-app re-attach (YouTube closes at `0 debug`; alias re-attach
   passes after an SDB retry; reproduced 2026-12-22 on `75d450a`), and a real
   second webOS app content switch (`stub-alt` re-attach passes; `browser` had 0
   CDP page targets; reproduced 2026-12-22 on `75d450a`). Apple browser-shell
-  and tvOS device-first validation now pass on `appletv` (29 nodes rev 1, 10/10
-  live browser-shell, detached cleanly). Free-team Apple profiles expire
-  `2026-12-28` (tvOS `12:45Z`, iOS `12:46Z`) and will need renewal again.
+  and tvOS/iOS device-first validation now pass on `appletv` (29 nodes rev 1,
+  10/10 live browser-shell, detached cleanly) and on the iPhone at
+  `192.168.93.21` (production `stc tv`, not BETA, no stub; live browser-shell
+  10/10 on STC TV, device-first Home 245 nodes rev 1 and clean detach;
+  `netflix` `com.netflix.Netflix` is not installed so Netflix testing is
+  blocked/not claimed). Free-team Apple profiles expire `2026-12-28` (tvOS
+  `12:45Z`, iOS `12:46Z`) and will need renewal again.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile gap (`IMP-SIGN-002`, no install/uninstall claim) still
@@ -913,14 +970,12 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   check` twice but still failed YouTube (`device closed 'shell:0 debug
   9Ur5IzDKqV.TizenYouTube' before OKAY`, plus SDB auth eof/10054) and `stc-tv`
   re-attach (`os error 10054`), so real cross-app re-attach remains open.
-- **Next:** the 2026-12-22 retries on `75d450a` reproduced the same Tizen
-  cross-app/webOS second-app failures and the iPhone remained unreachable;
-  finish the remaining INS-R15 checks on CI Windows artifacts when reachable:
-  iOS/SpringBoard attach/switch/Settings/notifications when the iPhone
-  (`192.168.93.14`) is reachable (the `ios-523d45d` profiles were renewed
-  through `2026-12-28`), Tizen real cross-app re-attach (`youtube` `0 debug`
-  channel or `browser`/`netflix`), and webOS real second-app content switch.
-  Renew the free-team Apple profiles
+- **Next:** finish the remaining INS-R15 checks when the devices are
+  reachable: Tizen real cross-app re-attach (`youtube` `0 debug` channel or
+  `browser`/`netflix`) and webOS real second-app content switch. On the iPhone,
+  Netflix (`com.netflix.Netflix`) is not installed so Netflix testing remains
+  blocked; T3-R3 (local-network prompt), T3-R5 (FairPlay/DRM) and T3-R6 (full
+  streaming journey) remain deferred. Renew the free-team Apple profiles
   before `2026-12-28` (`impresario apple signing provision --name default
   --platform tvos --udid 1145997adadd761e5d0f48a33f8666e24c4d9491` and
   `--name ios-523d45d --platform ios --udid 00008101-0016506A0CD0001E

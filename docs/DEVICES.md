@@ -1429,19 +1429,28 @@ password is prompted for and stored in the OS credential store;
 `impresario apple signing verify` signs a product set offline.
 See `docs/SIGNING.md` and `agents/apple/README.md` for the full commands.
 
-**Current Apple session state (2026-12-21):** the stored Apple session and
-profiles were renewed with the PR #130 CI artifact: SMS was refused by Apple,
-a trusted-device 2FA code completed `account login --force` (exit 0), and
-`account status --online` verified the session (developer token expires
-`2027-12-21T12:44:43Z`). The `default` tvOS profiles for the Apple TV were
-renewed through `2026-12-28T12:45:43Z`-`:45Z` and the `ios-523d45d` profiles
-for the iPhone through `2026-12-28T12:46:25Z`-`:28Z`, both identities reused.
-Apple TV `appletv` then passed `device check`, device-first inspector attach
-(29 nodes rev 1, layer `a`, 1920x1080 PNG 2,871,357 bytes) and the live
-browser-shell pass 10/10, then detached. iPhone `192.168.93.14` was
-unreachable (ICMP host unreachable, TCP 49152 closed), so iOS/SpringBoard
-validation remains open. Free-team profiles need renewal again by
-`2026-12-28`. See `docs/STATUS.md` and `agents/apple/README.md`.
+**Current Apple session state (updated 2026-12-22):** the stored Apple session
+and profiles were renewed on 2026-12-21 with the PR #130 CI artifact: SMS was
+refused by Apple, a trusted-device 2FA code completed `account login --force`
+(exit 0), and `account status --online` verified the session (developer token
+expires `2027-12-21T12:44:43Z`). The `default` tvOS profiles for the Apple TV
+were renewed through `2026-12-28T12:45:43Z`-`:45Z` and the `ios-523d45d`
+profiles for the iPhone through `2026-12-28T12:46:25Z`-`:28Z`, both identities
+reused. Apple TV `appletv` then passed `device check`, device-first inspector
+attach (29 nodes rev 1, layer `a`, 1920x1080 PNG 2,871,357 bytes) and the live
+browser-shell pass 10/10, then detached. On 2026-12-22 the iPhone was
+re-paired over USB at `192.168.93.21` (the old `.14` address stayed
+unreachable) and passed `device check`/`apple doctor`; with master CI `521ac48`
+Windows artifact (`impresario.exe` SHA256
+`F907357279BFE464DFB8447F7BEE612DAACA5CD76FDAE540B2761A5FD5F97F9C`) and
+Apple Xcode `aa5eb77` iOS products imported as `ios-aa5eb77`, production
+`stc tv` (`net.gadm.tv`, not BETA, no stub) passed app-based and device-first
+inspector validation (Home 245 nodes rev 1, Settings, notifications refusal
+as designed, locators, live browser-shell 10/10 on STC TV, clean detach).
+`netflix` (`com.netflix.Netflix`) is not installed so Netflix testing is
+blocked/not claimed; see `target/device-setup/live-20261222/evidence/ios-521ac48/`
+(ignored). Free-team profiles need renewal again by `2026-12-28`. See
+`docs/STATUS.md` and `agents/apple/README.md`.
 
 Building the payload on a Mac (optional; CI produces the same unsigned apps):
 
@@ -1666,9 +1675,13 @@ The Apple TV therefore has hardware evidence for the hook/position/resolution
 path, the `Showing` coverage path, the uniform empty-slot negative control,
 paused playback and honest UNVERIFIABLE decoder/DRM results. The iPhone now has
 hardware evidence for the Wi-Fi transport, inspector, the full 107-step stub
-suite including `Player => Video Playing` (2026-11-15), and paused playback
-(2026-11-16); the one-time local-network prompt, a real FairPlay/DRM sample and
-iOS hook/decoder evidence remain unverified (HD-1).
+suite including `Player => Video Playing` (2026-11-15), paused playback
+(2026-11-16), and on 2026-12-22 at `192.168.93.21` production `stc tv`
+(`net.gadm.tv`, not BETA, no stub) inspector attach/Settings/notifications
+refusal/app ops/locators/live browser-shell 10/10 plus the device-first
+SpringBoard Home path (home screenshot/controls and the production `stc tv`
+icon; detail in `docs/STATUS.md`); the one-time local-network prompt, a real
+FairPlay/DRM sample and iOS hook/decoder evidence remain unverified (HD-1).
 
 On 2026-11-15 the embedded 10-act suite was re-run on both Apple targets with
 the `523d45d` Apple Xcode product set. The iPhone (`iPhone13,2`, iOS 18.7.8

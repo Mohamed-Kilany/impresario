@@ -87,18 +87,21 @@ next to it) instead of driving taps from the host.
   iPhone) is recorded with dates, run IDs and artifact hashes in
   `docs/STATUS.md` and `INSPECTOR.md`; the latest passes validated the
   device-first inspector/browser-shell path on Android TV, Android phone, Tizen,
-  LG webOS and Apple TV on 2026-12-21.
+  LG webOS and Apple TV on 2026-12-21, and on the iPhone (re-paired at
+  `192.168.93.21`, production `stc tv`, no stub) on 2026-12-22.
 - Open limits are tracked, not hidden: the Apple ID session and tvOS/iOS
   profiles were renewed on 2026-12-21 (token expires 2027-12-21; profiles
-  expire 2026-12-28) and Apple TV `appletv` passed `device check`,
-  device-first inspector attach and the live browser-shell pass 10/10, but
-  the iPhone (`192.168.93.14`) remained unreachable on 2026-12-21 and
-  2026-12-22 so iOS/SpringBoard is not validated yet. Other gaps include Tizen
-  real cross-app re-attach and a real second webOS app (both retried
-  2026-12-22 with the master CI `75d450a` artifact with the same failures),
-  iOS Flutter Layer B, Android USB, non-Windows managed Chromium, a clean-VM
-  check, and the nightly fuzz target (the stable proptest suite covers
-  never-panics). See the current-gaps summary in `docs/STATUS.md`,
+  expire 2026-12-28). Apple TV `appletv` passed `device check`, device-first
+  inspector attach and the live browser-shell pass 10/10, and the iPhone
+  passed iOS/SpringBoard validation on 2026-12-22 (app-based and device-first
+  attach at Home/STC TV, Settings, notifications refusal as designed, app ops,
+  locators, live browser-shell 10/10 on STC TV). Netflix (`com.netflix.Netflix`)
+  is not installed on the iPhone, so Netflix testing is blocked/not claimed;
+  other gaps include Tizen real cross-app re-attach and a real second webOS
+  app (both retried 2026-12-22 with the master CI `75d450a` artifact with the
+  same failures), iOS Flutter Layer B, Android USB, non-Windows managed
+  Chromium, a clean-VM check, and the nightly fuzz target (the stable proptest
+  suite covers never-panics). See the current-gaps summary in `docs/STATUS.md`,
   `REMAINING-TASKS.md` and `INSPECTOR.md` §8.
 
 ## Pointers
