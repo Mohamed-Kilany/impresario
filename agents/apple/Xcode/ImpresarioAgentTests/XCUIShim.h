@@ -71,6 +71,15 @@ NS_ASSUME_NONNULL_BEGIN
               error:(NSString *_Nullable *_Nullable)error
     NS_SWIFT_NAME(drag(_:from:to:error:));
 
+/// One bulk element snapshot fetched through `snapshotWithError:` inside an
+/// exception guard. A transient snapshot failure makes XCTest's
+/// `resolveOrRaiseTestFailure` touch `+[XCTContext currentContext]`, which is
+/// nil on the driver queue (I-194); catching the exception turns that into a
+/// normal error the inspector can retry instead of killing `testServe`.
++ (nullable id<XCUIElementSnapshot>)snapshotElement:(XCUIElement *)element
+                                               error:(NSString *_Nullable *_Nullable)error
+    NS_SWIFT_NAME(snapshot(_:error:));
+
 @end
 
 NS_ASSUME_NONNULL_END

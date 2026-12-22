@@ -135,4 +135,23 @@ static BOOL IMFail(NSString *_Nullable *_Nullable error, NSString *reason) {
 #endif
 }
 
++ (nullable id<XCUIElementSnapshot>)snapshotElement:(XCUIElement *)element
+                                               error:(NSString *_Nullable *_Nullable)error {
+    __block id<XCUIElementSnapshot> snapshot = nil;
+    __block NSError *xcError = nil;
+    BOOL ok = IMPRunCatching(error, ^{
+        snapshot = [element snapshotWithError:&xcError];
+    });
+    if (!ok) {
+        return nil;
+    }
+    if (snapshot == nil) {
+        if (error != NULL) {
+            *error = xcError.localizedDescription ?: @"the snapshot returned no element";
+        }
+        return nil;
+    }
+    return snapshot;
+}
+
 @end
