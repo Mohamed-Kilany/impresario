@@ -1077,15 +1077,15 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             // element (the obvious implementation) issues dozens of IPC calls
             // per node and does not finish a real-device tree inside the
             // master's 20 s snapshot timeout.
-            let root: XCUIElementSnapshot
-            do {
-                root = try app.snapshot()
-            } catch {
+            var snapshotError: NSString?
+            guard let root = IMPXCUShim.snapshot(app, error: &snapshotError) else {
                 let target = captureBundleId.isEmpty
                     ? "the OS surface (\(Self.systemBundleId))"
                     : "app \(captureBundleId)"
+                let detail = snapshotError.map { $0 as String }
+                    ?? "the snapshot returned no element"
                 throw AgentError.internalError(
-                    "cannot snapshot \(target): \(error.localizedDescription)"
+                    "cannot snapshot \(target): \(detail)"
                 )
             }
             let appFrame = root.frame
