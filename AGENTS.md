@@ -245,7 +245,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   Home 174 nodes with `testid=jawwy.homeheader.logo` unique/visible/stable,
   Search tab + typed `test` returned real STC TV results (123 nodes),
   keyboard hide returned honest 422 `NOT_INTERACTABLE` on the search screen,
-  Settings opened (160-ish/14 nodes), notifications returned the designed 503
+  Settings opened (160 nodes rev 14), notifications returned the designed 503
   `UNSUPPORTED_ACTION`, content detail opened (trailer + rent button, no
   purchase), Live TV EPG/player overlay showed `jawwy.PlayPauseButton.pauseButton`
   / `jawwy.LiveTvView.liveButton | White` / `jawwy.PlayerOverlay.timeSlider`

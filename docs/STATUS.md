@@ -111,7 +111,7 @@ no stub):
   that search screen returned HTTP 422 `NOT_INTERACTABLE: the on-screen
   keyboard did not dismiss after the outside tap` (honest documented iOS
   outside-tap limitation; `iphone-stc-input-keyboard-hide-search-raw.txt`).
-- `/api/system settings` opened real iOS Settings (160-ish/14 nodes, PNG
+- `/api/system settings` opened real iOS Settings (160 nodes rev 14, PNG
   182,315 bytes); `/api/system notifications` returned the designed HTTP 503
   `UNSUPPORTED_ACTION: Notification Center has no reliable XCUITest surface
   on Apple platforms (docs/PARITY.md)` (`iphone-system-notifications-raw.txt`).

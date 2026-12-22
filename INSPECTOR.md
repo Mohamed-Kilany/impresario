@@ -358,7 +358,7 @@ Open items first; completed items are kept as one-line evidence records.
   1,390,395 bytes); Search tab + typed `test` returned real STC TV results
   (123 nodes), `/api/input {"kind":"keyboard"}` on that screen returned 422
   `NOT_INTERACTABLE` (outside tap did not dismiss keyboard, honest iOS
-  limitation); `/api/system settings` opened Settings (160-ish/14 nodes);
+  limitation); `/api/system settings` opened Settings (160 nodes rev 14);
   `/api/system notifications` returned designed 503 `UNSUPPORTED_ACTION:
   Notification Center has no reliable XCUITest surface on Apple platforms
   (docs/PARITY.md)`; content detail "حرب الجزر" (2026, PG) opened with
@@ -837,7 +837,7 @@ are historical references, not a second spec.
   (174 nodes, `testid=jawwy.homeheader.logo` unique/visible/stable), Search
   tab + typed `test` returned real STC TV results (123 nodes), keyboard hide
   returned honest 422 `NOT_INTERACTABLE` on the search screen, Settings
-  opened (160-ish/14 nodes), notifications returned designed 503
+  opened (160 nodes rev 14), notifications returned designed 503
   `UNSUPPORTED_ACTION`, content detail "حرب الجزر" opened (trailer player +
   rent button, no purchase), Live TV tab opened the production EPG (212 nodes
   rev 19) and player overlay showed `jawwy.PlayPauseButton.pauseButton`,
