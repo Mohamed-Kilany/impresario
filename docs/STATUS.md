@@ -13,7 +13,7 @@ took place; CI is the only authoritative Rust build/test gate, and device
 validation uses downloaded CI artifacts, never local builds. Unverifiable or
 unrun checks stay `unverifiable`/not claimed.
 
-## Current gaps at a glance (2026-12-21)
+## Current gaps at a glance (2026-12-22)
 
 - **Apple:** the Apple ID session and tvOS/iOS signing profiles were renewed
   on 2026-12-21 with the PR #130 CI artifact (`bb3ad63`, run `50795379823`):
@@ -26,18 +26,24 @@ unrun checks stay `unverifiable`/not claimed.
   1920x1080 PNG 2,871,357 bytes) and the live browser-shell pass 10/10
   (`testid=ic_logo` unique/visible/stable, no dialogs/errors) and detached
   cleanly. The iPhone (`192.168.93.14`) remained unreachable (ICMP host
-  unreachable, TCP 49152 closed), so iOS/SpringBoard attach/switch/Settings/
-  notifications remain open (`RD-7`, `INS-R15`). Free-team profiles need
-  renewal again by `2026-12-28`; PR #128's expiry/identity fixes and PR #130's
-  client-info normalization remain in place.
+  unreachable, TCP 49152 closed) on 2026-12-21 and again on 2026-12-22, so
+  iOS/SpringBoard attach/switch/Settings/notifications remain open (`RD-7`,
+  `INS-R15`). Free-team profiles need renewal again by `2026-12-28`; PR #128's
+  expiry/identity fixes and PR #130's client-info normalization remain in
+  place.
 - **Inspector:** live device-first/browser-shell passes exist for Android TV,
   Android phone, Tizen, LG webOS, Apple TV and Flutter web (2026-12-18-21).
-  Remaining `INS-R15` checks: iOS/SpringBoard attach/switch/Settings/
-  notifications (iPhone unreachable; iOS profiles renewed), Tizen real
-  cross-app re-attach (YouTube `0 debug` fails; alias reattach passes after an
-  SDB retry), and a real second webOS app (`browser` returned 0 CDP page
-  targets). Inspector backlog: `INS-R1` (iOS Layer B), `INS-R7` (native
-  WebView bridges), `INS-R11`, `INS-R13`, `RD-7`; see `INSPECTOR.md` §7-§8.
+  A 2026-12-22 retry with the master CI `75d450a` artifact reproduced the same
+  remaining gaps: Tizen real cross-app `youtube` re-attach still failed at the
+  debug channel (`device closed 'shell:0 debug 9Ur5IzDKqV.TizenYouTube' before
+  OKAY`, plus SDB auth `early eof`/10054 on retries), and LG webOS real second
+  app `browser` still returned 503 `expected exactly one page target, found 0`
+  while `stub-alt`/`stub` re-attach returned 200 and detached cleanly. Remaining
+  `INS-R15` checks: iOS/SpringBoard attach/switch/Settings/notifications
+  (iPhone unreachable; iOS profiles renewed), Tizen real cross-app re-attach,
+  and a real second webOS app. Inspector backlog: `INS-R1` (iOS Layer B),
+  `INS-R7` (native WebView bridges), `INS-R11`, `INS-R13`, `RD-7`; see
+  `INSPECTOR.md` §7-§8.
 - **Other deferred/open items:** `T2-R4` (clean-VM), `T3-R3` (iOS local-network
   prompt), `T3-R5` (FairPlay/DRM asset), `T3-R6` (streaming journey),
   `T3-R7` (four-device matrix), `T3-R8` (Android USB), `T3-R9` (managed
@@ -94,6 +100,58 @@ are renewed. Evidence is in the ignored
 screenshots, browser-shell result and detach JSON; the earlier failed login
 attempt remains under `../apple-login-pr130/`).
 
+## CI fix for the apple-auth TLS provider and 2026-12-22 device retry
+
+PR #131 merged as `aa5eb77` (PR CI run `50805921567` and Apple Xcode
+`50805921618` passed), but the master CI run `50809330519` at `aa5eb77` failed
+in `cargo test (ubuntu-latest)`: `impresario-apple-auth --lib` test
+`anisette::remote_v3::tests::stored_identity_is_required_and_round_trips`
+panicked in `reqwest` with "No rustls crypto provider is configured" because
+it constructed `RemoteV3AnisetteProvider` before another test had called
+`init_tls()` (I-246 uses `rustls-no-provider` with the ring provider installed
+by `init_tls()`).
+
+PR #132 fixed the ordering dependence by calling `crate::init_tls()` in
+`RemoteV3AnisetteProvider::build_reqwest_client` before building the client
+(`crates/impresario-apple-auth/src/anisette/remote_v3/mod.rs`). PR #132 merged
+as `75d450a`; PR CI run `51006245199` passed all jobs and the aggregate, and
+master CI run `51007481047` at `75d450a` passed all jobs including `cargo
+test`, the aggregate `all checks`, and the CodeQL run `51007481126` passed
+too. The
+downloaded master CI Windows artifact (`target/device-setup/windows-75d450a`):
+`impresario.exe` SHA256
+`E0C1DC89C8BCEDE93A3691439010C3681A301347C97BBC77C8E2D27FD31390CF` and
+`impresario-connector.exe` SHA256
+`056352E3E6CE2899E606CCC003230467D88D7193F81B337589C29003004284A4`.
+
+Retries on 2026-12-22 with that artifact (no local build; evidence in the
+ignored `target/device-setup/live-20261222/evidence/`, `SUMMARY.md` plus
+request/response/status files):
+- **Tizen `192.168.93.17` (`samsung-tv`):** `device check` passed twice
+  (`Tizen 9.0`, DUID `P7CIFS3MU3C26`, 905 apps, expected `IMP-SIGN-002`
+  warning) and SDB 26101 was reachable. Inspector start was device-first
+  (`Tizen app is required for a native run` error as designed); `/api/attach`
+  with `youtube` failed 503 SDB `early eof`, then on a fresh `--app youtube`
+  startup returned `transport error: SDB protocol: device closed 'shell:0
+  debug 9Ur5IzDKqV.TizenYouTube' before OKAY`, followed by SDB auth `os error
+  10054`/early eof. `stc-tv` re-attach also returned 503 SDB `os error 10054`
+  before and after a repeated `device check`; no app was attached in this
+  retry, and the inspector processes were stopped. Real cross-app YouTube
+  re-attach remains failing/unverified.
+- **LG webOS `192.168.93.35` (`lg-webos`):** `device check` exited 0 over SSH
+  `prisoner@192.168.93.35:9922` (2 apps installed; the expected `/deviceInfo`
+  luna query warning remained). `inspector --port 7332 --app stub` attached at
+  28 nodes rev 1 (`layer: a`, settled). `/api/app` `browser` launch returned
+  409 `APP_SWITCH_REQUIRES_ATTACH` as designed and `/api/attach` with
+  `browser` returned 503 `handshake rejected: expected exactly one page target,
+  found 0: []`. Re-attach `stub-alt` returned 200 (28 nodes rev 2), back to
+  `stub` returned 200 (28 nodes rev 3), and `/api/detach` returned 200
+  (`attached: false`, `nodes: 0`); the inspector was stopped. Real second-app
+  `browser` content switch remains unverified.
+- **iPhone `192.168.93.14`:** still unreachable on 2026-12-22 (ICMP failed,
+  TCP 49152 closed), so iOS/SpringBoard was not attempted; `ios-523d45d`
+  profiles remain valid through `2026-12-28T12:46Z`.
+
 ## Apple GrandSlam client-info fix and login attempt (2026-12-21, PR #130)
 
 `crates/impresario-apple-auth` now normalizes Apple's `X-Mme-Client-Info`
@@ -137,8 +195,11 @@ Verification: relative-link check, documented-command spot checks against the
 PR #130 CI artifact (`workspace new --example` + `fmt` + `validate` + dry-run),
 and `git diff --check`; CI is the final gate. The same docs branch was later
 updated with the successful Apple session/profile renewal and Apple TV
-browser-shell evidence above (PR #131; CI passed before that update and was
-re-run after it).
+browser-shell evidence above; PR #131 merged as `aa5eb77` (PR CI run
+`50805921567` passed, including `inspector UI` and the aggregate; Apple Xcode
+run `50805921618` passed). The post-merge master CI failure in the apple-auth
+TLS test was fixed separately by PR #132 (`75d450a`; see the CI fix section
+above).
 
 ## Device-first inspector and system actions (2026-12-12)
 

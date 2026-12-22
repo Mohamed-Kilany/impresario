@@ -92,11 +92,13 @@ next to it) instead of driving taps from the host.
   profiles were renewed on 2026-12-21 (token expires 2027-12-21; profiles
   expire 2026-12-28) and Apple TV `appletv` passed `device check`,
   device-first inspector attach and the live browser-shell pass 10/10, but
-  the iPhone (`192.168.93.14`) remained unreachable so iOS/SpringBoard is not
-  validated yet. Other gaps include Tizen real cross-app re-attach, a real
-  second webOS app, iOS Flutter Layer B, Android USB, non-Windows managed
-  Chromium, a clean-VM check, and the nightly fuzz target (the stable proptest
-  suite covers never-panics). See the current-gaps summary in `docs/STATUS.md`,
+  the iPhone (`192.168.93.14`) remained unreachable on 2026-12-21 and
+  2026-12-22 so iOS/SpringBoard is not validated yet. Other gaps include Tizen
+  real cross-app re-attach and a real second webOS app (both retried
+  2026-12-22 with the master CI `75d450a` artifact with the same failures),
+  iOS Flutter Layer B, Android USB, non-Windows managed Chromium, a clean-VM
+  check, and the nightly fuzz target (the stable proptest suite covers
+  never-panics). See the current-gaps summary in `docs/STATUS.md`,
   `REMAINING-TASKS.md` and `INSPECTOR.md` §8.
 
 ## Pointers
