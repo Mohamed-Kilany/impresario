@@ -313,7 +313,7 @@ tree); cross-origin web frames stay opaque; Apple has no push events.
 | RD-4 | Locator lab and scene studio presentation | **Done 2026-12-14** | Structured results, ranked candidate cards, full-panel scene composer; scene flow smoke still green |
 | RD-5 | Documentation consolidation into `INSPECTOR.md`; retire old inspector docs | **Done 2026-12-14** | `TASK-INSPECTOR.md` and `INSPECTOR-NOTES.md` deleted; `REMAINING-TASKS.md` §1 moved here with non-inspector sections preserved |
 | RD-6 | Committed Playwright suite against the mock server + SPA stack migration (TypeScript/Preact-or-Solid/Vite) | **Done 2026-12-17** | Playwright suite committed under `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, axe accessibility, Linux visual baselines) and the SPA migrated to TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/stale-asset gate (I-240, PR #89). Extended 2026-12-18 with mock-UI device-switching/re-attach, input/freeze/read-only and locator-lab specs. Mock-UI checks only: no device acceptance and no screen-reader pass |
-| RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Done 2026-12-22** (live browser-shell passes on Android TV, Android phone, Tizen, LG webOS, Apple TV and iPhone 2026-12-21/22) | CI `d46b3c0` validated Android TV and Tizen; CI `ba4f5c7` (Windows + Android APKs) added Android phone device-first attach and live browser-shell 10/10 (plus stub launch/activate and notifications/Settings) and the Tizen alias re-attach; PR #126 CI `50784330237` fixed legacy LG SSH and validated webOS inspector attach, locator, live browser-shell 10/10 and `stub-alt` re-attach. The Apple session/profiles were renewed 2026-12-21 (PR #130 CI artifact `D690CB44...A6F1583`; tvOS profiles expire `2026-12-28T12:45Z`, iOS profiles `2026-12-28T12:46Z`); Apple TV passed `device check`, device-first inspector attach (29 nodes rev 1, layer `a`, 1920x1080 PNG 2,871,357 bytes) and live browser-shell 10/10 (`testid=ic_logo` unique/visible/stable, no dialogs/errors) then detached cleanly. A 2026-12-22 retry with master CI `75d450a` reproduced the remaining gaps: Tizen `device check` passed twice but `youtube` re-attach failed (`SDB` `early eof`/`10054` and `device closed 'shell:0 debug 9Ur5IzDKqV.TizenYouTube' before OKAY`), `stc-tv` re-attach also failed 503 `os error 10054`; LG webOS `device check` passed, `stub` attached 28 nodes rev 1, `/api/app browser` 409, `/api/attach browser` 503 `expected exactly one page target, found 0`, `stub-alt`/`stub` re-attach 200 (rev 2/3) and detach 200; iPhone `192.168.93.14` was still unreachable (ICMP and TCP 49152). On 2026-12-22 the iPhone (UDID `00008101-0016506A0CD0001E`) was re-paired at `192.168.93.21` and passed iOS/SpringBoard validation with master CI `521ac48` Windows artifact and `ios-aa5eb77` products on production `stc tv` (`net.gadm.tv`, no stub): app-based attach/search/type/Settings/notifications refusal/live-TV player overlay and clean detach; device-first Home attach (245 nodes rev 1) and STC TV follow foreground (49 -> 52 nodes), background/activate/terminate, locators, live browser-shell 10/10 on STC TV (Home 9/10 helper-suggestion condition, no errors) and clean detach. Remaining INS-R15 gaps: Tizen real cross-app YouTube attach and a real second webOS app (`browser` returned 0 CDP page targets). Evidence in §8.1 / `target/device-setup/live-20261221b/evidence/` and `target/device-setup/live-20261222/evidence/ios-521ac48/` |
+| RD-7 | Device validation of the redesigned shell with the CI Windows artifact | **Done 2026-12-22** (live browser-shell passes on Android TV, Android phone, Tizen, LG webOS, Apple TV and iPhone 2026-12-21/22) | CI `d46b3c0` validated Android TV and Tizen; CI `ba4f5c7` (Windows + Android APKs) added Android phone device-first attach and live browser-shell 10/10 (plus stub launch/activate and notifications/Settings) and the Tizen alias re-attach; PR #126 CI `50784330237` fixed legacy LG SSH and validated webOS inspector attach, locator, live browser-shell 10/10 and `stub-alt` re-attach. The Apple session/profiles were renewed 2026-12-21 (PR #130 CI artifact `D690CB44...A6F1583`; tvOS profiles expire `2026-12-28T12:45Z`, iOS profiles `2026-12-28T12:46Z`); Apple TV passed `device check`, device-first inspector attach (29 nodes rev 1, layer `a`, 1920x1080 PNG 2,871,357 bytes) and live browser-shell 10/10 (`testid=ic_logo` unique/visible/stable, no dialogs/errors) then detached cleanly. A 2026-12-22 retry with master CI `75d450a` reproduced the remaining gaps: Tizen `device check` passed twice but `youtube` re-attach failed (`SDB` `early eof`/`10054` and `device closed 'shell:0 debug 9Ur5IzDKqV.TizenYouTube' before OKAY`), `stc-tv` re-attach also failed 503 `os error 10054`; LG webOS `device check` passed, `stub` attached 28 nodes rev 1, `/api/app browser` 409, `/api/attach browser` 503 `expected exactly one page target, found 0`, `stub-alt`/`stub` re-attach 200 (rev 2/3) and detach 200; iPhone `192.168.93.14` was still unreachable (ICMP and TCP 49152). On 2026-12-22 the iPhone (UDID `00008101-0016506A0CD0001E`) was re-paired at `192.168.93.21` and passed iOS/SpringBoard validation with master CI `521ac48` Windows artifact and `ios-aa5eb77` products on production `stc tv` (`net.gadm.tv`, no stub): app-based attach/search/type/Settings/notifications refusal/live-TV player overlay and clean detach; device-first Home attach (245 nodes rev 1) and STC TV follow foreground (49 -> 52 nodes), background/activate/terminate, locators, live browser-shell 10/10 on STC TV (Home 9/10 helper-suggestion condition, no errors) and clean detach. Remaining INS-R15 gaps: Tizen real cross-app YouTube attach and a real second webOS app (`browser` returned 0 CDP page targets). On 2026-12-22 the iPhone was updated to iOS 27.3.1 (`24C101`), the missing `24C101` DDI assets were imported from the generic `27B52` set, and Netflix (`com.netflix.Netflix`) was installed; with the same CI `521ac48` Windows artifact and `ios-060d1d9` products, device-first no-`--app` validation (Home, Settings, notifications 503, production STC TV profile/Home/Search/type, Netflix welcome/Sign In screen, app switching, live browser-shell 10/10), `/api/attach` switching between `stc-tv` and `netflix` (new session IDs), device-first reattach, and fresh `--app netflix`/`--app stc-tv` starts all passed and detached cleanly. Netflix was not signed in (no credentials), so authenticated Netflix browsing/streaming is not claimed. Evidence in §8.1 / `target/device-setup/live-20261221b/evidence/`, `target/device-setup/live-20261222/evidence/ios-521ac48/` and `target/device-setup/live-20261222b/evidence/ios-osupdate/` |
 | RD-8 | Accessibility audit (keyboard traps, focus order, screen-reader labels, RTL labels in details/tree) | **Done 2026-12-16** | `tests/accessibility.spec.mjs`: axe scans in both themes (four panels, scene table, palette, shortcuts), Tab/Shift+Tab traps with Escape close and focus restore, tablist arrow/Home/End roving tabindex, focusable tree rows with `aria-selected`/`aria-level`/`aria-expanded`, labelled search inputs and raw-JSON region, contrast-token fixes, and RTL-safe (`unicode-bidi: plaintext`) names/values. Automated only: no screen-reader pass. PR #83 |
 | RD-9 | Visual-regression snapshots for the mock UI (dark/light, elements/locators/scenes/session, mobile) | **Done 2026-12-16** | `tests/visual.spec.mjs` captures the four panels in both themes, palette and shortcuts, and the narrow stacked layout (top plus an inspector element capture). 14 committed `-linux.png` baselines are generated on the CI `ubuntu-latest` runner with pinned Chromium; non-Linux runs skip unless `IMPRESARIO_VISUAL_LOCAL=1`. The captures exposed and fixed two narrow-layout defects (sidebar `flex-shrink` to 1px, appbar flex-basis overlap). PR #85 |
 
@@ -328,7 +328,7 @@ Open items first; completed items are kept as one-line evidence records.
 | INS-R11 | Appium Inspector baseline and full device benchmark | **Deferred**: no Appium/device baseline available; only the mock core benchmark exists. Run on real hardware when available |
 | INS-R13 | Owner review of `CLI.md`, `WEB.md`, `MCP.md`, `INSPECTOR.md` | **Deferred**: owner review |
 | INS-R14 | Committed Playwright suite + SPA stack migration | **Done** = RD-6 (2026-12-17). The suite lives in `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, device switching/re-attach, input/freeze/read-only, locator lab, axe accessibility and Linux visual baselines against the mock API), with `check-ids.mjs`/`check-assets.mjs`; the SPA source is TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/drift checks in the `inspector UI` job (I-240, PR #89). The 2026-12-18 mock specs are UI regression only and do not close any device acceptance gap (RD-7/INS-R15) |
-| INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV/Tizen pass 2026-12-21 on CI `d46b3c0` (incl. 10/10 live browser-shell on both; Tizen cross-app YouTube still failed at `0 debug` and recovered to `stc-tv`). Second 2026-12-21 pass on CI `ba4f5c7` Windows + Android APKs: Android phone (`192.168.93.76`) device-first attach, Home launcher, locator verify, `stub` launch, 10/10 live browser-shell, notifications/Settings and `stub` activate/clean detach; Tizen alias `stub-alt` re-attach succeeded on retry after 503 SDB `early eof`. PR #126 (merged `0047253`) enabled NISTP ECDH/AES-CTR for legacy webOS SSH; with its CI artifact, LG webOS (`192.168.93.35`) passed `device check`, `stub` attach 28 nodes/locator/114,827-byte PNG/10/10 live browser-shell, `/api/app` 409 -> `/api/attach` `stub-alt`/`stub` 200, and detached; real second app `browser` returned 503 with 0 CDP page targets. Apple TV API pass 2026-12-20 was blocked by expired profiles; the session and profiles were renewed 2026-12-21 (iOS profiles with stub expire `2026-12-28T12:46Z`, tvOS `12:45Z`), and Apple TV `appletv` then passed `device check`, device-first inspector attach (29 nodes rev 1, layer `a`, 1920x1080 PNG 2,871,357 bytes) and live browser-shell 10/10 (`testid=ic_logo` unique/visible/stable, 24 rows, no dialogs/errors) and detached cleanly. iPhone `192.168.93.14` remained unreachable before the 2026-12-22 pass; the iPhone was then re-paired at `192.168.93.21` and passed iOS/SpringBoard device-first attach, background/Home (245 nodes), STC TV follow foreground, Settings, notifications refusal (designed 503 `UNSUPPORTED_ACTION`), app ops, locators and live browser-shell 10/10 on production `stc tv` (`net.gadm.tv`, no stub) with master CI `521ac48` Windows artifact and `ios-aa5eb77` products, then detached cleanly; `netflix` (`com.netflix.Netflix`) is not installed so Netflix was not tested. On 2026-12-22 the master CI `75d450a` artifact reproduced the same Tizen (`youtube` `0 debug`/SDB failures; `stc-tv` re-attach 503) and webOS (`browser` 503 with 0 CDP page targets; `stub-alt`/`stub` 200 and detach 200) results. Flutter web Layer A host-browser live URL switch passed 2026-12-18 (CI `c5646a4`). Remaining: Tizen real cross-app re-attach and webOS real second-app content switch; iOS/SpringBoard is done (evidence `target/device-setup/live-20261222/evidence/ios-521ac48/`) |
+| INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV/Tizen pass 2026-12-21 on CI `d46b3c0` (incl. 10/10 live browser-shell on both; Tizen cross-app YouTube still failed at `0 debug` and recovered to `stc-tv`). Second 2026-12-21 pass on CI `ba4f5c7` Windows + Android APKs: Android phone (`192.168.93.76`) device-first attach, Home launcher, locator verify, `stub` launch, 10/10 live browser-shell, notifications/Settings and `stub` activate/clean detach; Tizen alias `stub-alt` re-attach succeeded on retry after 503 SDB `early eof`. PR #126 (merged `0047253`) enabled NISTP ECDH/AES-CTR for legacy webOS SSH; with its CI artifact, LG webOS (`192.168.93.35`) passed `device check`, `stub` attach 28 nodes/locator/114,827-byte PNG/10/10 live browser-shell, `/api/app` 409 -> `/api/attach` `stub-alt`/`stub` 200, and detached; real second app `browser` returned 503 with 0 CDP page targets. Apple TV API pass 2026-12-20 was blocked by expired profiles; the session and profiles were renewed 2026-12-21 (iOS profiles with stub expire `2026-12-28T12:46Z`, tvOS `12:45Z`), and Apple TV `appletv` then passed `device check`, device-first inspector attach (29 nodes rev 1, layer `a`, 1920x1080 PNG 2,871,357 bytes) and live browser-shell 10/10 (`testid=ic_logo` unique/visible/stable, 24 rows, no dialogs/errors) and detached cleanly. iPhone `192.168.93.14` remained unreachable before the 2026-12-22 pass; the iPhone was then re-paired at `192.168.93.21` and passed iOS/SpringBoard device-first attach, background/Home (245 nodes), STC TV follow foreground, Settings, notifications refusal (designed 503 `UNSUPPORTED_ACTION`), app ops, locators and live browser-shell 10/10 on production `stc tv` (`net.gadm.tv`, no stub) with master CI `521ac48` Windows artifact and `ios-aa5eb77` products, then detached cleanly; `netflix` (`com.netflix.Netflix`) is not installed so Netflix was not tested. On 2026-12-22 the master CI `75d450a` artifact reproduced the same Tizen (`youtube` `0 debug`/SDB failures; `stc-tv` re-attach 503) and webOS (`browser` 503 with 0 CDP page targets; `stub-alt`/`stub` 200 and detach 200) results. Flutter web Layer A host-browser live URL switch passed 2026-12-18 (CI `c5646a4`). Remaining: Tizen real cross-app re-attach and webOS real second-app content switch; iOS/SpringBoard is done (evidence `target/device-setup/live-20261222/evidence/ios-521ac48/`). After the 2026-12-22 iPhone update to iOS 27.3.1 (`24C101`, DDI `24C101` imported from `27B52` assets), production `stc tv` (`net.gadm.tv`) and newly installed Netflix (`com.netflix.Netflix`) passed device-first no-`--app` attach/Home/Settings/notifications refusal/app switching, `/api/attach` re-attach/switching between `stc-tv` and `netflix` (each producing a new session ID), device-first reattach, fresh `--app netflix`/`--app stc-tv` starts and live browser-shell 10/10 on STC TV, then detached cleanly; Netflix showed its real welcome/Sign In screen and was not signed in, so authenticated Netflix browsing/streaming is not claimed (evidence `target/device-setup/live-20261222b/evidence/ios-osupdate/`) |
 | INS-R2 | Shared sessions, leases, scheduler preemption | **Done** for file leases: `readonly`/`exclusive`/`block_run`, HTTP 409 `LEASE_READONLY`, status/SPA surfacing. Shared device sessions/resident scheduler out of scope |
 | INS-R3 | In-page push binding instead of polling | **Done**: ES5 `MutationObserver` + listeners → `Runtime.addBinding`; connector `Watch` long-poll; polling fallback |
 | INS-R4 | Runner execution of canonical `LOCATOR` cells | **Done**: web/webOS/Tizen connector rewrite to unique CSS; Android/Apple master-side snapshot + `NODE_REF` with revision validation; hardware-accepted Android, tvOS execution awaits profile renewal |
@@ -341,7 +341,68 @@ Open items first; completed items are kept as one-line evidence records.
 
 ### 8.1 Device evidence kept for acceptance
 
-- **iPhone RD-7/INS-R15 (2026-12-22, STC TV production, no stub):** master CI
+- **iPhone iOS 27.3.1 update + Netflix re-attach (2026-12-22, production STC
+  TV + Netflix, no stub):** the iPhone (UDID `00008101-0016506A0CD0001E`,
+  iPhone13,2) was updated to iOS 27.3.1 (`24C101`); the missing `24C101` DDI
+  assets were imported from the existing generic `27B52` assets (`impresario
+  apple ddi import ... --build 24C101 --plain`; `apple ddi list` showed
+  `24C101: complete`, `apple doctor` ready). No local build: master CI
+  `51012453681` at `521ac48` Windows artifact (`impresario.exe` SHA256
+  `F907357279BFE464DFB8447F7BEE612DAACA5CD76FDAE540B2761A5FD5F97F9C`,
+  connector `2FB861DCBD07E8C59819BBF7A769121FD7FFE6831BDAD55B0D63046ED3B019B1`),
+  signing `ios-523d45d` (profiles through `2026-12-28T12:46:25Z`-`:28Z`),
+  PR #134's `ios-060d1d9` products. `app check` reported production `stc tv`
+  (`net.gadm.tv`) and newly installed `netflix` (`com.netflix.Netflix`).
+  Device-first (`inspector --device iphone --port 7333 --no-tui`, no `--app`;
+  two transient prepare failures `XCUITest run: unexpected response from
+  device` retried): initial Settings 164 nodes rev 1, notifications designed
+  HTTP 503 `UNSUPPORTED_ACTION`; Home key -> SpringBoard Home 323 nodes rev 3
+  (`testid=stc tv` unique/visible/stable `e220`; Home also shows `STC TV
+  BETA`), tapped production `stc tv` -> profile picker -> `Test` -> production
+  Home 108 nodes rev 58 (`testid=jawwy.homeheader.logo` unique/visible/stable
+  `e26`); `/api/app launch netflix` -> real Netflix welcome/Sign In screen 43
+  nodes rev 62 (`testid=signInButtonLabelText` unique/visible/stable `e40`; no
+  sign-in attempted); in-session activate/background/terminate/launch among
+  production `stc tv`, Netflix and Home all HTTP 200 (Home 323 nodes, Netflix
+  43, STC TV 39-103); later Settings 155 nodes rev 228, notifications 503, Home
+  key, STC TV profile picker -> kids -> `kids_exit_icon` -> profile picker ->
+  Search/type `test` returned real results (148 nodes rev 272), Home 245 nodes
+  rev 281, live Playwright browser-shell 10/10 (24 rows,
+  `testid=jawwy.homeheader.logo`, zero dialogs/page/console/HTTP errors), clean
+  detach (200, `attached:false`, `nodes:0`). Reattach via `/api/attach` while
+  attached: `{"device":"iphone","app":"stc-tv"}` -> new session
+  `0f186353-5e5b-4473-b3ff-998bac1aaef0` (app `stc-tv`, production profile
+  picker 39 nodes rev 203, PNG 5,806,500 bytes); `{"device":"iphone","app":
+  "netflix"}` -> new session `466ab92d-48be-4b7a-86c7-0b5ac6b2a2bd` (app
+  `netflix`, 43 nodes rev 208, real welcome screen,
+  `testid=signInButtonLabelText` unique/visible/stable `e40`, PNG 3,736,385
+  bytes); back to `stc-tv` -> new session
+  `1eb9b5ab-e319-4e80-bcc8-2836232d1caf` (25 nodes rev 215, PNG 5,798,310
+  bytes); detach + `{"device":"iphone"}` -> new device-first session
+  `df4620ac-5647-411b-8f6c-be2af50914f0` (`app=null`, 25 nodes rev 217); then
+  launch netflix -> 43 nodes rev 222 `testid=signInButtonLabelText`
+  unique/visible/stable, activate `stc-tv` -> 27 nodes rev 226, background ->
+  Home 323 nodes rev 227 `testid=stc tv` unique/visible/stable. Fresh app-based
+  CLI starts with the same artifact/workspace/signing/products both attached on
+  the first attempt: `--app netflix` (session
+  `b2fa5c38-2dbf-4cd3-8f03-29ab8643d2b4`, app `netflix`, 43 nodes rev 842,
+  real welcome screen, verify `testid=signInButtonLabelText`, PNG 3,738,611
+  bytes) and `--app stc-tv` (session
+  `a7ffed87-0f1f-436a-b6a4-b13aaeef836c`, app `stc-tv`, 49 nodes rev 9,
+  production profile picker, verify
+  `testid=jawwy.ProfileSelectionViewController.collectionViewProfile`, PNG
+  2,979,160 bytes); both detached HTTP 200, inspector processes stopped, port
+  7333 closed and no `impresario` processes remained. Limitations: Netflix was
+  not signed in (no credentials), so authenticated Netflix browsing/streaming
+  is not claimed; notifications remain the designed 503. iOS 27.3.1 input
+  observations: a profile cell-ref tap timed out while text/coordinate tap
+  worked; no-ref `type` returned 422 `NOT_INTERACTABLE` while `type` with the
+  textbox ref worked; a coordinate Home-tab tap with the keyboard up opened the
+  iOS "Improve Siri & Dictation" sheet, dismissed via `Not Now`, then `Close`
+  hid the keyboard and Home returned. Evidence:
+  `target/device-setup/live-20261222b/evidence/ios-osupdate/` (ignored,
+  `SUMMARY.md`, JSON/PNG/logs).
+- **iPhone RD-7/INS-R15 (2026-12-22, iOS 18.7.8, STC TV production, no stub):** master CI
   run `51012453681` at `521ac48` Windows artifact (`impresario.exe` SHA256
   `F907357279BFE464DFB8447F7BEE612DAACA5CD76FDAE540B2761A5FD5F97F9C`,
   connector `2FB861DCBD07E8C59819BBF7A769121FD7FFE6831BDAD55B0D63046ED3B019B1`),
@@ -350,8 +411,9 @@ Open items first; completed items are kept as one-line evidence records.
   `ios-aa5eb77`. No local build. iPhone13,2 iOS 18.7.8 (`22H352`), UDID
   `00008101-0016506A0CD0001E`, re-paired over USB at `192.168.93.21`. Scope:
   production `stc tv` (`net.gadm.tv`, distinct from `STC TV BETA`);
-  `netflix` (`com.netflix.Netflix`) `app check` failed (not installed; no
-  Netflix icon) so Netflix was not tested. App-based (`--app stc-tv`): attach
+  `netflix` (`com.netflix.Netflix`) `app check` failed at that time (not
+  installed; no Netflix icon), so Netflix was not tested in that iOS 18.7.8
+  pass (superseded by the iOS 27.3.1 bullet above). App-based (`--app stc-tv`): attach
   loaded 12 -> 50 profile nodes (`testid=jawwy.profiles.editProfile`
   unique/visible/stable `e11`), selected `Test` profile to Home (174 nodes,
   `testid=jawwy.homeheader.logo` unique/visible/stable `e24`, screenshot
@@ -820,8 +882,62 @@ are historical references, not a second spec.
 
 ## 11. Current state (last updated 2026-12-22)
 
-- **iPhone/SpringBoard validation (2026-12-22, production STC TV, no
-  stub):** the iPhone (UDID `00008101-0016506A0CD0001E`, iPhone13,2, iOS
+- **iPhone iOS 27.3.1 update + Netflix re-attach validation (2026-12-22):**
+  the iPhone (UDID `00008101-0016506A0CD0001E`, iPhone13,2) was updated to iOS
+  27.3.1 (`24C101`); `24C101` DDI assets were imported from the generic `27B52`
+  set (`apple ddi import ... --build 24C101 --plain`, `24C101: complete`,
+  `apple doctor` ready) and `device check` passed. Artifact: master CI
+  `51012453681` at `521ac48` Windows artifact (SHA256
+  `F907357279BFE464DFB8447F7BEE612DAACA5CD76FDAE540B2761A5FD5F97F9C`,
+  connector `2FB861DCBD07E8C59819BBF7A769121FD7FFE6831BDAD55B0D63046ED3B019B1`),
+  signing `ios-523d45d`, products `ios-060d1d9`; no local build. `app check`
+  found production `stc tv` (`net.gadm.tv`) and newly installed Netflix
+  (`com.netflix.Netflix`). Device-first (`--device iphone`, no `--app`; two
+  transient prepare failures `XCUITest run: unexpected response from device`
+  retried): initial Settings 164 nodes rev 1, notifications designed 503,
+  Home key -> Home 323 nodes rev 3 (`testid=stc tv` unique/visible/stable
+  `e220`; Home also shows `STC TV BETA`), tapped production `stc tv` ->
+  profile picker -> `Test` -> production Home 108 nodes rev 58
+  (`testid=jawwy.homeheader.logo` unique/visible/stable `e26`); `/api/app
+  launch netflix` -> real Netflix welcome/Sign In screen 43 nodes rev 62
+  (`testid=signInButtonLabelText` unique/visible/stable `e40`; no sign-in
+  attempted); in-session activate/background/terminate/launch across both
+  production apps and Home all 200; later Settings 155 nodes rev 228,
+  notifications 503, Home key, STC TV kids/profile/Search/type `test` real
+  results (148 nodes rev 272), Home 245 nodes rev 281, live Playwright
+  browser-shell 10/10 (24 rows, `testid=jawwy.homeheader.logo`, zero
+  dialogs/page/console/HTTP errors), clean detach. Reattach via `/api/attach`
+  while attached: `{"device":"iphone","app":"stc-tv"}` -> new session
+  `0f186353...` (app `stc-tv`, production profile picker 39 nodes rev 203, PNG
+  5,806,500 bytes); `{"device":"iphone","app":"netflix"}` -> new session
+  `466ab92d...` (app `netflix`, 43 nodes rev 208, real welcome screen,
+  `testid=signInButtonLabelText` unique/visible/stable `e40`, PNG 3,736,385
+  bytes); back to `stc-tv` -> new session `1eb9b5ab...` (25 nodes rev 215, PNG
+  5,798,310 bytes); detach + `{"device":"iphone"}` -> new device-first session
+  `df4620ac...` (`app=null`, 25 nodes rev 217); post-reattach launch netflix ->
+  43 nodes rev 222, activate `stc-tv` -> 27 nodes rev 226, background -> Home
+  323 nodes rev 227 (`testid=stc tv` unique/visible/stable), all 200. Fresh
+  app-based CLI `--app netflix` (43 nodes rev 842, verify
+  `testid=signInButtonLabelText`, PNG 3,738,611 bytes) and `--app stc-tv` (49
+  nodes rev 9, production profile picker, verify
+  `testid=jawwy.ProfileSelectionViewController.collectionViewProfile`, PNG
+  2,979,160 bytes) both attached on the first attempt and detached cleanly;
+  inspector processes stopped, port 7333 closed, no `impresario` processes.
+  Limitations: Netflix launches to its real welcome/Sign In screen, but no
+  credentials were available, so authenticated Netflix browsing/streaming is
+  not claimed; notifications remain the designed 503. iOS 27.3.1 observations:
+  profile cell-ref tap timed out while text/coordinate tap worked, no-ref
+  `type` returned 422 `NOT_INTERACTABLE` while `type` with the textbox ref
+  worked, and a coordinate Home-tab tap with the keyboard up opened the iOS
+  "Improve Siri & Dictation" sheet (dismissed via `Not Now` before `Close` hid
+  the keyboard). This closes the iPhone re-attach/switch part of `RD-7` /
+  `INS-R15` on iOS 27.3.1 as well; the remaining `INS-R15` gaps are Tizen real
+  cross-app `youtube` re-attach and LG webOS real second-app `browser` content
+  switch. Evidence:
+  `target/device-setup/live-20261222b/evidence/ios-osupdate/` (ignored,
+  `SUMMARY.md`, JSON/PNG/logs).
+- **iPhone/SpringBoard validation (2026-12-22, iOS 18.7.8, production STC TV,
+  no stub):** the iPhone (UDID `00008101-0016506A0CD0001E`, iPhone13,2, iOS
   18.7.8 `22H352`) was re-paired over USB at `192.168.93.21` and validated
   with master CI run `51012453681` at `521ac48` Windows artifact
   (`impresario.exe` SHA256
@@ -831,9 +947,10 @@ are historical references, not a second spec.
   and Apple Xcode `aa5eb77` products imported as `ios-aa5eb77`; no local
   build. `device check`/`apple doctor` passed. Production `stc tv`
   (`net.gadm.tv`, distinct from `STC TV BETA`) was used for every app path;
-  `netflix` (`com.netflix.Netflix`) is not installed (`app check` failed, no
-  Home icon) so Netflix testing is blocked/not claimed and no stub was used
-  for acceptance. App-based (`--app stc-tv`): attach/profile (`Test`) to Home
+  `netflix` (`com.netflix.Netflix`) was not installed at that time (`app check`
+  failed, no Home icon), so Netflix was not tested in that iOS 18.7.8 pass
+  (later updated to iOS 27.3.1 with Netflix installed; see the top bullet) and
+  no stub was used for acceptance. App-based (`--app stc-tv`): attach/profile (`Test`) to Home
   (174 nodes, `testid=jawwy.homeheader.logo` unique/visible/stable), Search
   tab + typed `test` returned real STC TV results (123 nodes), keyboard hide
   returned honest 422 `NOT_INTERACTABLE` on the search screen, Settings
@@ -1112,6 +1229,20 @@ are historical references, not a second spec.
 
 ## 12. Change log
 
+- **2026-12-22 (iPhone iOS 27.3.1 update + Netflix re-attach validation):**
+  imported `24C101` DDI assets from the generic `27B52` set for the updated
+  iPhone; with master CI `521ac48` Windows artifact and `ios-060d1d9` products,
+  production `stc tv` (`net.gadm.tv`) and newly installed Netflix
+  (`com.netflix.Netflix`) passed device-first no-`--app` attach (Settings,
+  notifications designed 503, Home, production STC TV profile/Home/Search/type
+  results, Netflix real welcome/Sign In screen, app switching, live
+  browser-shell 10/10, clean detach), `/api/attach` switching between `stc-tv`
+  and `netflix` with new session IDs plus device-first reattach, and fresh
+  `--app netflix`/`--app stc-tv` starts (both first attempt, clean detach).
+  Netflix was not signed in (no credentials), so authenticated Netflix
+  browsing/streaming is not claimed. Updated RD-7, INS-R15, §8.1 and §11;
+  evidence under `target/device-setup/live-20261222b/evidence/ios-osupdate/`
+  (`SUMMARY.md`).
 - **2026-12-22 (apple-auth TLS fix + Tizen/webOS retry):** recorded PR #132
   (`75d450a`, `build_reqwest_client` calls `init_tls()`) fixing the master CI
   `cargo test` failure at `aa5eb77`; PR CI `51006245199`, master CI

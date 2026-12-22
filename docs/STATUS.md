@@ -25,24 +25,31 @@ unrun checks stay `unverifiable`/not claimed.
   iPhone (UDID `00008101-0016506A0CD0001E`) was re-paired over USB at
   `192.168.93.21`, and iOS/SpringBoard validation passed on the production
   `stc tv` app (`net.gadm.tv`, not `STC TV BETA`, no stub) with master CI
-  `521ac48` Windows artifact and Apple Xcode `aa5eb77` iOS products: device
-  check/doctor, app-based attach/search/type/Settings/notifications refusal
-  (503 `UNSUPPORTED_ACTION`)/live-TV player overlay and clean detach;
-  device-first attach at SpringBoard Home (245 nodes rev 1) and STC TV
-  (49 nodes rev 1), background/activate/terminate, locators, live
-  Playwright browser-shell 10/10 on STC TV follow foreground and clean detach.
-  `netflix` (`com.netflix.Netflix`) is not installed on the iPhone (`app check`
-  failed; no Netflix icon), so Netflix testing is blocked and not claimed;
-  local-network prompt (`T3-R3`), FairPlay/DRM (`T3-R5`) and a full streaming
-  journey (`T3-R6`) remain deferred. PR #128's expiry/identity fixes and PR
-  #130's client-info normalization remain in place. Free-team profiles need
-  renewal again by `2026-12-28`.
+  `521ac48` Windows artifact and Apple Xcode `aa5eb77` iOS products; the phone
+  was then updated to iOS 27.3.1 (`24C101`, DDI assets imported from the
+  existing generic `27B52` set) and Netflix (`com.netflix.Netflix`) installed.
+  With the same CI `521ac48` Windows artifact and `ios-060d1d9` products,
+  device-first no-`--app` attach (initial Settings, Home, production STC TV
+  profile/Home/Search/type results, Netflix real welcome/Sign In screen, app
+  ops, live Playwright browser-shell 10/10 on STC TV, clean detach),
+  `/api/attach` switching between production `stc tv` and Netflix (each new
+  session ID), device-first reattach, and fresh `--app netflix`/`--app stc-tv`
+  starts all passed. Netflix launches to its real welcome/Sign In screen; no
+  credentials were available, so authenticated Netflix browsing/streaming is
+  not claimed. Local-network prompt (`T3-R3`), FairPlay/DRM (`T3-R5`) and a
+  full streaming journey (`T3-R6`) remain deferred. PR #128's expiry/identity
+  fixes and PR #130's client-info normalization remain in place. Free-team
+  profiles need renewal again by `2026-12-28`.
 - **Inspector:** live device-first/browser-shell passes exist for Android TV,
   Android phone, Tizen, LG webOS, Apple TV, iPhone and Flutter web
-  (2026-12-18-22). The 2026-12-22 iPhone pass closed the iOS/SpringBoard part
+  (2026-12-18-22). The 2026-12-22 iPhone passes closed the iOS/SpringBoard part
   of `INS-R15` and `RD-7` (device-first Home/STC TV attach, Settings,
-  notifications refusal as designed, app ops, live browser-shell 10/10).
-  Remaining `INS-R15` gaps are Tizen real cross-app `youtube` re-attach (still
+  notifications refusal as designed, app ops, live browser-shell 10/10), and
+  the later iOS 27.3.1 update pass additionally validated device-first
+  no-`--app`, `/api/attach` re-attach/switch between production `stc tv` and
+  Netflix with new sessions, and fresh `--app netflix`/`--app stc-tv` starts
+  (Netflix real welcome/Sign In screen, not signed in). Remaining `INS-R15`
+  gaps are Tizen real cross-app `youtube` re-attach (still
   failed at `0 debug`/SDB `early eof`/10054 on 2026-12-22) and LG webOS real
   second app `browser` content switch (still 503 `expected exactly one page
   target, found 0`; `stub-alt`/`stub` re-attach 200 and detach 200 on
@@ -61,7 +68,142 @@ unrun checks stay `unverifiable`/not claimed.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
 
-## iPhone 192.168.93.21 validation (STC TV production, 2026-12-22)
+## iPhone iOS 27.3.1 update and Netflix re-attach (2026-12-22)
+
+The iPhone (UDID `00008101-0016506A0CD0001E`, iPhone13,2, `192.168.93.21`) was
+updated from iOS 18.7.8 to iOS 27.3.1 (build `24C101`). `device check iphone
+--plain` passed but warned that the `24C101` developer image assets were
+missing; the existing generic `27B52` DDI assets (`Image.dmg`,
+`Image.dmg.trustcache`, `BuildManifest.plist`) were imported with `impresario
+apple ddi import 'C:\Users\user\.impresario\apple\ddi\27B52' --build 24C101
+--plain` (`ddi-import.txt`), after which `apple ddi list` showed `24C101:
+complete` (`ddi-status.txt`) and `apple doctor` reported `ready`
+(`apple-doctor.txt`). Artifact: master CI run `51012453681` at `521ac48`
+Windows artifact (`impresario.exe` SHA256
+`F907357279BFE464DFB8447F7BEE612DAACA5CD76FDAE540B2761A5FD5F97F9C`,
+`impresario-connector.exe` SHA256
+`2FB861DCBD07E8C59819BBF7A769121FD7FFE6831BDAD55B0D63046ED3B019B1`), signing
+`ios-523d45d` (profiles valid through `2026-12-28T12:46:25Z`-`:28Z`) and PR
+#134's `ios-060d1d9` products; no local build. Evidence is in the ignored
+`target/device-setup/live-20261222b/evidence/ios-osupdate/` (`SUMMARY.md`,
+request/response JSON, logs, PNGs).
+
+Real apps: `app check --device iphone --plain` (`app-check.txt`) reported both
+`stc-tv` (`net.gadm.tv`, production STC TV, not `STC TV BETA`) and `netflix`
+(`com.netflix.Netflix`) installed. **No stub was used for any acceptance
+claim.** Netflix launches to its real welcome/Sign In screen; no credentials
+were available, so authenticated Netflix browsing/streaming was not tested and
+is not claimed.
+
+Device-first inspector (`inspector --device iphone --port 7333 --no-tui`, no
+`--app`; two initial prepare attempts failed transiently with `XCUITest run:
+unexpected response from device: unexpected response` and the third attached):
+- Initial foreground was iOS Settings > General: `app=null`, 164 nodes rev 1,
+  screenshot 467,190 bytes; `testid=com.apple.settings.general.autoFillAndPasswords`
+  verified unique/visible/stable; `/api/system notifications` returned the
+  designed HTTP 503 `UNSUPPORTED_ACTION: Notification Center has no reliable
+  XCUITest surface on Apple platforms (docs/PARITY.md)`.
+- Home key -> SpringBoard Home 323 nodes rev 3, screenshot 3,205,752 bytes;
+  `testid=stc tv` unique/visible/stable `e220` (the page also shows `STC TV
+  BETA`; no Netflix icon matched on the first page/tree). Tapping production
+  `stc tv` -> profile selection (50 nodes rev 14); tapping the `Test` cell ref
+  timed out, tapping the `Test` text ref reached production STC TV Home (108
+  nodes rev 58, screenshot 2,457,848 bytes) with
+  `testid=jawwy.homeheader.logo` unique/visible/stable `e26`.
+- `/api/app {"app":"netflix","op":"launch"}` -> HTTP 200, real Netflix
+  welcome/Sign In screen 43 nodes rev 62, screenshot 1,287,305 bytes;
+  `testid=signInButtonLabelText` unique/visible/stable `e40`; no sign-in was
+  attempted.
+- In-session switching in one device-first session (all HTTP 200): activate
+  `stc-tv` 102 nodes (production Home), activate `netflix` 43 nodes
+  (welcome), activate `stc-tv` 103 nodes, background `stc-tv` -> Home 323 nodes
+  (`testid=stc tv` unique/visible/stable), launch `netflix` 43 nodes
+  (`testid=signInButtonLabelText` unique/visible/stable), terminate `netflix`
+  -> Home 323 nodes, launch `stc-tv` -> profile selection 39 nodes, terminate
+  `stc-tv` -> Home 323 nodes, activate `stc-tv` -> profile selection 39 nodes.
+- `/api/system settings` opened Settings (155 nodes rev 228, screenshot 240,726
+  bytes; `testid=Settings` verified unique/visible/stable), notifications again
+  designed 503, Home key returned Home (323 nodes rev 231, `testid=stc tv`
+  unique/visible/stable `e220`).
+- Production STC TV UI flow: from Home tapped production `stc tv` -> profile
+  picker (27 nodes rev 232); a `kids` text-ref tap returned HTTP 503
+  `DEVICE_ERROR input action timed out` but completed to the kids profile Home
+  (`kids_exit_icon` present, 96 nodes rev 247); tapping
+  `testid=kids_exit_icon` (unique/visible/stable `e23`) returned to the profile
+  picker (50 nodes rev 249, screenshot 4,435,951 bytes; profiles `Test`,
+  `kids`, `default`, `new`); coordinate-tapping `Test` at `(78.3, 638)` reached
+  production Home (238 nodes rev 263, `testid=jawwy.homeheader.logo`
+  unique/visible/stable `e26`). Tapping the Search tab at `(189.8, 792)`
+  opened `stctv_app.SearchView` (115 nodes rev 269); a no-ref `type` returned
+  HTTP 422 `NOT_INTERACTABLE: no inspector node is focused`, while
+  `/api/input {"kind":"type","ref":"e15","text":"test"}` returned HTTP 200 and
+  produced real production results (148 nodes rev 272: `Beta Test`, `Mintaqa
+  Amina: Medical Test`, `Totally Spies!: It's Totally A Test`, `Goat Girl:
+  Put To The Test`, `Big City Greens: Splits: Fitness Test`). With the keyboard
+  up, a coordinate Home-tab tap opened the iOS "Improve Siri & Dictation"
+  sheet; it was dismissed via coordinate tap at `Not Now` `(195, 780)`, the
+  `Close` button (`role=button[name="Close"]`) dismissed the keyboard,
+  `SearchView` settled at 119 nodes rev 277, and tapping the Home tab
+  (`testid=jawwy.tabbar.home_screen`, center `324.0,792.0`) returned to
+  production Home (245 nodes rev 281, screenshot 5,679,958 bytes).
+- Live Playwright browser-shell pass against `http://127.0.0.1:7333/` on
+  production STC TV Home: **10/10** checks (24 tree rows, session attached,
+  `testid=jawwy.homeheader.logo` resolved 1 match and verified
+  unique/visible/stable `e26`, 3 locator suggestions, filter/theme/shortcuts,
+  zero dialogs/page/console/HTTP errors;
+  `ios27-devicefirst-stc-live-ui-2-console.txt`). A first attempt with filter
+  `search_screen` was 9/10 (only "select node and locator suggestions" failed
+  because the selected filtered row had no suggestions; zero errors).
+- `/api/detach` -> HTTP 200 `attached:false`, `nodes:0`.
+
+Reattach / app switching via `/api/attach` in the same inspector process:
+- `/api/detach` then `/api/attach {"device":"iphone","app":"stc-tv"}` -> HTTP
+  200, app `stc-tv`, new session `0f186353-5e5b-4473-b3ff-998bac1aaef0`,
+  production profile picker 39 nodes rev 203, screenshot 5,806,500 bytes.
+- `/api/attach {"device":"iphone","app":"netflix"}` while attached -> HTTP 200,
+  app `netflix`, new session `466ab92d-48be-4b7a-86c7-0b5ac6b2a2bd` (session ID
+  changed), real Netflix welcome/Sign In screen 43 nodes rev 208,
+  `testid=signInButtonLabelText` unique/visible/stable `e40`, screenshot
+  3,736,385 bytes.
+- `/api/attach {"device":"iphone","app":"stc-tv"}` -> HTTP 200, app `stc-tv`,
+  new session `1eb9b5ab-e319-4e80-bcc8-2836232d1caf`, production profile picker
+  25 nodes rev 215, screenshot 5,798,310 bytes.
+- `/api/detach` then `/api/attach {"device":"iphone"}` (no app) -> HTTP 200,
+  `app=null`, new session `df4620ac-5647-411b-8f6c-be2af50914f0`, 25 nodes rev
+  217 following the STC TV profile selection, screenshot 5,797,887 bytes.
+  Post-reattach: launch `netflix` -> 43 nodes rev 222
+  `testid=signInButtonLabelText` unique/visible/stable; activate `stc-tv` -> 27
+  nodes rev 226 (profile selection); background `stc-tv` -> Home 323 nodes rev
+  227 (`testid=stc tv` unique/visible/stable `e220`), all HTTP 200.
+- `/api/detach` -> HTTP 200 `attached:false`, `nodes:0`; inspector stopped and
+  port 7333 closed.
+
+Fresh app-based CLI starts (same artifact/workspace/signing/products, both
+attached on the first attempt):
+- `inspector --device iphone --app netflix --port 7333 --no-tui`: session
+  `b2fa5c38-2dbf-4cd3-8f03-29ab8643d2b4`, app `netflix`, 43 nodes rev 842,
+  real welcome/Sign In screen, `testid=signInButtonLabelText` verified
+  unique/visible/stable `e40`, screenshot 3,738,611 bytes; detach 200.
+- `inspector --device iphone --app stc-tv --port 7333 --no-tui`: session
+  `a7ffed87-0f1f-436a-b6a4-b13aaeef836c`, app `stc-tv`, 49 nodes rev 9,
+  production profile picker (profiles `Test`, `kids`, `default`, `new`),
+  `testid=jawwy.ProfileSelectionViewController.collectionViewProfile` verified
+  unique/visible/stable `e17`, screenshot 2,979,160 bytes; detach 200.
+- Inspector processes stopped; port 7333 closed and no `impresario` processes
+  remained.
+
+Limitations/observations: Netflix was not signed in (no credentials), so
+authenticated Netflix browsing/streaming is not claimed; notifications remain
+the designed 503; two device-first prepare attempts failed transiently with
+`unexpected response from device` while both app-based starts attached on the
+first attempt; iOS 27.3.1 profile cell-ref taps timed out while text/coordinate
+taps worked, no-ref `type` returned 422 while `type` with the textbox ref
+worked, and a coordinate Home-tab tap with the keyboard up hit the iOS "Improve
+Siri & Dictation" onboarding sheet (dismissed via `Not Now`). Evidence:
+`target/device-setup/live-20261222b/evidence/ios-osupdate/` (ignored,
+`SUMMARY.md`).
+
+## iPhone 192.168.93.21 validation (iOS 18.7.8, STC TV production, 2026-12-22)
 
 The previously unreachable iPhone (UDID `00008101-0016506A0CD0001E`,
 iPhone13,2, iOS 18.7.8 build `22H352`, name "Rama’s iPhone") was re-paired
@@ -89,7 +231,8 @@ Real apps: the workspace
 `STC TV BETA` icon on the Home screen) and `netflix` to iOS
 `com.netflix.Netflix`. `impresario app check --device iphone --plain`
 (`iphone-app-check-2.txt`) reported `stc-tv` `net.gadm.tv installed`, while
-`netflix` `com.netflix.Netflix is not installed`; the Home screen shows no
+`netflix` `com.netflix.Netflix is not installed` at that time (before the iOS
+27.3.1 update and Netflix install later that day); the Home screen showed no
 Netflix icon. **No stub was used for the production-app acceptance pass**
 (an earlier app-based probe session before switching to production apps hit
 the transient snapshot crash recorded below and was discarded), and **Netflix
@@ -185,9 +328,10 @@ showed SpringBoard Home with the live video in picture-in-picture (PiP tree
 device regression check plus the workflow compile of the shim for tvOS/iOS
 (`iphone-pr134-*`).
 
-Remaining/not claimed: Netflix (`com.netflix.Netflix`) is not installed;
-T3-R3 local-network prompt (needs a permission reset and on-phone tap),
-T3-R5 FairPlay/DRM, and T3-R6 full Netflix-class streaming journey remain
+Remaining/not claimed (iOS 18.7.8 pass): Netflix (`com.netflix.Netflix`) was
+not installed at that point (later installed and validated in the iOS 27.3.1
+pass above); T3-R3 local-network prompt (needs a permission reset and on-phone
+tap), T3-R5 FairPlay/DRM, and T3-R6 full Netflix-class streaming journey remain
 deferred; no decoded-frame or pause/resume claim is made for the protected
 live-TV player surface. Free-team Apple profiles expire `2026-12-28` and need
 renewal again afterwards.

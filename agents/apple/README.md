@@ -212,10 +212,17 @@ on production `stc tv` (`net.gadm.tv`, not BETA, no stub) with master CI
 `521ac48` Windows artifact and Apple Xcode `aa5eb77` iOS products
 (`ios-aa5eb77`): app-based attach/search/type/Settings/notifications refusal/
 live-TV player overlay and device-first SpringBoard Home/STC TV attach, app
-ops, locators and live browser-shell 10/10. `netflix` (`com.netflix.Netflix`)
-is not installed so Netflix testing was not claimed. Free-team profiles need
-renewal again by `2026-12-28` with `impresario apple signing provision`; see
-`docs/STATUS.md`.
+ops, locators and live browser-shell 10/10. The phone was then updated to iOS
+27.3.1 (`24C101`); its DDI assets were imported from the existing generic
+`27B52` set (`apple ddi import ... --build 24C101 --plain`), and production
+`stc tv` plus newly installed Netflix (`com.netflix.Netflix`) passed
+device-first no-`--app` attach, `/api/attach` switching between the two apps
+(new session IDs), device-first reattach, fresh `--app netflix`/`--app
+stc-tv` starts and live browser-shell 10/10 with `ios-060d1d9` products.
+Netflix launches to its real welcome/Sign In screen but was not signed in (no
+credentials), so authenticated browsing/streaming was not claimed. Free-team
+profiles need renewal again by `2026-12-28` with `impresario apple signing
+provision`; see `docs/STATUS.md`.
 
 ## 3. Configure a device and run
 

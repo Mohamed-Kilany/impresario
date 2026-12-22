@@ -95,14 +95,20 @@ next to it) instead of driving taps from the host.
   inspector attach and the live browser-shell pass 10/10, and the iPhone
   passed iOS/SpringBoard validation on 2026-12-22 (app-based and device-first
   attach at Home/STC TV, Settings, notifications refusal as designed, app ops,
-  locators, live browser-shell 10/10 on STC TV). Netflix (`com.netflix.Netflix`)
-  is not installed on the iPhone, so Netflix testing is blocked/not claimed;
-  other gaps include Tizen real cross-app re-attach and a real second webOS
-  app (both retried 2026-12-22 with the master CI `75d450a` artifact with the
-  same failures), iOS Flutter Layer B, Android USB, non-Windows managed
-  Chromium, a clean-VM check, and the nightly fuzz target (the stable proptest
-  suite covers never-panics). See the current-gaps summary in `docs/STATUS.md`,
-  `REMAINING-TASKS.md` and `INSPECTOR.md` §8.
+  locators, live browser-shell 10/10 on STC TV). The phone was then updated to
+  iOS 27.3.1 (`24C101`, DDI assets imported from the generic `27B52` set) and
+  Netflix (`com.netflix.Netflix`) installed; production `stc tv` and Netflix
+  passed device-first no-`--app` attach, `/api/attach` switching with new
+  sessions, device-first reattach, fresh `--app netflix`/`--app stc-tv` starts,
+  live browser-shell 10/10 and clean detach. Netflix launches to its real
+  welcome/Sign In screen but was not signed in (no credentials), so
+  authenticated Netflix browsing/streaming is not claimed; other gaps include
+  Tizen real cross-app re-attach and a real second webOS app (both retried
+  2026-12-22 with the master CI `75d450a` artifact with the same failures), iOS
+  Flutter Layer B, Android USB, non-Windows managed Chromium, a clean-VM check,
+  and the nightly fuzz target (the stable proptest suite covers never-panics).
+  See the current-gaps summary in `docs/STATUS.md`, `REMAINING-TASKS.md` and
+  `INSPECTOR.md` §8.
 
 ## Pointers
 
