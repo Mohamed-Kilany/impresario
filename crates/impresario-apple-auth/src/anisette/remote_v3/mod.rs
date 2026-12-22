@@ -74,6 +74,11 @@ impl RemoteV3AnisetteProvider {
     fn build_reqwest_client(
         websocket_proxy: Option<String>,
     ) -> Result<reqwest_middleware::ClientWithMiddleware, Report> {
+        // reqwest is built with `rustls-no-provider`, so constructing a client
+        // panics unless the ring provider is installed. Install it here so
+        // standalone provider construction (including tests) does not depend
+        // on another caller having run first.
+        crate::init_tls();
         if let Some(websocket_proxy) = websocket_proxy {
             use crate::auth::middleware::WasmProxyMiddleware;
 
