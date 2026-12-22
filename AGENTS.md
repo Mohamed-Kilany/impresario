@@ -227,8 +227,29 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-21)
+## Current state (last updated 2026-12-22)
 
+- **CI test-order fix and device retry (2026-12-22, PR #132 merged `75d450a`):**
+  PR #131 merged as `aa5eb77` (PR CI `50805921567` and Apple Xcode
+  `50805921618` passed), but master CI `50809330519` failed in `cargo test`:
+  `anisette::remote_v3::tests::stored_identity_is_required_and_round_trips`
+  built a `reqwest` client before any test installed the rustls provider
+  (`rustls-no-provider`, I-246). PR #132 calls `crate::init_tls()` in
+  `RemoteV3AnisetteProvider::build_reqwest_client`; PR CI `51006245199` and
+  master CI `51007481047` passed (CodeQL `51007481126` passed). With that
+  master CI Windows artifact (`target/device-setup/windows-75d450a`,
+  `impresario.exe` SHA256
+  `E0C1DC89C8BCEDE93A3691439010C3681A301347C97BBC77C8E2D27FD31390CF`,
+  connector `056352E3E6CE2899E606CCC003230467D88D7193F81B337589C29003004284A4`)
+  the 2026-12-22 retries reproduced the remaining gaps: Tizen
+  `device check` passed but `youtube` re-attach failed (SDB `early eof`/10054
+  and `device closed 'shell:0 debug 9Ur5IzDKqV.TizenYouTube' before OKAY`;
+  `stc-tv` retry also 503 `os error 10054`); LG webOS `device check` passed,
+  `stub` attached 28 nodes rev 1, `/api/app browser` 409
+  `APP_SWITCH_REQUIRES_ATTACH`, `/api/attach browser` 503 `expected exactly
+  one page target, found 0`, `stub-alt`/`stub` re-attach 200 (rev 2/3), detach
+  200; iPhone `192.168.93.14` was still unreachable (ICMP and TCP 49152).
+  Evidence: `target/device-setup/live-20261222/evidence/SUMMARY.md` (ignored).
 - **Apple session/profile renewal and Apple TV browser-shell (2026-12-21):**
   with the PR #130 CI Windows artifact (`target/device-setup/windows-pr130/impresario.exe`
   SHA256 `D690CB441698C9D12C5E22C654274DCEFC5DB73DFBE14B16270155BF3A6F1583`)
@@ -244,8 +265,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   attached device-first (29 nodes rev 1, layer `a`, 1920x1080 PNG 2,871,357
   bytes) and the live Playwright browser-shell pass went 10/10 (24 rows,
   `testid=ic_logo` unique/visible/stable, no dialogs/errors), then detached
-  cleanly. iPhone `192.168.93.14` remains unreachable (ICMP host unreachable,
-  TCP 49152 closed), so iOS/SpringBoard is still unvalidated. Evidence:
+  cleanly. iPhone `192.168.93.14` remained unreachable on 2026-12-21 and
+  2026-12-22 (ICMP host unreachable, TCP 49152 closed), so iOS/SpringBoard is
+  still unvalidated. Evidence:
   `target/device-setup/live-20261221b/evidence/apple-renewal-20261221/`
   (ignored, `SUMMARY.md`). Free-team profiles need renewal by `2026-12-28`.
 - **Apple GrandSlam client-info fix and docs refresh (2026-12-21, PR #130
@@ -850,9 +872,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   9.10.0 (#118 `da28125`), quick-junit 0.9.0 (#119 `1f5b270`), mdns-sd
   0.23.1 (#121 `0c16e61`), the legacy webOS SSH fallback (#126 `0047253`,
   I-249), the Apple session expiry/anisette identity fix (#128 `42cf08e`,
-  I-250), the Apple GrandSlam client-info normalization (#130 `bb3ad63`) are
-  merged on `master`; the documentation refresh plus the Apple renewal and
-  Apple TV browser-shell evidence are in PR #131. The
+  I-250), the Apple GrandSlam client-info normalization (#130 `bb3ad63`), the
+  documentation refresh plus Apple renewal/browser-shell evidence (#131
+  `aa5eb77`) and the apple-auth TLS provider fix (#132 `75d450a`) are merged on
+  `master`. The
   TypeScript 7.1.2 PR
   #117 and ureq 3.6.0 PR #122 were closed with TypeScript major and major
   `ureq` updates ignored (I-247/I-248), and the release workflow now covers
@@ -862,19 +885,20 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   Android phone/Tizen/Android TV/LG webOS validation, the legacy webOS SSH
   fallback (#126 `0047253`, I-249), the Apple session fix (#128 `42cf08e`,
   I-250), the successful Apple session/profile renewal and Apple TV
-  browser-shell pass, and dependency merge evidence while keeping the
-  physical-device RD-7 / INS-R15 gaps (iOS/SpringBoard, Tizen cross-app, webOS
-  second app) open. The only intentionally untracked file remains
-  `logos/impresario-big.png`.
+  browser-shell pass, the 2026-12-22 CI fix and Tizen/webOS retry results, and
+  dependency merge evidence while keeping the physical-device RD-7 / INS-R15
+  gaps (iOS/SpringBoard, Tizen cross-app, webOS second app) open. The only
+  intentionally untracked file remains `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R1/R7/R11/R13/R15 and RD-7). INS-R15 still needs the
   iOS/SpringBoard check (profiles renewed through 2026-12-28; iPhone
-  `192.168.93.14` unreachable on 2026-12-21), Tizen real cross-app re-attach
-  (YouTube still closes at `0 debug`; alias re-attach passes after an SDB
-  retry), and a real second webOS app content switch (`stub-alt` re-attach
-  passes; `browser` had 0 CDP page targets). Apple browser-shell and tvOS
-  device-first validation now pass on `appletv` (29 nodes rev 1, 10/10 live
-  browser-shell, detached cleanly). Free-team Apple profiles expire
+  `192.168.93.14` unreachable on 2026-12-21 and 2026-12-22), Tizen real
+  cross-app re-attach (YouTube still closes at `0 debug`; alias re-attach
+  passes after an SDB retry; reproduced 2026-12-22 on `75d450a`), and a real
+  second webOS app content switch (`stub-alt` re-attach passes; `browser` had 0
+  CDP page targets; reproduced 2026-12-22 on `75d450a`). Apple browser-shell
+  and tvOS device-first validation now pass on `appletv` (29 nodes rev 1, 10/10
+  live browser-shell, detached cleanly). Free-team Apple profiles expire
   `2026-12-28` (tvOS `12:45Z`, iOS `12:46Z`) and will need renewal again.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
@@ -885,13 +909,18 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   browser-shell pass and again recovered `stc-tv` after a failed YouTube
   re-attach; the YouTube `0 debug` channel still fails on 2026-12-21b, while
   alias `stub-alt` re-attached after a 503 SDB `early eof` retry (15 nodes
-  rev 25). Real cross-app re-attach remains open.
-- **Next:** with the devices reachable again, finish the remaining INS-R15
-  checks on CI Windows artifacts: iOS/SpringBoard attach/switch/Settings/
-  notifications when the iPhone (`192.168.93.14`) is reachable (the
-  `ios-523d45d` profiles were renewed through `2026-12-28`), Tizen real
-  cross-app re-attach (`youtube` `0 debug` channel or `browser`/`netflix`),
-  and webOS real second-app content switch. Renew the free-team Apple profiles
+  rev 25). A 2026-12-22 retry with the `75d450a` CI artifact passed `device
+  check` twice but still failed YouTube (`device closed 'shell:0 debug
+  9Ur5IzDKqV.TizenYouTube' before OKAY`, plus SDB auth eof/10054) and `stc-tv`
+  re-attach (`os error 10054`), so real cross-app re-attach remains open.
+- **Next:** the 2026-12-22 retries on `75d450a` reproduced the same Tizen
+  cross-app/webOS second-app failures and the iPhone remained unreachable;
+  finish the remaining INS-R15 checks on CI Windows artifacts when reachable:
+  iOS/SpringBoard attach/switch/Settings/notifications when the iPhone
+  (`192.168.93.14`) is reachable (the `ios-523d45d` profiles were renewed
+  through `2026-12-28`), Tizen real cross-app re-attach (`youtube` `0 debug`
+  channel or `browser`/`netflix`), and webOS real second-app content switch.
+  Renew the free-team Apple profiles
   before `2026-12-28` (`impresario apple signing provision --name default
   --platform tvos --udid 1145997adadd761e5d0f48a33f8666e24c4d9491` and
   `--name ios-523d45d --platform ios --udid 00008101-0016506A0CD0001E
