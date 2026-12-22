@@ -199,16 +199,22 @@ impresario account status
 impresario account logout
 ```
 
-**Current status (2026-12-21):** the interactive `account login --force`
-renewal succeeded when GrandSlam was reachable (SMS refused by Apple,
+**Current status (updated 2026-12-22):** the interactive `account login
+--force` renewal succeeded when GrandSlam was reachable (SMS refused by Apple,
 trusted-device 2FA accepted; exit 0), and `account status --online` verified
 the session (developer token expires `2027-12-21T12:44:43Z`). The `default`
 tvOS profiles were renewed through `2026-12-28T12:45:43Z`-`:45Z` and the
 `ios-523d45d` profiles through `2026-12-28T12:46:25Z`-`:28Z`, reusing both
 identities. Apple TV `appletv` passed `device check`, device-first inspector
-attach and the live browser-shell pass 10/10; iPhone `192.168.93.14` was
-unreachable so iOS/SpringBoard remains open. Free-team profiles need renewal
-again by `2026-12-28` with `impresario apple signing provision`; see
+attach and the live browser-shell pass 10/10. On 2026-12-22 the iPhone was
+re-paired over USB at `192.168.93.21` and passed iOS/SpringBoard validation
+on production `stc tv` (`net.gadm.tv`, not BETA, no stub) with master CI
+`521ac48` Windows artifact and Apple Xcode `aa5eb77` iOS products
+(`ios-aa5eb77`): app-based attach/search/type/Settings/notifications refusal/
+live-TV player overlay and device-first SpringBoard Home/STC TV attach, app
+ops, locators and live browser-shell 10/10. `netflix` (`com.netflix.Netflix`)
+is not installed so Netflix testing was not claimed. Free-team profiles need
+renewal again by `2026-12-28` with `impresario apple signing provision`; see
 `docs/STATUS.md`.
 
 ## 3. Configure a device and run
@@ -324,7 +330,9 @@ Bonjour is available, and prints its addresses in the device log.
   optional paid-team API-key path remains unexercised. On 2026-12-21 the
   session and tvOS/iOS profiles were renewed again (trusted-device 2FA;
   profiles expire 2026-12-28), and Apple TV passed `device check` plus the
-  live browser-shell pass; iPhone remained unreachable (see §2.5).
+  live browser-shell pass; on 2026-12-22 the iPhone was re-paired at
+  `192.168.93.21` and passed the production `stc tv` iOS/SpringBoard checks
+  (see §2.5).
 
 ## 7. Troubleshooting
 

@@ -1,6 +1,6 @@
 # Remaining tasks
 
-Last audited: 2026-12-21. Sources: `TASK.md`, `TASK-1.md`, `TASK-2.md`,
+Last audited: 2026-12-22. Sources: `TASK.md`, `TASK-1.md`, `TASK-2.md`,
 `TASK-3.md`, `INSPECTOR.md`, `docs/STATUS.md`, `docs/DECISIONS.md`.
 
 This file tracks **open non-inspector work** by ID. Inspector design, backlog
@@ -12,7 +12,7 @@ documents or code comments cite them.
 Status legend: `todo`, `in progress`, `blocked`, `deferred` (needs hardware,
 credentials, a clean host or an owner decision), `done`.
 
-## 1. Device state (last known, 2026-12-21)
+## 1. Device state (last known, 2026-12-22)
 
 Evidence for each row is in `docs/STATUS.md` dated sections and
 `INSPECTOR.md` §8.1 (all hardware validation used downloaded CI artifacts, not
@@ -25,7 +25,7 @@ local builds).
 | `samsung-tv` (`192.168.93.17`) | Tizen TV, Tizen 9.0 | STC TV `aMu5lvXNXE.JawwyTV`; live browser-shell 10/10 on 2026-12-21; real cross-app `youtube` re-attach still fails at `0 debug` (reproduced 2026-12-22 with master CI `75d450a`: `device closed 'shell:0 debug 9Ur5IzDKqV.TizenYouTube' before OKAY` plus SDB `early eof`/10054; `stc-tv` re-attach 503); alias `stub-alt` re-attaches after an SDB retry; `app check` blocked by missing `samsung` profile (`IMP-SIGN-002`), package IDs max 10 chars |
 | `lg-webos` (`192.168.93.35`) | LG webOS TV (OpenSSH 6.1) | PR #126 legacy SSH fallback; `stub` attach/locator/browser-shell 10/10 on 2026-12-21; real second app `browser` returned 0 CDP page targets (reproduced 2026-12-22 with master CI `75d450a`: `stub` 28 nodes, `browser` 409 then 503, `stub-alt`/`stub` 200, detach 200) |
 | `appletv` (`192.168.93.19`) | Apple TV, AppleTV6,2, tvOS 26.6.1 (`23L781`) | Session verified and `default` tvOS profiles renewed 2026-12-21 (expire `2026-12-28T12:45Z`); `device check`, device-first inspector attach (29 nodes rev 1) and live browser-shell pass 10/10 with `testid=ic_logo`; detached cleanly |
-| `iphone` (`192.168.93.14`) | iPhone13,2, iOS 18.7.8 | unreachable on 2026-12-21 and 2026-12-22 (ICMP host unreachable, TCP 49152 closed); earlier Wi-Fi transport/inspector/107-step suite passed 2026-11-15/16; `ios-523d45d` profiles renewed 2026-12-21 through `2026-12-28T12:46Z` |
+| `iphone` (`192.168.93.21`) | iPhone13,2, iOS 18.7.8 (`22H352`) | re-paired over USB at `.21` and validated 2026-12-22 with master CI `521ac48` Windows artifact + `ios-aa5eb77` Apple Xcode `aa5eb77` iOS products (`ios-523d45d` profiles expire `2026-12-28T12:46Z`); production `stc tv` (`net.gadm.tv`, not BETA, no stub) app-based and device-first attach/Home/Settings/notifications refusal/app ops/locators/live browser-shell 10/10 passed; `netflix` (`com.netflix.Netflix`) not installed so Netflix testing is blocked/not claimed; evidence `target/device-setup/live-20261222/evidence/ios-521ac48/` |
 | `android-flutter` (`192.168.93.55:38103`) | Android 15, Honor ALI-NX1, release Doo Staging | Flutter Layer A detection/acceptance passed; no VM service/debug build; OEM PowerGenie freezes the agent; not used for final acceptance |
 
 ## 2. TASK-2 partials
@@ -46,7 +46,7 @@ Completed TASK-2 partial IDs (evidence in `docs/STATUS.md`/`docs/DECISIONS.md`):
 |---|---|---|---|---|
 | T3-R3 | One-time iOS local-network prompt | HD-1 | Yes, but needs a permission reset and an on-phone tap | deferred |
 | T3-R5 | FairPlay/DRM test asset and certificate | HD-1 / TASK-3 DRM | No (credentials/content) | deferred |
-| T3-R6 | Netflix-class streaming journey with a user account | TASK-3 Definition of done 3 | No (account/content) | deferred |
+| T3-R6 | Netflix-class streaming journey with a user account | TASK-3 Definition of done 3 | No (account/content) | deferred - 2026-12-22 iPhone pass used production `stc tv` for app/inspector checks and opened its Live TV EPG/player overlay, but `netflix` (`com.netflix.Netflix`) is not installed (no App Store install/account) and no decoded-frame/paused playback journey is claimed |
 | T3-R7 | HD-8: one four-device matrix with native transports and media probes | HD-8 | All device classes have passes, but Apple product sets are one-platform-per-process and no single four-device run exists | blocked (split runs possible) |
 | T3-R8 | HD-5: Android USB data path on hardware | HD-5 | No USB ADB interface exposed | deferred |
 | T3-R9 | HD-6: managed Chromium on Linux/macOS | HD-6 | Only Windows x64 downloaded/launched here | deferred |
@@ -60,11 +60,13 @@ Completed TASK-3 IDs (evidence in `docs/STATUS.md`):
 ## 4. Apple operational tasks
 
 No open Apple operational task. Completed IDs (evidence in `docs/STATUS.md`;
-ignored evidence under `target/device-setup/live-20261221b/evidence/apple-renewal-20261221/`):
+ignored evidence under `target/device-setup/live-20261221b/evidence/apple-renewal-20261221/`
+and `target/device-setup/live-20261222/evidence/ios-521ac48/`):
 - **A-R1** (2026-11-16): refreshed tvOS/iOS profiles at that time and re-ran the iPhone Home pass (those profiles later expired and were renewed again on 2026-12-21).
 - **A-R2** (2026-11-16): imported the personalized tvOS DDI into the `23J582` store.
 - **A-R3** (2026-11-16): tvOS inspector acceptance (also INS-R10).
-- **A-R4** (2026-12-21): renewed the stored Apple ID session (interactive `account login --force`, trusted-device 2FA after SMS refusal, exit 0; `account status --online` verified, token expires `2027-12-21T12:44:43Z`) and the expired signing profiles with the PR #130 CI artifact: `default` tvOS profiles for Apple TV (`1145997adadd761e5d0f48a33f8666e24c4d9491`, expire `2026-12-28T12:45:43Z`-`:45Z`) and `ios-523d45d` profiles for iPhone (`00008101-0016506A0CD0001E`, with stub, expire `2026-12-28T12:46:25Z`-`:28Z`), both identities reused. Apple TV then passed `device check`, device-first inspector attach (29 nodes rev 1) and live browser-shell 10/10; the iPhone remained unreachable so iOS/SpringBoard validation stays with `INS-R15`.
+- **A-R4** (2026-12-21): renewed the stored Apple ID session (interactive `account login --force`, trusted-device 2FA after SMS refusal, exit 0; `account status --online` verified, token expires `2027-12-21T12:44:43Z`) and the expired signing profiles with the PR #130 CI artifact: `default` tvOS profiles for Apple TV (`1145997adadd761e5d0f48a33f8666e24c4d9491`, expire `2026-12-28T12:45:43Z`-`:45Z`) and `ios-523d45d` profiles for iPhone (`00008101-0016506A0CD0001E`, with stub, expire `2026-12-28T12:46:25Z`-`:28Z`), both identities reused. Apple TV then passed `device check`, device-first inspector attach (29 nodes rev 1) and live browser-shell 10/10; the iPhone was unreachable at that time.
+- **A-R5** (2026-12-22): re-paired the iPhone (UDID `00008101-0016506A0CD0001E`) over USB at `192.168.93.21` (`pairing\192.168.93.21.plist`) and imported Apple Xcode run `50809330439` (`aa5eb77`) iOS products as `ios-aa5eb77`; `device check`/`apple doctor` passed. Validated the iOS/SpringBoard inspector checks on production `stc tv` (`net.gadm.tv`, not BETA, no stub) with master CI `521ac48` Windows artifact and `ios-aa5eb77` (app-based and device-first attach/Home/Settings/notifications refusal/app ops/locators/live browser-shell 10/10/clean detach); `netflix` (`com.netflix.Netflix`) is not installed so Netflix testing was not claimed. Evidence: ignored `target/device-setup/live-20261222/evidence/ios-521ac48/` (`SUMMARY.md`).
 
 ## 5. Flutter and standalone local agent stack (`ai/`)
 
@@ -91,7 +93,7 @@ Device evidence for the local stack remains deferred:
 | AI-D2 | iPhone/tvOS separate runs and Apple device regression through the local stack | deferred |
 | AI-D3 | Wi-Fi acceptance on all four targets through the local stack | deferred |
 | AI-D4 | Local-stack Flutter inspector acceptance (original `.112` device; later Flutter runs are separate) | deferred |
-| AI-D5 | Physical-device acceptance of the new MCP `inspector_hide_keyboard` tool and `.scene` `keyboard hide` through `impresario_run` | deferred - inspector HTTP keyboard-hide was exercised on Android/TV/tvOS on 2026-11-16, but the MCP tool (added 2026-12-19) and run-path scene action are offline/API-tested only so far |
+| AI-D5 | Physical-device acceptance of the new MCP `inspector_hide_keyboard` tool and `.scene` `keyboard hide` through `impresario_run` | deferred - inspector HTTP keyboard-hide was exercised on Android/TV/tvOS on 2026-11-16, and on the iPhone production `stc tv` search screen on 2026-12-22 returned honest 422 `NOT_INTERACTABLE` (outside tap did not dismiss the keyboard; no-keyboard state returned 200), but the MCP tool (added 2026-12-19) and run-path scene action are offline/API-tested only so far |
 | AI-D6 | `impresario_devices_check` / `inspector_attach` evidence from the local stack | deferred |
 
 ## 6. Security and dependency automation
