@@ -1,7 +1,7 @@
 # Status
 
 Current development status and dated verification records. Last updated
-2026-12-22.
+2026-12-23.
 
 `AGENTS.md` "Current state"/"Next" is the short operational summary;
 `INSPECTOR.md` is the Element Inspector single source of truth;
@@ -13,7 +13,7 @@ took place; CI is the only authoritative Rust build/test gate, and device
 validation uses downloaded CI artifacts, never local builds. Unverifiable or
 unrun checks stay `unverifiable`/not claimed.
 
-## Current gaps at a glance (2026-12-22)
+## Current gaps at a glance (2026-12-23)
 
 - **Apple:** the Apple ID session and tvOS/iOS signing profiles were renewed
   on 2026-12-21 with the PR #130 CI artifact (`bb3ad63`, run `50795379823`):
@@ -54,8 +54,11 @@ unrun checks stay `unverifiable`/not claimed.
   second app `browser` content switch (still 503 `expected exactly one page
   target, found 0`; `stub-alt`/`stub` re-attach 200 and detach 200 on
   2026-12-22). Inspector backlog: `INS-R1` (iOS Layer B), `INS-R7` (native
-  WebView bridges), `INS-R11`, `INS-R13`; `RD-7` is done, see `INSPECTOR.md`
-  §7-§8.
+  WebView bridges), `INS-R11`, `INS-R13`, `INS-R16` (iOS `type` on unlabeled
+  editable login `text_box`: 422 `ELEMENT_NOT_FOUND`/`NOT_INTERACTABLE`;
+  coordinate keyboard taps worked) and `INS-R17` (`keyboard` dismiss action
+  returns 422 when the app ignores the outside tap; keyboard `Done` tap works);
+  `RD-7` is done, see `INSPECTOR.md` §7-§8.
 - **Other deferred/open items:** `T2-R4` (clean-VM), `T3-R3` (iOS local-network
   prompt), `T3-R5` (FairPlay/DRM asset), `T3-R6` (streaming journey),
   `T3-R7` (four-device matrix), `T3-R8` (Android USB), `T3-R9` (managed
@@ -67,6 +70,32 @@ unrun checks stay `unverifiable`/not claimed.
   closed; the Rust advisory audit and full editor npm audit run in CI.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
+
+## STC TV login input + keyboard dismissal (2026-12-22/23)
+
+The iPhone (UDID `00008101-0016506A0CD0001E`, iPhone13,2, iOS 27.3.1 `24C101`,
+`192.168.93.21`) on production `stc tv` (`net.gadm.tv`, no stub) was checked
+through the inspector HTTP API only with the CI `521ac48` Windows artifact
+(SHA256 `F907357279BFE464DFB8447F7BEE612DAACA5CD76FDAE540B2761A5FD5F97F9C`),
+signing `ios-523d45d` and products `ios-060d1d9`; no local build. `type` failed
+on the login `text_box` `e31` (empty identifier/label/title; parent
+`jawwy.loginSignUp.usernameTextField`): `{"kind":"type","ref":"e31"}` returned
+422 `ELEMENT_NOT_FOUND`, no-ref returned 422 `NOT_INTERACTABLE` (`no inspector
+node is focused`), and parent wrapper ref `e29` returned 503 `input action
+timed out` once; value unchanged (`INS-R16`). Input via inspector coordinate
+taps on the on-screen keyboard worked: Landline/Baity 5G `114449876` and
+Mobile/Email `qa.test@example.com` both matched the snapshot values.
+`{"kind":"keyboard"}` returned 422 `NOT_INTERACTABLE` in both modes and left
+the keyboard up; tapping the keyboard `Done` key centre `(339.7,756.0)` via
+inspector tap returned 200, dismissed the keyboard (nodes 105 -> 43) and
+preserved the value (`INS-R17`). The field was cleared, keyboard dismissed,
+final screen empty Mobile/Email login, Login never tapped, clean detach (HTTP
+200), inspector stopped and port 7333 closed. The idle phone went offline
+mid-run; after wake, detach + `/api/attach` (new session `89446afb...`, HTTP
+200) repeated the email test cleanly. Evidence (including the AutoFill mis-tap
+and removed intermediate captures note):
+`target/device-setup/live-20261222b/evidence/ios-login/` (`SUMMARY.md`).
+Opened `INS-R16`/`INS-R17` in `INSPECTOR.md`; no code fix yet.
 
 ## iPhone iOS 27.3.1 update and Netflix re-attach (2026-12-22)
 

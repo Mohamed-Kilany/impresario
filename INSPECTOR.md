@@ -1,7 +1,7 @@
 # INSPECTOR.md — Impresario Element Inspector
 
 Single source of truth for the inspector: product design, architecture, feature
-status, backlog, verification and decisions. Last updated **2026-12-21**.
+status, backlog, verification and decisions. Last updated **2026-12-23**.
 
 This document replaces `TASK-INSPECTOR.md`, `INSPECTOR-NOTES.md` and the
 Element Inspector section of `REMAINING-TASKS.md`. Those files are retired (see
@@ -329,6 +329,8 @@ Open items first; completed items are kept as one-line evidence records.
 | INS-R13 | Owner review of `CLI.md`, `WEB.md`, `MCP.md`, `INSPECTOR.md` | **Deferred**: owner review |
 | INS-R14 | Committed Playwright suite + SPA stack migration | **Done** = RD-6 (2026-12-17). The suite lives in `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, device switching/re-attach, input/freeze/read-only, locator lab, axe accessibility and Linux visual baselines against the mock API), with `check-ids.mjs`/`check-assets.mjs`; the SPA source is TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/drift checks in the `inspector UI` job (I-240, PR #89). The 2026-12-18 mock specs are UI regression only and do not close any device acceptance gap (RD-7/INS-R15) |
 | INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV/Tizen pass 2026-12-21 on CI `d46b3c0` (incl. 10/10 live browser-shell on both; Tizen cross-app YouTube still failed at `0 debug` and recovered to `stc-tv`). Second 2026-12-21 pass on CI `ba4f5c7` Windows + Android APKs: Android phone (`192.168.93.76`) device-first attach, Home launcher, locator verify, `stub` launch, 10/10 live browser-shell, notifications/Settings and `stub` activate/clean detach; Tizen alias `stub-alt` re-attach succeeded on retry after 503 SDB `early eof`. PR #126 (merged `0047253`) enabled NISTP ECDH/AES-CTR for legacy webOS SSH; with its CI artifact, LG webOS (`192.168.93.35`) passed `device check`, `stub` attach 28 nodes/locator/114,827-byte PNG/10/10 live browser-shell, `/api/app` 409 -> `/api/attach` `stub-alt`/`stub` 200, and detached; real second app `browser` returned 503 with 0 CDP page targets. Apple TV API pass 2026-12-20 was blocked by expired profiles; the session and profiles were renewed 2026-12-21 (iOS profiles with stub expire `2026-12-28T12:46Z`, tvOS `12:45Z`), and Apple TV `appletv` then passed `device check`, device-first inspector attach (29 nodes rev 1, layer `a`, 1920x1080 PNG 2,871,357 bytes) and live browser-shell 10/10 (`testid=ic_logo` unique/visible/stable, 24 rows, no dialogs/errors) and detached cleanly. iPhone `192.168.93.14` remained unreachable before the 2026-12-22 pass; the iPhone was then re-paired at `192.168.93.21` and passed iOS/SpringBoard device-first attach, background/Home (245 nodes), STC TV follow foreground, Settings, notifications refusal (designed 503 `UNSUPPORTED_ACTION`), app ops, locators and live browser-shell 10/10 on production `stc tv` (`net.gadm.tv`, no stub) with master CI `521ac48` Windows artifact and `ios-aa5eb77` products, then detached cleanly; `netflix` (`com.netflix.Netflix`) is not installed so Netflix was not tested. On 2026-12-22 the master CI `75d450a` artifact reproduced the same Tizen (`youtube` `0 debug`/SDB failures; `stc-tv` re-attach 503) and webOS (`browser` 503 with 0 CDP page targets; `stub-alt`/`stub` 200 and detach 200) results. Flutter web Layer A host-browser live URL switch passed 2026-12-18 (CI `c5646a4`). Remaining: Tizen real cross-app re-attach and webOS real second-app content switch; iOS/SpringBoard is done (evidence `target/device-setup/live-20261222/evidence/ios-521ac48/`). After the 2026-12-22 iPhone update to iOS 27.3.1 (`24C101`, DDI `24C101` imported from `27B52` assets), production `stc tv` (`net.gadm.tv`) and newly installed Netflix (`com.netflix.Netflix`) passed device-first no-`--app` attach/Home/Settings/notifications refusal/app switching, `/api/attach` re-attach/switching between `stc-tv` and `netflix` (each producing a new session ID), device-first reattach, fresh `--app netflix`/`--app stc-tv` starts and live browser-shell 10/10 on STC TV, then detached cleanly; Netflix showed its real welcome/Sign In screen and was not signed in, so authenticated Netflix browsing/streaming is not claimed (evidence `target/device-setup/live-20261222b/evidence/ios-osupdate/`) |
+| INS-R16 | iOS inspector `type` on unlabeled editable fields | **Open** (found 2026-12-22/23 on iOS 27.3.1): the STC TV login `text_box` `e31` (parent testid `jawwy.loginSignUp.usernameTextField`) has empty identifier/label/title; `type` with its ref returned 422 `ELEMENT_NOT_FOUND: the inspector node no longer exists`, no-ref `type` returned 422 `NOT_INTERACTABLE: no inspector node is focused`, and `type` with the parent wrapper ref `e29` returned 503 `input action timed out` once. Inspector coordinate taps on the on-screen keyboard typed both modes and are recorded in §8.1. Next: resolve editable fields with empty accessibility identity from their captured frame/path (or fix the focused-field lookup), then CI + device revalidate |
+| INS-R17 | iOS inspector `keyboard` dismiss action on screens that do not dismiss on an outside tap | **Open** (found 2026-12-22/23 on iOS 27.3.1): `POST /api/input {"kind":"keyboard"}` returned 422 `NOT_INTERACTABLE: the on-screen keyboard did not dismiss after the outside tap` on the STC TV login screen in Landline/Baity 5G and Mobile/Email modes; tapping the captured keyboard `Done` key centre (`339.7,756.0`) via `/api/input` tap returned 200, dismissed the keyboard and preserved the field value. Next: choose a safe fallback (never blindly send Return where it may submit) or document the app limitation; CI + device revalidate |
 | INS-R2 | Shared sessions, leases, scheduler preemption | **Done** for file leases: `readonly`/`exclusive`/`block_run`, HTTP 409 `LEASE_READONLY`, status/SPA surfacing. Shared device sessions/resident scheduler out of scope |
 | INS-R3 | In-page push binding instead of polling | **Done**: ES5 `MutationObserver` + listeners → `Runtime.addBinding`; connector `Watch` long-poll; polling fallback |
 | INS-R4 | Runner execution of canonical `LOCATOR` cells | **Done**: web/webOS/Tizen connector rewrite to unique CSS; Android/Apple master-side snapshot + `NODE_REF` with revision validation; hardware-accepted Android, tvOS execution awaits profile renewal |
@@ -341,6 +343,42 @@ Open items first; completed items are kept as one-line evidence records.
 
 ### 8.1 Device evidence kept for acceptance
 
+- **STC TV login input + keyboard dismissal (2026-12-22/23, iOS 27.3.1,
+  production, no stub):** iPhone UDID `00008101-0016506A0CD0001E` (iPhone13,2)
+  at `192.168.93.21`, CI `521ac48` Windows artifact (SHA256
+  `F907357279BFE464DFB8447F7BEE612DAACA5CD76FDAE540B2761A5FD5F97F9C`),
+  signing `ios-523d45d`, products `ios-060d1d9`, workspace
+  `target/device-setup/live-20261222/ios-workspace`,
+  `inspector --device iphone --app stc-tv --port 7333 --no-tui -q`;
+  production `stc tv` (`net.gadm.tv`) login screen. Driven only through the
+  inspector HTTP API; no Login tap, synthetic values only. Findings:
+  (1) `type` fails on the login `text_box` `e31` (empty identifier/label/title;
+  parent testid `jawwy.loginSignUp.usernameTextField`):
+  `{"kind":"type","ref":"e31","text":"x"}` -> HTTP 422 `ELEMENT_NOT_FOUND`
+  (`the inspector node no longer exists`), no-ref -> HTTP 422
+  `NOT_INTERACTABLE` (`no inspector node is focused`), parent wrapper ref
+  `e29` -> HTTP 503 `DEVICE_ERROR` (`input action timed out`) once; value
+  unchanged; (2) Landline/Baity 5G synthetic `114449876` entered via 9
+  inspector coordinate taps on the visible numeric keyboard keys, snapshot
+  value matched; (3) Mobile/Email synthetic `qa.test@example.com` entered via
+  inspector taps on QWERTY/numeric keys (letters + `.`/`@`), snapshot value
+  matched; (4) `{"kind":"keyboard"}` returned HTTP 422 `NOT_INTERACTABLE`
+  (`the on-screen keyboard did not dismiss after the outside tap`) in both
+  modes and left the keyboard visible; tapping the keyboard `Done` key centre
+  (`339.7,756.0`) via `/api/input` tap returned HTTP 200, dismissed the
+  keyboard (nodes 105 -> 43) and preserved the value. Field cleaned with
+  delete-key taps, keyboard dismissed, final screen empty Mobile/Email login
+  (`login-25-final.json`); no login submitted; detach HTTP 200, inspector
+  stopped, port 7333 closed, no `impresario` processes. Mid-run the idle
+  iPhone went offline; after wake, detached and reattached via `/api/attach`
+  (new session `89446afb...`, HTTP 200, 48.7 s) and repeated the email test
+  cleanly. An early keyboard-up tap at `y=532` hit the AutoFill bar (field
+  moves to `y=323` with keyboard up); the device-stored suggestion was
+  cleared via delete taps, not used or recorded, and affected intermediate
+  captures were removed. Opened `INS-R16` (`type` on unlabeled editable) and
+  `INS-R17` (`keyboard` outside-tap dismiss). Evidence:
+  `target/device-setup/live-20261222b/evidence/ios-login/` (ignored,
+  `SUMMARY.md`, JSON/PNG/logs).
 - **iPhone iOS 27.3.1 update + Netflix re-attach (2026-12-22, production STC
   TV + Netflix, no stub):** the iPhone (UDID `00008101-0016506A0CD0001E`,
   iPhone13,2) was updated to iOS 27.3.1 (`24C101`); the missing `24C101` DDI
@@ -880,8 +918,32 @@ Source comments that still cite `TASK-INSPECTOR` section numbers (for example
 fallback) map to the architecture and feature sections of this document; they
 are historical references, not a second spec.
 
-## 11. Current state (last updated 2026-12-22)
+## 11. Current state (last updated 2026-12-23)
 
+- **STC TV login input + keyboard dismissal check (2026-12-22/23, iOS
+  27.3.1, production, no stub):** with the CI `521ac48` Windows artifact
+  (SHA256 `F90735...F97F9C`), signing `ios-523d45d` and products
+  `ios-060d1d9`, the STC TV login screen was driven only through the
+  inspector HTTP API. `type` on the login `text_box` `e31` (empty
+  identifier/label/title; parent `jawwy.loginSignUp.usernameTextField`) failed
+  with 422 `ELEMENT_NOT_FOUND`; no-ref `type` failed 422 `NOT_INTERACTABLE`
+  (`no inspector node is focused`); wrapper ref `e29` timed out once (503);
+  value unchanged (`INS-R16`). Input worked by inspector coordinate taps on
+  the on-screen keyboard: Landline/Baity 5G `114449876` (numeric layout) and
+  Mobile/Email `qa.test@example.com` (QWERTY + numeric keys) both matched the
+  snapshot value. `POST /api/input {"kind":"keyboard"}` returned 422
+  `NOT_INTERACTABLE` in both modes (keyboard stayed; `INS-R17`), while tapping
+  the keyboard `Done` key centre `(339.7,756.0)` via inspector tap returned
+  200, dismissed the keyboard (nodes 105 -> 43) and preserved the value. The
+  field was cleared, keyboard dismissed, final screen empty Mobile/Email
+  login; Login never tapped; clean detach, inspector stopped, port 7333
+  closed. The idle iPhone went offline mid-run and was woken by the user;
+  after detach, `/api/attach` created a new session and the email test was
+  repeated cleanly. An early AutoFill bar mis-tap (tap at `y=532` while the
+  field was at `y=323`) was cleared; no stored value was used or recorded and
+  affected intermediate captures were removed. Evidence:
+  `target/device-setup/live-20261222b/evidence/ios-login/` (ignored,
+  `SUMMARY.md`).
 - **iPhone iOS 27.3.1 update + Netflix re-attach validation (2026-12-22):**
   the iPhone (UDID `00008101-0016506A0CD0001E`, iPhone13,2) was updated to iOS
   27.3.1 (`24C101`); `24C101` DDI assets were imported from the generic `27B52`
@@ -1229,6 +1291,16 @@ are historical references, not a second spec.
 
 ## 12. Change log
 
+- **2026-12-23 (STC TV login input + keyboard dismissal):** recorded the
+  inspector-only iPhone iOS 27.3.1 login-field check on production `stc tv`:
+  `type` failed on unlabeled `text_box` `e31` (422 `ELEMENT_NOT_FOUND`; no-ref
+  422 `NOT_INTERACTABLE`; wrapper `e29` 503 timeout once), while keyboard-tap
+  input entered Landline/Baity 5G `114449876` and Mobile/Email
+  `qa.test@example.com` exactly. `{"kind":"keyboard"}` failed 422
+  `NOT_INTERACTABLE` in both modes; tapping keyboard `Done` at `(339.7,756.0)`
+  dismissed with value preserved. Field cleaned, no login submitted, detached
+  cleanly. Opened `INS-R16`/`INS-R17`; updated §8.1 and §11; evidence under
+  `target/device-setup/live-20261222b/evidence/ios-login/` (`SUMMARY.md`).
 - **2026-12-22 (iPhone iOS 27.3.1 update + Netflix re-attach validation):**
   imported `24C101` DDI assets from the generic `27B52` set for the updated
   iPhone; with master CI `521ac48` Windows artifact and `ios-060d1d9` products,
