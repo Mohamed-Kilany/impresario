@@ -17,10 +17,11 @@ It is deliberately small: Flutter plus the Dart SDK, no other dependencies.
 > fallback. Opt-in widget enrichment (INS-6.3) adds widget type, key and debug
 > source location to snapshot nodes. The visual fallback (INS-6.4) is not part
 > of this package. Android Layer B acceptance passed on a Galaxy A51 on
-> 2026-12-02 and Flutter web Layer A host-browser acceptance passed on
-> 2026-12-18; iOS Layer B acceptance remains pending (the installed release
-> build cannot be rebuilt). See `docs/FLUTTER.md` for the host-side endpoint
-> and forwarding settings.
+> 2026-12-02, iOS Layer B acceptance passed on the iPhone (iOS 27.3.1) on
+> 2026-12-23 using a disposable CI-built QA harness (the installed release
+> build was not rebuilt), and Flutter web Layer A host-browser acceptance
+> passed on 2026-12-18. See `docs/FLUTTER.md` for the host-side endpoint and
+> forwarding settings.
 
 ## Requirements
 
@@ -302,5 +303,7 @@ Repository CI runs the same commands in the `flutter` job on Flutter `3.47.5`.
   use `IMPRESARIO_FLUTTER_BRIDGE=host:port`.
 - The web target has no loopback bridge; use Layer A.
 - `include_system_ui` is reserved and currently a no-op.
-- On-device acceptance (Android/iOS/web) is pending; the package tests are
-  widget/unit tests, not hardware evidence.
+- On-device acceptance: Android Layer B passed 2026-12-02 and iOS Layer B
+  passed 2026-12-23 (disposable CI-built QA harness); Flutter web passed Layer
+  A host-browser acceptance on 2026-12-18 and has no Layer B bridge. The
+  package tests are widget/unit tests, not hardware evidence.

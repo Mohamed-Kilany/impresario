@@ -272,7 +272,7 @@ scheduler remain out of scope.
 | web / webOS / Tizen | Connector CDP viewport script; same-origin iframe nesting; cross-origin opaque | `Runtime.addBinding` push via `MutationObserver` and listeners; polling fallback | Tap/type/scroll/key/swipe, JS keys, hide keyboard | Fixture suites + LG webOS TV 2026-12-01/02, Samsung Tizen STC TV 2026-12-08 and 2026-12-20 (`/api/screenshot` returned `NO_SCREENSHOT` on 2026-12-17, valid PNG on 2026-12-20) |
 | Android / Android TV | UiAutomator viewport capture; `resource-id` → testid; Compose `testTagsAsResourceId` | Poll at `inspector.fps` | Tap/type/scroll/focus/Select/keyboard hide; D-pad | Galaxy A51 and Android TV 2026-11-15/16; Layer B A51 2026-12-02; switching Android TV 2026-12-13; CI-artifact TV pass with notifications/settings/activate 2026-12-20 |
 | iOS / tvOS | XCUITest runner viewport snapshot; device-first OS target (SpringBoard/PineBoard) | Fingerprint polling | D-pad/focus/Select, type (tvOS keyboard-focus fix #66), scroll, Home/System Settings | iPhone/tvOS 2026-11-15/16; Apple TV switching/settings 2026-12-13; CI-artifact device-first/launch/Settings pass 2026-12-20 |
-| Flutter | Layer A semantics / Layer B bridge / widget enrichment / visual fallback | Same as host platform | Same as host platform | Android A51 harness 2026-12-02; Flutter web Layer A host-browser 2026-12-18; iOS pending (INS-R1) |
+| Flutter | Layer A semantics / Layer B bridge / widget enrichment / visual fallback | Same as host platform | Same as host platform | Android A51 harness 2026-12-02; Flutter web Layer A host-browser 2026-12-18; iOS QA harness Layer B 2026-12-23 (INS-R1) |
 
 Known platform limits: Android WebView and Apple WKWebView devtools DOM bridges
 are not implemented (content appears only through the platform accessibility
@@ -323,7 +323,6 @@ Open items first; completed items are kept as one-line evidence records.
 
 | ID | Item | Status / next action |
 |---|---|---|
-| INS-R1 | Flutter acquisition: package, semantics, host adapter, enrichment, visual fallback | **Partial**: Layer A/B, widget enrichment and visual fallback are implemented; Android A51 Layer B + visual acceptance passed 2026-12-02; Flutter web Layer A host-browser acceptance (semantics, locator, wrapper tap, visual fallback, screenshot, detach) passed 2026-12-18 with CI artifact `c5646a4`. Remaining: iOS Layer B acceptance (release-only Doo build cannot be rebuilt; needs a QA build/harness); web has no Layer B bridge (`dart:io` no-op); web widget enrichment untested |
 | INS-R7 | Android WebView bridge and Apple WKWebView bridge | **Partial**: same-origin web iframe traversal is CI-verified; Android/Apple WebView content is only in the platform accessibility tree. Bridges not implemented |
 | INS-R11 | Appium Inspector baseline and full device benchmark | **Deferred**: no Appium/device baseline available; only the mock core benchmark exists. Run on real hardware when available |
 | INS-R13 | Owner review of `CLI.md`, `WEB.md`, `MCP.md`, `INSPECTOR.md` | **Deferred**: owner review |
@@ -331,6 +330,7 @@ Open items first; completed items are kept as one-line evidence records.
 | INS-R15 | Device-first sessions and cross-platform system actions | **Partial**: Android TV/Tizen pass 2026-12-21 on CI `d46b3c0` (incl. 10/10 live browser-shell on both; Tizen cross-app YouTube still failed at `0 debug` and recovered to `stc-tv`). Second 2026-12-21 pass on CI `ba4f5c7` Windows + Android APKs: Android phone (`192.168.93.76`) device-first attach, Home launcher, locator verify, `stub` launch, 10/10 live browser-shell, notifications/Settings and `stub` activate/clean detach; Tizen alias `stub-alt` re-attach succeeded on retry after 503 SDB `early eof`. PR #126 (merged `0047253`) enabled NISTP ECDH/AES-CTR for legacy webOS SSH; with its CI artifact, LG webOS (`192.168.93.35`) passed `device check`, `stub` attach 28 nodes/locator/114,827-byte PNG/10/10 live browser-shell, `/api/app` 409 -> `/api/attach` `stub-alt`/`stub` 200, and detached; real second app `browser` returned 503 with 0 CDP page targets. Apple TV API pass 2026-12-20 was blocked by expired profiles; the session and profiles were renewed 2026-12-21 (iOS profiles with stub expire `2026-12-28T12:46Z`, tvOS `12:45Z`), and Apple TV `appletv` then passed `device check`, device-first inspector attach (29 nodes rev 1, layer `a`, 1920x1080 PNG 2,871,357 bytes) and live browser-shell 10/10 (`testid=ic_logo` unique/visible/stable, 24 rows, no dialogs/errors) and detached cleanly. iPhone `192.168.93.14` remained unreachable before the 2026-12-22 pass; the iPhone was then re-paired at `192.168.93.21` and passed iOS/SpringBoard device-first attach, background/Home (245 nodes), STC TV follow foreground, Settings, notifications refusal (designed 503 `UNSUPPORTED_ACTION`), app ops, locators and live browser-shell 10/10 on production `stc tv` (`net.gadm.tv`, no stub) with master CI `521ac48` Windows artifact and `ios-aa5eb77` products, then detached cleanly; `netflix` (`com.netflix.Netflix`) is not installed so Netflix was not tested. On 2026-12-22 the master CI `75d450a` artifact reproduced the same Tizen (`youtube` `0 debug`/SDB failures; `stc-tv` re-attach 503) and webOS (`browser` 503 with 0 CDP page targets; `stub-alt`/`stub` 200 and detach 200) results. Flutter web Layer A host-browser live URL switch passed 2026-12-18 (CI `c5646a4`). Remaining: Tizen real cross-app re-attach and webOS real second-app content switch; iOS/SpringBoard is done (evidence `target/device-setup/live-20261222/evidence/ios-521ac48/`). After the 2026-12-22 iPhone update to iOS 27.3.1 (`24C101`, DDI `24C101` imported from `27B52` assets), production `stc tv` (`net.gadm.tv`) and newly installed Netflix (`com.netflix.Netflix`) passed device-first no-`--app` attach/Home/Settings/notifications refusal/app switching, `/api/attach` re-attach/switching between `stc-tv` and `netflix` (each producing a new session ID), device-first reattach, fresh `--app netflix`/`--app stc-tv` starts and live browser-shell 10/10 on STC TV, then detached cleanly; Netflix showed its real welcome/Sign In screen and was not signed in, so authenticated Netflix browsing/streaming is not claimed (evidence `target/device-setup/live-20261222b/evidence/ios-osupdate/`) |
 | INS-R16 | iOS inspector `type` on unlabeled editable fields | **Done** (2026-12-23, PR #138 `858c86e`, I-251). Found 2026-12-22/23 on iOS 27.3.1: the production STC TV login `text_box` `e31` (parent testid `jawwy.loginSignUp.usernameTextField`, empty identifier/label/title) failed `type` with 422 `ELEMENT_NOT_FOUND`, no-ref 422 `NOT_INTERACTABLE`, and wrapper `e29` 503 timeout once. Fix: captured frame/ancestor resolution plus `hasKeyboardFocus` focus probe and coordinate field-ref focus, without tapping/resolving the live editable element (`858c86e` removed the live element tap that still wedged the driver); non-editable wrapper refs and unfocused no-ref `type` fail fast with honest 422. CI `51282696528` and Apple Xcode `51282696588` passed; validated on the iPhone (iOS 27.3.1, production `net.gadm.tv`, no stub) with CI `858c86e` artifact/`ios-858c86e` products: focused ref/no-ref and unfocused ref `type` all returned 200 and wrote synthetic markers, wrapper/unfocused probes returned 422 quickly, clear+keyboard hide worked, clean detach. Evidence: `target/device-setup/live-20261223/evidence/ios-keyboard-fix-final/` (ignored); §8.1/§11 |
 | INS-R17 | iOS inspector `keyboard` dismiss action on screens that do not dismiss on an outside tap | **Done** (2026-12-23, PR #138 `858c86e`, I-251). Found 2026-12-22/23 on iOS 27.3.1: `POST /api/input {"kind":"keyboard"}` returned 422 `NOT_INTERACTABLE` when the STC TV login screen ignored the outside tap while the keyboard `Done` key tap worked. Fix: iOS keyboard visibility is derived from live `app.keyboards`, and hide waits after the outside tap then taps at most one allowlisted `Done`/`Hide keyboard` key (never Return/Go/Search/Send/Next, I-203); idempotent hide returns 200 when already hidden. CI `51282696528` and Apple Xcode `51282696588` passed; validated on device: `keyboard` returned 200 in 10.8 s (keyboard hidden, field value preserved, stayed hidden), idempotent hide 200 in 0.76 s, cleanup stayed hidden, clean detach. Evidence: `target/device-setup/live-20261223/evidence/ios-keyboard-fix-final/` (ignored); §8.1/§11 |
+| INS-R1 | Flutter acquisition: package, semantics, host adapter, enrichment, visual fallback | **Done 2026-12-23** (temporary CI Flutter QA harness; iOS Layer B). Layer A/B, widget enrichment and visual fallback are implemented; Android A51 Layer B + visual acceptance passed 2026-12-02; Flutter web Layer A host-browser acceptance (semantics, locator, wrapper tap, visual fallback, screenshot, detach) passed 2026-12-18 with CI artifact `c5646a4`. iOS Layer B acceptance passed 2026-12-23 on the iPhone (iOS 27.3.1) with the CI `591b500` Windows artifact, signing `ios-523d45d`, products `ios-858c86e` and a disposable Flutter 3.47.5 QA harness (CI run `51325249088`, temporary branch, removed after the pass): Layer B attached (`bridge_endpoint: 192.168.93.21:7313`, 11 nodes rev 1), `testid=counter.increment`/`counter.value` resolved/verified unique+visible+stable, wrapper tap-by-ref `e6` changed `Count: 0` -> `Count: 1`, `visual.open` reached the `ExcludeSemantics` page (text absent from tree), `POST /api/visual/region` returned `region=0.2436,0.4028,0.5128,0.2607` (`fragile: true`, `tree_available: true`, 4 overlaps), `/api/screenshot` returned a 1170x2532 PNG (388,766 bytes), detach 200, fresh inspector attach on Layer B (new session), app terminate -> Layer A, same-process `/api/attach` returned a new Layer B session, final detach 200. Recorded limitations: one-pass signing of the nested Flutter frameworks produced an invalid outer seal (`0xe8008017`) and was worked around with the existing two-pass signing path; same-process reattach/fresh attach over the still-running packaged QA app stalled in package installation and was recovered by `app uninstall` + fresh `app install` followed by terminating the app before the next `/api/attach`. Web has no Layer B bridge (`dart:io` no-op); web widget enrichment untested. Evidence: `target/device-setup/live-20261223/evidence/ios-layerb/` (`SUMMARY.md`) |
 | INS-R2 | Shared sessions, leases, scheduler preemption | **Done** for file leases: `readonly`/`exclusive`/`block_run`, HTTP 409 `LEASE_READONLY`, status/SPA surfacing. Shared device sessions/resident scheduler out of scope |
 | INS-R3 | In-page push binding instead of polling | **Done**: ES5 `MutationObserver` + listeners → `Runtime.addBinding`; connector `Watch` long-poll; polling fallback |
 | INS-R4 | Runner execution of canonical `LOCATOR` cells | **Done**: web/webOS/Tizen connector rewrite to unique CSS; Android/Apple master-side snapshot + `NODE_REF` with revision validation; hardware-accepted Android, tvOS execution awaits profile renewal |
@@ -343,6 +343,47 @@ Open items first; completed items are kept as one-line evidence records.
 
 ### 8.1 Device evidence kept for acceptance
 
+- **iOS Flutter Layer B acceptance (2026-12-23, iOS 27.3.1, temporary CI QA
+  harness):** iPhone UDID `00008101-0016506A0CD0001E` (`iPhone13,2`) at
+  `192.168.93.21`, iOS 27.3.1 (`24C101`); downloaded CI `591b500` Windows
+  artifact (`impresario.exe` SHA256
+  `7D125E33D7B5ECF446123C54850A589274B6075D20720EECFCF99DBF32BC3EA2`,
+  connector `2D87A01DF2EA7C815E280B47CADEFBCB0BEC2442AAF7C688F91BBBDCAE109BC8`),
+  signing `ios-523d45d`, products `ios-858c86e`; no local build. A disposable
+  Flutter 3.47.5 QA harness (`com.impresario.stub`, CI run `51325249088` on
+  `macos-15`, temporary branch `wip/flutter-ios-layerb-handoff`) was signed
+  with the existing two-pass path and installed (`app install` 6.1 s). One-pass
+  signing of the nested Flutter frameworks had produced an invalid outer
+  `CodeResources` seal (`0xe8008017`); the two-pass output passed local seal
+  checks. Inspector HTTP run (`IMPRESARIO_FLUTTER_BRIDGE=192.168.93.21:7313`,
+  token set, port 7333): attached Layer B (`layer: "b"`,
+  `bridge_endpoint: "192.168.93.21:7313"`, 11 nodes rev 1, session
+  `babc756a...`); `testid=counter.increment` resolve/verify count 1
+  unique/visible/stable; tap-by-ref wrapper `e6` `Count: 0` -> `Count: 1`
+  (rev 1 -> 2); `testid=counter.value` verify stable; tap-by-ref `e8`
+  (`visual.open`) reached `Visual fallback demo` (rev 4, 7 nodes) with the
+  `ExcludeSemantics` target text absent from the tree; region rectangle
+  `{x:95,y:340,w:200,h:220}` normalized to
+  `region=0.2436,0.4028,0.5128,0.2607` (`fragile: true`, `tree_available: true`,
+  4 overlaps); `GET /api/screenshot` returned image/png 1170x2532, 388,766
+  bytes (SHA256 `6d581ae...9a2c`), visually the real Flutter green target page;
+  detach 200 (`attached:false`, `nodes:0`). Reattach: a first `/api/attach`
+  after detach and a fresh inspector attach stalled installing the package over
+  the still-running QA app (client aborted after 120 s, status stayed cleanly
+  detached; recorded in `14-reattach-aborted-timeout.json`), then `app
+  uninstall` (1.57 s) and fresh `app install` (5.92 s) recovered installation.
+  Fresh inspector attached Layer B session `8277b989...` (11 nodes rev 1), then
+  `/api/app {"app":"impresario-layerb","op":"terminate"}` returned 200 (Layer A,
+  `app:null`, 96 nodes rev 2), same-process `/api/attach` returned Layer B
+  session `e0e91d6c...` (11 nodes rev 3) and final detach returned 200
+  (`attached:false`, `nodes:0`). `T3-R3` was not verified (the bridge connected
+  over LAN with no prompt because `com.impresario.stub` already had
+  local-network permission; permission reset/on-phone tap still needed);
+  `T3-R5`/`T3-R6` remain deferred (no FairPlay asset/certificate or streaming
+  credentials; not attempted). Cleanup: inspector stopped, port 7333 closed,
+  no `impresario` processes, disposable harness uninstalled, `device check`
+  exit 0. Evidence: `target/device-setup/live-20261223/evidence/ios-layerb/`
+  (ignored, `SUMMARY.md`, JSON/PNG/logs).
 - **iOS keyboard input fix validation (2026-12-23, iOS 27.3.1, production STC
   TV, no stub):** iPhone UDID `00008101-0016506A0CD0001E` at
   `192.168.93.21`; CI run `51282696528` at `858c86e` Windows artifact
@@ -955,6 +996,32 @@ are historical references, not a second spec.
 
 ## 11. Current state (last updated 2026-12-23)
 
+- **iOS Flutter Layer B acceptance and INS-R1 closed (2026-12-23, temporary
+  CI QA harness):** on the iPhone (`192.168.93.21`, iOS 27.3.1 `24C101`), the
+  downloaded CI `591b500` Windows artifact with signing `ios-523d45d` and
+  products `ios-858c86e` attached a disposable Flutter 3.47.5 QA harness
+  (CI run `51325249088`, temporary branch) on Layer B (`bridge_endpoint:
+  192.168.93.21:7313`, 11 nodes rev 1) through the inspector HTTP API only.
+  `testid=counter.increment`/`counter.value` passed locator resolve/verify
+  (unique/visible/stable); tap-by-ref `e6` changed `Count: 0` -> `Count: 1`;
+  `visual.open` reached the `ExcludeSemantics` page with target text absent
+  from the tree; `/api/visual/region` returned
+  `region=0.2436,0.4028,0.5128,0.2607` (`fragile: true`, `tree_available:
+  true`, 4 overlaps); `/api/screenshot` returned a 1170x2532 PNG (388,766
+  bytes); detach returned 200. A fresh inspector attached Layer B (new
+  session), terminating the app returned Layer A, same-process `/api/attach`
+  produced a new Layer B session and final detach returned 200. Recorded
+  limitations: one-pass signing of the nested Flutter frameworks gave an
+  invalid outer seal (`0xe8008017`), worked around with the existing two-pass
+  signing path; reattach while the packaged QA app was still running stalled
+  package installation until `app uninstall` + fresh `app install` and
+  terminating the app first. `T3-R3` still needs a permission reset and
+  on-phone tap (the LAN bridge produced no prompt because permission was
+  already granted), and `T3-R5`/`T3-R6` still lack FairPlay material and
+  streaming credentials. Disposable harness uninstalled; inspector stopped,
+  port 7333 closed, `device check` exit 0. Evidence:
+  `target/device-setup/live-20261223/evidence/ios-layerb/` (ignored,
+  `SUMMARY.md`).
 - **iOS inspector keyboard fix validated (2026-12-23, PR #138 `858c86e`,
   production STC TV, no stub):** with the CI `51282696528` Windows artifact
   (SHA256 `7D125E...3EA2`, connector `2D87A0...09BC8`), signing `ios-523d45d`
@@ -1337,7 +1404,8 @@ are historical references, not a second spec.
 - **Sequencing:** `REMAINING-TASKS.md` is blocked on hardware/credentials/owner
   input; pick up the remaining RD-7 / INS-R15 device checks (Tizen real
   cross-app re-attach, webOS real second-app content switch) plus
-  INS-R1/R7/R11/R13/R15. RD-6 is done; INS-R16/INS-R17 are closed by PR #138
+  INS-R7/R11/R13/R15. RD-6 is done, INS-R1 is closed by the 2026-12-23 iOS
+  Flutter Layer B acceptance, and INS-R16/INS-R17 are closed by PR #138
   (2026-12-23); Tizen/Android TV/Android phone/LG webOS/Apple TV live
   browser-shell passes, the Android phone/Tizen/webOS evidence, the Apple
   renewal and Flutter web Layer A host-browser acceptance are recorded above.
@@ -1345,6 +1413,21 @@ are historical references, not a second spec.
 
 ## 12. Change log
 
+- **2026-12-23 (iOS Flutter Layer B acceptance, INS-R1 closed):** recorded the
+  iPhone iOS 27.3.1 acceptance using the CI `591b500` Windows artifact,
+  signing `ios-523d45d`, `ios-858c86e` products and a disposable Flutter 3.47.5
+  QA harness (CI `51325249088`, temporary branch). Layer B attach (bridge
+  `192.168.93.21:7313`, 11 nodes rev 1), locator resolve/verify, tap-by-ref
+  `Count: 0` -> `Count: 1`, visual-fallback page (`ExcludeSemantics` text
+  absent), fragile region `region=0.2436,0.4028,0.5128,0.2607`, 1170x2532 PNG
+  screenshot, detach, fresh Layer B attach, app terminate -> Layer A,
+  same-process Layer B reattach and final detach passed. Recorded the
+  one-pass nested-framework seal mismatch (two-pass signing worked around it)
+  and the reattach package-install stall over the running QA app (recovered by
+  uninstall/reinstall and terminating the app first). `T3-R3`/`T3-R5`/`T3-R6`
+  remain deferred/unrun. Harness uninstalled, inspector stopped, port 7333
+  closed. Updated §8 INS-R1, §8.1 and §11; evidence under
+  `target/device-setup/live-20261223/evidence/ios-layerb/` (`SUMMARY.md`).
 - **2026-12-23 (iOS keyboard focus/dismiss fix, INS-R16/INS-R17 closed,
   I-251):** PR #138 (`6f5e7df`, `858c86e`) hardened iOS keyboard focus,
   clearing and dismissal in `AppleKeyboardInput`/`XCUIDriver` and removed the

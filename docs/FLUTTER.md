@@ -7,7 +7,7 @@ still missing.
 | Layer | What it uses | Status |
 |---|---|---|
 | A — semantics tree | The platform accessibility tree (`AccessibilityNodeInfo`, iOS accessibility, Flutter web `flt-semantics`) | Wired into the inspector; detection, web placeholder activation and `FLUTTER_SEMANTICS_OFF` diagnosis are implemented; Flutter web Layer A host-browser acceptance passed 2026-12-18 |
-| B — in-app snapshot | The `impresario_flutter` package (`ext.impresario.snapshot` or a loopback bridge) | Package, example, tests and the Rust host adapter (INS-6.2) are implemented; Android acceptance passed 2026-12-02; iOS pending; web has no Layer B bridge (`dart:io` is unavailable) |
+| B — in-app snapshot | The `impresario_flutter` package (`ext.impresario.snapshot` or a loopback bridge) | Package, example, tests and the Rust host adapter (INS-6.2) are implemented; Android acceptance passed 2026-12-02; iOS acceptance passed 2026-12-23 (disposable QA harness); web has no Layer B bridge (`dart:io` is unavailable) |
 | C — widget inspector | In-package `WidgetInspectorService`/`RenderObject.debugSemantics` (INS-6.3), no host VM-service client | Implemented as opt-in snapshot enrichment; debug/profile only |
 
 The package lives at `sdk/flutter/impresario_flutter`. Its README is the API
@@ -255,8 +255,8 @@ device pixels was still the `1f` default and taps landed at the logical values.
 Layer A capture supplies a ratio, with JVM tests; CI run `46879084323` passed
 all nine jobs and the aggregate gate. The Honor `.55` device still freezes the
 agent (PowerGenie) and its `--app` launch crashes UiAutomation, so acceptance
-used the A51. iOS Layer B remains untested; web has no Layer B bridge
-(`dart:io` is unavailable in a browser).
+used the A51. iOS Layer B acceptance passed 2026-12-23 (see below); web has
+no Layer B bridge (`dart:io` is unavailable in a browser).
 
 ### iOS and tvOS
 
@@ -265,6 +265,34 @@ socket. There is no VM service in release, so use the bridge for release QA
 builds. The host cannot create an arbitrary TCP forward to iOS/tvOS, so set
 `IMPRESARIO_FLUTTER_BRIDGE` to a host-reachable endpoint (simulator loopback or
 a manually forwarded port). Layer A works for semantics-only apps.
+
+#### Hardware acceptance (iOS, 2026-12-23)
+
+Layer B and visual fallback passed end-to-end on the iPhone (`iPhone13,2`, iOS
+27.3.1 `24C101`, `192.168.93.21`) with the CI `591b500` Windows artifact,
+signing `ios-523d45d`, `ios-858c86e` products and a disposable Flutter 3.47.5
+QA harness built by temporary CI run `51325249088` (temporary branch, harness
+removed after the pass; the installed release Doo build was not rebuilt). The
+harness kept the package bridge on loopback `127.0.0.1:7312` and used a
+temporary device-side relay on LAN port `7313` to the loopback bridge with a
+bridge token; the inspector was pointed at `192.168.93.21:7313`. Results:
+attached Layer B with 11 nodes rev 1, `testid=counter.increment` and
+`testid=counter.value` resolved/verified unique+visible+stable, tap-by-ref
+`e6` changed `Count: 0` -> `Count: 1`, `visual.open` reached the
+`ExcludeSemantics` page with its text absent from the tree, the region
+`{x:95,y:340,w:200,h:220}` normalized to
+`region=0.2436,0.4028,0.5128,0.2607` (`fragile: true`, `tree_available: true`,
+4 overlaps), `/api/screenshot` returned a 1170x2532 PNG (388,766 bytes), and
+detach returned 200. A fresh inspector then attached Layer B to a new session;
+after terminating the app (Layer A, 96 nodes), same-process `/api/attach`
+returned a new Layer B session and final detach returned 200. Recorded
+limitations: one-pass signing of the nested Flutter frameworks produced an
+invalid outer seal (`0xe8008017`; the existing two-pass signing path produced
+the installable bundle), and a reattach while the packaged QA app was still
+running stalled package installation until uninstall/reinstall and terminating
+the app first. Evidence:
+`target/device-setup/live-20261223/evidence/ios-layerb/` (ignored,
+`SUMMARY.md`).
 
 ### Web
 
@@ -373,15 +401,16 @@ above). Flutter web Layer A (semantics, locator, wrapper tap, visual fallback,
 screenshot and detach) passed host-browser acceptance on 2026-12-18 with the
 CI Windows artifact `50350883068` at `c5646a4` and a local Flutter 3.47.5
 release web build; web Layer B is not applicable (`dart:io` is unavailable).
-iOS Layer B and widget enrichment, and web widget enrichment, remain untested;
-no physical-device result is claimed for those paths.
+iOS Layer B acceptance passed 2026-12-23 on the iPhone with the temporary QA
+harness above; widget enrichment and web widget enrichment remain untested on
+device; no physical-device result is claimed for those paths.
 
 ## Remaining work
 
 | Item | Status |
 |---|---|
-| INS-6.2 host adapter + normalizer | Implemented; Android acceptance passed on the A51; Flutter web Layer A host-browser acceptance passed 2026-12-18; iOS pending; web Layer B is not applicable |
+| INS-6.2 host adapter + normalizer | Implemented; Android acceptance passed on the A51; Flutter web Layer A host-browser acceptance passed 2026-12-18; iOS Layer B acceptance passed 2026-12-23; web Layer B is not applicable |
 | INS-6.3 widget-inspector enrichment | Implemented in-package (opt-in, debug/profile); `ElevatedButton` and the source location were observed on the A51 |
 | INS-6.4 visual fallback | Implemented template-only (normalized `region=` via `/api/visual/region` and MCP); Android acceptance passed on the A51; Flutter web host-browser visual fallback passed 2026-12-18 |
-| On-device Layer B acceptance (Android/iOS/web) | Android passed 2026-12-02; iOS pending; web has no Layer B bridge (Layer A host-browser acceptance passed 2026-12-18) |
+| On-device Layer B acceptance (Android/iOS/web) | Android passed 2026-12-02; iOS passed 2026-12-23 with a disposable QA harness; web has no Layer B bridge (Layer A host-browser acceptance passed 2026-12-18) |
 | Host UI hint for the active layer and bridge endpoint | Implemented (host/mock UI): `/api/status` exposes `bridge_endpoint` when resolved; the device card and Session tab show the active layer and endpoint. Covered by the Rust endpoint unit test and `flutter-bridge.spec.mjs` against the mock API; no device acceptance is claimed |
