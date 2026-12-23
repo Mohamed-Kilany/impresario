@@ -3083,7 +3083,40 @@ function renderComposerRowState() {
 	else if (composerPlatform()) columnState.textContent = "No matching column yet.";
 	else columnState.textContent = "Choose a platform or column.";
 }
+function renderComposerProgress() {
+	const list = byId("composer-progress");
+	if (!list) return;
+	const composer = composerState();
+	const elementDone = Boolean(composer.locator.trim());
+	const rowDone = composer.rowMode === "new" ? Boolean(composer.row.trim()) : Boolean(findScenePiece(composer.row));
+	const columnDone = Boolean(findSceneColumn(composer.column));
+	const complete = {
+		element: elementDone,
+		row: rowDone,
+		column: columnDone,
+		review: Boolean(state.edit)
+	};
+	let current = "element";
+	if (elementDone) current = "row";
+	if (elementDone && rowDone) current = "column";
+	if (elementDone && rowDone && columnDone) current = "review";
+	for (const step of list.querySelectorAll("[data-progress-step]")) {
+		const key = step.dataset.progressStep || "";
+		const active = key === current;
+		const done = Boolean(complete[key]);
+		step.classList.toggle("is-current", active);
+		step.classList.toggle("is-complete", done && !active);
+		if (active) step.setAttribute("aria-current", "step");
+		else step.removeAttribute("aria-current");
+	}
+	for (const section of byId("composer").querySelectorAll("[data-composer-step]")) {
+		const key = section.dataset.composerStep || "";
+		section.classList.toggle("is-current", key === current);
+		section.classList.toggle("is-complete", Boolean(complete[key]) && key !== current);
+	}
+}
 function renderComposerActions() {
+	renderComposerProgress();
 	const preview = byId("composer-preview");
 	if (!preview) return;
 	const commit = byId("composer-commit");
