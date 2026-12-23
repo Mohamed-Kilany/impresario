@@ -227,8 +227,32 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-22)
+## Current state (last updated 2026-12-23)
 
+- **STC TV login input + keyboard dismissal check (2026-12-22/23, iOS
+  27.3.1, production, no stub):** driven only through the inspector HTTP API
+  on the iPhone (`192.168.93.21`), with CI `521ac48` Windows artifact (SHA256
+  `F907357279BFE464DFB8447F7BEE612DAACA5CD76FDAE540B2761A5FD5F97F9C`),
+  signing `ios-523d45d` and products `ios-060d1d9`. `type` on the login
+  `text_box` `e31` (empty identifier/label/title; parent
+  `jawwy.loginSignUp.usernameTextField`) returned 422 `ELEMENT_NOT_FOUND`;
+  no-ref `type` returned 422 `NOT_INTERACTABLE` (`no inspector node is
+  focused`); wrapper ref `e29` returned 503 `input action timed out` once;
+  value unchanged (`INS-R16`). Inspector coordinate taps on the visible
+  on-screen keyboard entered Landline/Baity 5G `114449876` and Mobile/Email
+  `qa.test@example.com`; snapshots matched both values exactly.
+  `POST /api/input {"kind":"keyboard"}` returned 422 `NOT_INTERACTABLE` in both
+  modes (keyboard stayed; `INS-R17`), while tapping the keyboard `Done` key
+  centre `(339.7,756.0)` returned 200, dismissed the keyboard (nodes 105 ->
+  43) and preserved the value. Field cleared, keyboard dismissed, final screen
+  empty Mobile/Email login, Login never tapped, clean detach, inspector
+  stopped, port 7333 closed, no `impresario` processes. The idle phone went
+  offline mid-run and was woken by the user; after detach, `/api/attach`
+  created a new session (`89446afb...`) and the email test was repeated
+  cleanly. An early AutoFill bar mis-tap was cleared; its stored suggestion
+  was not used or recorded and affected intermediate captures were removed.
+  Evidence: `target/device-setup/live-20261222b/evidence/ios-login/`
+  (`SUMMARY.md`).
 - **iPhone iOS 27.3.1 update and Netflix re-attach validation (2026-12-22):**
   the iPhone (UDID `00008101-0016506A0CD0001E`, iPhone13,2) was updated to iOS
   27.3.1 (`24C101`). The missing `24C101` DDI assets were imported from the
@@ -1003,7 +1027,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   and webOS second app open. The only intentionally untracked file remains
   `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
-  `INSPECTOR.md` (INS-R1/R7/R11/R13/R15; `RD-7` done). INS-R15 still needs
+  `INSPECTOR.md` (INS-R1/R7/R11/R13/R15/R16/R17; `RD-7` done). `INS-R16` is the
+  iOS `type` gap on the unlabeled STC TV login `text_box`; `INS-R17` is the iOS
+  `keyboard` dismiss action failing when the app ignores the outside tap
+  (keyboard `Done` tap worked). INS-R15 still needs
   Tizen real cross-app re-attach (YouTube closes at `0 debug`; alias re-attach
   passes after an SDB retry; reproduced 2026-12-22 on `75d450a`), and a real
   second webOS app content switch (`stub-alt` re-attach passes; `browser` had 0
@@ -1032,9 +1059,12 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   check` twice but still failed YouTube (`device closed 'shell:0 debug
   9Ur5IzDKqV.TizenYouTube' before OKAY`, plus SDB auth eof/10054) and `stc-tv`
   re-attach (`os error 10054`), so real cross-app re-attach remains open.
-- **Next:** finish the remaining INS-R15 checks when the devices are
-  reachable: Tizen real cross-app re-attach (`youtube` `0 debug` channel or
-  `browser`/`netflix`) and webOS real second-app content switch. On the iPhone,
+- **Next:** fix `INS-R16` (iOS `type` on unlabeled editable fields) and
+  `INS-R17` (iOS `keyboard` dismiss fallback on screens that ignore an outside
+  tap) with CI + device revalidation; finish the remaining INS-R15 checks when
+  the devices are reachable: Tizen real cross-app re-attach (`youtube` `0
+  debug` channel or `browser`/`netflix`) and webOS real second-app content
+  switch. On the iPhone,
   Netflix (`com.netflix.Netflix`) is installed and launches to its real
   welcome/Sign In screen but was not signed in, so authenticated Netflix
   browsing/streaming (T3-R6) remains blocked on account credentials/content;
