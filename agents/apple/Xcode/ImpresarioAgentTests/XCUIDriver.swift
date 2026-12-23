@@ -1542,12 +1542,33 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         return best?.element
     }
 
+    #if !os(tvOS)
+    private func inspectorFramesMatch(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
+        guard !lhs.isEmpty, !rhs.isEmpty else { return false }
+        let tolerance: CGFloat = 2
+        return abs(lhs.minX - rhs.minX) <= tolerance
+            && abs(lhs.minY - rhs.minY) <= tolerance
+            && abs(lhs.width - rhs.width) <= tolerance
+            && abs(lhs.height - rhs.height) <= tolerance
+    }
+    #endif
+
     private func inspectorTap(nodeId: UInt64, x: Double, y: Double) throws {
         #if os(tvOS)
         throw AgentError.unsupportedAction(
             "the inspector cannot tap on tvos (no touch input); use the key action"
         )
         #else
+        if let handle = inspectorHandles[nodeId],
+           Self.editableTypes.contains(handle.type),
+           !handle.frame.isEmpty {
+            // Tap editable fields by their captured point. Resolving an
+            // unlabeled field through its wrapper and sending the live
+            // element a tap while the keyboard was up wedged the XCTest main
+            // thread past the master's input budget (INS-R16 validation).
+            try tapScreen(CGPoint(x: handle.frame.midX, y: handle.frame.midY))
+            return
+        }
         if let element = inspectorElement(nodeId), element.exists, element.isHittable {
             let (ok, _): (Bool, NSString?) = onMain {
                 var error: NSString?
@@ -1643,12 +1664,12 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                     "the inspector node is not editable (element type \(handle.type.rawValue))"
                 )
             }
+            #if os(tvOS)
             guard let found = inspectorElement(handle), found.exists else {
                 throw AgentError.elementNotFound("the inspector node no longer exists")
             }
             element = found
             try ensureEditable(element)
-            #if os(tvOS)
             // tvOS has no touch input: mirror the run path (spec 12.3, I-198).
             // Focus the field with the D-pad only when no session or history
             // chooser is on screen; the shared preparation below presses
@@ -1662,19 +1683,35 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                 }
             }
             #else
-            // Focus the field exactly like the run path does. XCUITest types
-            // into the key window's focused responder; calling `typeText` on
-            // an unfocused field waits for the keyboard session and made the
-            // inspector request time out (I-198).
-            let (ok, error): (Bool, NSString?) = onMain {
-                var error: NSString?
-                let ok = IMPXCUShim.tap(element, error: &error)
-                return (ok, error)
+            // Stay off live element queries for the editable field itself.
+            // Resolving the unlabeled STC TV login field through its wrapper
+            // and tapping/typing through that proxy wedged the XCTest main
+            // thread past the input budget (INS-R16). If the field already
+            // owns keyboard focus, use it directly; otherwise tap its
+            // captured frame by coordinate and resolve the same
+            // keyboard-focused editable the no-ref path uses.
+            guard !handle.frame.isEmpty else {
+                throw AgentError.elementNotFound("the inspector node no longer exists")
             }
-            guard ok else {
-                throw AgentError.notInteractable(
-                    "the inspector field did not take focus: \(message(error))"
-                )
+            let focusedBefore = keyboardFocusedEditable(in: app)
+            if let focused = focusedBefore,
+               inspectorFramesMatch(focused.frame, handle.frame) {
+                element = focused
+            } else {
+                try tapScreen(CGPoint(x: handle.frame.midX, y: handle.frame.midY))
+                guard let focused = waitForKeyboardFocusedEditable(in: app, timeout: 2.0) else {
+                    throw AgentError.notInteractable(
+                        "the inspector field did not take keyboard focus"
+                    )
+                }
+                if let previous = focusedBefore,
+                   inspectorFramesMatch(focused.frame, previous.frame),
+                   !inspectorFramesMatch(focused.frame, handle.frame) {
+                    throw AgentError.notInteractable(
+                        "the inspector field did not take keyboard focus"
+                    )
+                }
+                element = focused
             }
             #endif
         } else {
@@ -1756,6 +1793,22 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         }
         return nil
     }
+
+    #if !os(tvOS)
+    private func waitForKeyboardFocusedEditable(
+        in app: XCUIApplication,
+        timeout: TimeInterval
+    ) -> XCUIElement? {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if let focused = keyboardFocusedEditable(in: app) {
+                return focused
+            }
+            if Date() >= deadline { return nil }
+            Thread.sleep(forTimeInterval: 0.15)
+        } while true
+    }
+    #endif
 
     #if os(tvOS)
 
