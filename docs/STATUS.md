@@ -54,11 +54,12 @@ unrun checks stay `unverifiable`/not claimed.
   second app `browser` content switch (still 503 `expected exactly one page
   target, found 0`; `stub-alt`/`stub` re-attach 200 and detach 200 on
   2026-12-22). Inspector backlog: `INS-R1` (iOS Layer B), `INS-R7` (native
-  WebView bridges), `INS-R11`, `INS-R13`, `INS-R16` (iOS `type` on unlabeled
-  editable login `text_box`: 422 `ELEMENT_NOT_FOUND`/`NOT_INTERACTABLE`;
-  coordinate keyboard taps worked) and `INS-R17` (`keyboard` dismiss action
-  returns 422 when the app ignores the outside tap; keyboard `Done` tap works);
-  `RD-7` is done, see `INSPECTOR.md` §7-§8.
+  WebView bridges), `INS-R11` and `INS-R13`; `INS-R16`/`INS-R17` closed on
+  2026-12-23 with PR #138 (`858c86e`: CI `51282696528`, Apple Xcode
+  `51282696588`) after production STC TV login-screen validation on the iPhone
+  (`type` by field ref/no-ref and `keyboard` hide returned 200 and worked;
+  unfocused/wrapper probes returned honest 422); `RD-7` is done, see
+  `INSPECTOR.md` §7-§8.
 - **Other deferred/open items:** `T2-R4` (clean-VM), `T3-R3` (iOS local-network
   prompt), `T3-R5` (FairPlay/DRM asset), `T3-R6` (streaming journey),
   `T3-R7` (four-device matrix), `T3-R8` (Android USB), `T3-R9` (managed
@@ -70,6 +71,53 @@ unrun checks stay `unverifiable`/not claimed.
   closed; the Rust advisory audit and full editor npm audit run in CI.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
+
+## iOS keyboard input fix validation (2026-12-23)
+
+The iPhone (UDID `00008101-0016506A0CD0001E`, iPhone13,2, iOS 27.3.1 `24C101`,
+`192.168.93.21`) on production `stc tv` (`net.gadm.tv`, no stub) was validated
+through the inspector HTTP API only with the CI run `51282696528` at `858c86e`
+Windows artifact (`impresario.exe` SHA256
+`7D125E33D7B5ECF446123C54850A589274B6075D20720EECFCF99DBF32BC3EA2`,
+`impresario-connector.exe` SHA256
+`2D87A01DF2EA7C815E280B47CADEFBCB0BEC2442AAF7C688F91BBBDCAE109BC8`), signing
+`ios-523d45d` and Apple Xcode run `51282696588` products imported as
+`ios-858c86e`; no local build. PR CI `51282696528` passed all jobs plus the
+aggregate and Apple Xcode `51282696588` passed. `device check iphone --plain`
+passed (`device-check.txt`). Device-first inspector (`--device iphone`, no
+`--app`, port 7333) attached on attempt 2 (attempt 1 hit transient snapshot
+acquisition timeout/gRPC unavailable) to session
+`bddbe4bc-b76f-4987-87dc-20e9bb6c9f3a` on the production STC TV login screen;
+driven only through the inspector HTTP API with synthetic `x`/`y`/`z` markers.
+
+The final A-I probe suite (`probe-log.txt`, `probe-console.txt`) passed:
+
+- A) unfocused no-ref `type` -> 422 `NOT_INTERACTABLE` in 1.58 s;
+- B) unfocused parent wrapper ref `e29` `type` -> 422 `NOT_INTERACTABLE` in
+  0.67 s;
+- C) field ref `e31` `tap` -> 200 in 2.12 s, keyboard visible, 104 nodes;
+- D) focused field-ref `type x` -> 200 in 2.47 s, marker `x` written;
+- E) no-ref `type y` while focused -> 200 in 1.60 s, value `xy`;
+- F) `{"kind":"keyboard"}` -> 200 in 10.84 s, keyboard hidden, value preserved,
+  43 nodes, stayed hidden;
+- G) idempotent `keyboard` -> 200 in 0.76 s, unchanged;
+- H) unfocused field-ref `type z` -> 200 in 3.85 s, synthetic marker length 3
+  (inserted at the midpoint-tap caret), keyboard visible;
+- I) wrapper ref `e30` while focused -> 422 `NOT_INTERACTABLE` in 0.65 s,
+  value preserved.
+
+After `type`, snapshots transiently omitted the keyboard for about 1.1 s before
+it settled visible; the probe suite uses snapshot polling and never hung. An
+earlier fixed-sleep run and an over-specific marker-order assertion are kept in
+ignored attempt subdirectories, recorded in the evidence summary. Cleanup
+(right-edge tap, three delete taps, `Done` tap; all 200) left the field empty
+and the keyboard hidden; detach returned HTTP 200 (`attached:false`), the
+inspector was stopped, port 7333 closed and no `impresario` processes remained.
+No credentials were present in the environment, so production login restoration
+was not attempted and the device remains on the empty production STC TV login
+screen; authenticated state is not claimed. Evidence:
+`target/device-setup/live-20261223/evidence/ios-keyboard-fix-final/` (ignored,
+`SUMMARY.md`).
 
 ## STC TV login input + keyboard dismissal (2026-12-22/23)
 
@@ -95,7 +143,8 @@ mid-run; after wake, detach + `/api/attach` (new session `89446afb...`, HTTP
 200) repeated the email test cleanly. Evidence (including the AutoFill mis-tap
 and removed intermediate captures note):
 `target/device-setup/live-20261222b/evidence/ios-login/` (`SUMMARY.md`).
-Opened `INS-R16`/`INS-R17` in `INSPECTOR.md`; no code fix yet.
+Opened `INS-R16`/`INS-R17` in `INSPECTOR.md`; both closed by the 2026-12-23
+keyboard fix validation section above.
 
 ## iPhone iOS 27.3.1 update and Netflix re-attach (2026-12-22)
 

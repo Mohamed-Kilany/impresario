@@ -52,10 +52,12 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     /// Proxies used only for the foreground probe; keeping them alive avoids
     /// recreating a proxy on every polled frame (I-230).
     private var captureProxies: [String: XCUIApplication] = [:]
-    /// Set after a successful type: tvOS owns D-pad focus while its keyboard
-    /// session is up. `XCUIApplication.keyboards` is the preferred probe, but
-    /// the full-screen tvOS keyboard is not guaranteed to appear in the app's
-    /// accessibility tree, so remember that we opened a session.
+    /// Set after a successful tvOS type: tvOS owns D-pad focus while its
+    /// keyboard session is up. `XCUIApplication.keyboards` is the preferred
+    /// probe, but the full-screen tvOS keyboard is not guaranteed to appear in
+    /// the app's accessibility tree, so remember that we opened a session.
+    /// iOS derives keyboard visibility from live `app.keyboards` evidence
+    /// instead; a sticky flag outlived keyboards that auto-dismissed.
     private var typedIntoField = false
     /// When a tvOS Select was last sent through the remote. Text-entry
     /// preparation uses this to wait out the chooser/keyboard animation.
@@ -80,6 +82,17 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     /// `isVisible` used to query `app.windows` again (I-198).
     private var cachedWindowFrame: CGRect?
 
+    /// An ancestor's accessibility identity, kept with a node handle so an
+    /// unlabeled descendant can be resolved through its parent wrapper (the
+    /// STC TV login field is a bare `text_box` under a test-id wrapper).
+    private struct InspectorIdentity {
+        var identifier: String
+        var label: String
+        var title: String
+        var type: XCUIElement.ElementType
+        var frame: CGRect
+    }
+
     /// What the inspector keeps about a node so a later input can resolve the
     /// element with one query.
     private struct InspectorHandle {
@@ -88,6 +101,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         var title: String
         var type: XCUIElement.ElementType
         var frame = CGRect.zero
+        var ancestor: InspectorIdentity? = nil
     }
 
     // ------------------------------------------------------------------
@@ -431,9 +445,6 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             // The chooser can be up before a whole-field rewrite; prepare it
             // even when the caller already pressed Select.
             let target = try prepareTvTextEntry(element)
-            #else
-            let target = element
-            #endif
             try onMain {
                 // XCUITest has no "clear" API: press delete once per character.
                 // The executor rewrites the whole field (I-87) and passes the
@@ -449,7 +460,72 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                 }
                 typedIntoField = true
             }
+            #else
+            // iOS can expose a masked secure value, a keyboard placeholder as
+            // the value, or a field whose caret was not at the end. Send an
+            // UTF-16-counted delete sequence, then drain any remainder in a
+            // bounded number of passes; fail cleanly instead of typing the
+            // rewrite on top of stale content.
+            let target = element
+            let maxPasses = 3
+            for _ in 0..<maxPasses {
+                let state = readTextFieldClearState(of: target, fallback: currentText)
+                if state.isEmpty { return }
+                let deletes = String(
+                    repeating: XCUIKeyboardKey.delete.rawValue,
+                    count: state.deleteCount
+                )
+                try onMain {
+                    var error: NSString?
+                    guard IMPXCUShim.type(deletes, into: target, error: &error) else {
+                        throw AgentError.notInteractable(
+                            "clearing the field failed: \(message(error))"
+                        )
+                    }
+                }
+                if waitForFieldCleared(target, fallback: currentText, timeout: 0.6) {
+                    return
+                }
+            }
+            let final = readTextFieldClearState(of: target, fallback: currentText)
+            guard final.isEmpty else {
+                throw AgentError.notInteractable(
+                    "clearing the field did not empty it after \(maxPasses) passes"
+                )
+            }
+            #endif
         }
+    }
+
+    /// One field value read for the iOS clear loop. If the snapshot itself
+    /// fails, fall back to the count already read by the executor.
+    private func readTextFieldClearState(
+        of element: XCUIElement,
+        fallback: String
+    ) -> TextFieldClearState {
+        guard let snapshot = try? element.snapshot() else {
+            return textFieldClearState(value: fallback, placeholder: "")
+        }
+        let value = (snapshot.value as? String) ?? ""
+        let placeholder = snapshot.placeholderValue ?? ""
+        return textFieldClearState(value: value, placeholder: placeholder)
+    }
+
+    private func waitForFieldCleared(
+        _ element: XCUIElement,
+        fallback: String,
+        timeout: TimeInterval
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if readTextFieldClearState(of: element, fallback: fallback).isEmpty {
+                return true
+            }
+            if Date() >= deadline {
+                return false
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        } while true
     }
 
     /// Batch attribute read (I-198): one `XCUIElement.snapshot()` carries the
@@ -536,8 +612,9 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     /// query for every D-pad step (I-201).
     func focusedIdentity() -> FocusIdentity? {
         onQueue {
-            // The focus engine is tvOS's, but `hasFocus` reads keyboard focus on
-            // iOS too, so one implementation serves both.
+            // The focus engine is tvOS's D-pad focus (`hasFocus`); iOS does
+            // not support focus traversal, and keyboard focus uses the
+            // separate `hasKeyboardFocus` trait.
             guard let app = try? application() else {
                 return nil
             }
@@ -804,16 +881,26 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
 
     /// Caller holds the driver queue.
     private func keyboardVisibleLocked() -> Bool {
+        #if os(tvOS)
         // A completed type proves the keyboard session exists even when
         // `app.keyboards` cannot see tvOS's full-screen keyboard.
         if typedIntoField {
             return true
         }
-        guard let app = try? application() else {
+        guard let app = try? capturedApplication() else {
+            return false
+        }
+        return tvKeyboardVisible(in: app)
+        #else
+        // Derive iOS visibility from the live tree. The old sticky flag made
+        // an auto-dismissed keyboard look visible and let hideKeyboard tap the
+        // screen again after the keyboard was already gone.
+        guard let app = try? capturedApplication() else {
             return false
         }
         let keyboard = app.keyboards.firstMatch
         return keyboard.exists && !keyboard.frame.isEmpty
+        #endif
     }
 
     func longPressSelect(duration: TimeInterval) throws -> Bool {
@@ -876,8 +963,10 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     }
 
     /// Caller holds the driver queue. Android's analogue observes the IME
-    /// window; iOS has no such public hook, so it taps outside the field
-    /// (documented limitation) and fails when the keyboard is still up.
+    /// window; iOS has no such public hook, so it first taps outside the
+    /// field. If the app ignores that, only an explicit, non-submitting
+    /// dismissal key (`Done`/`Hide keyboard`) is tapped before failing
+    /// honestly; Return/Go/Search/Send are never sent blindly (I-203).
     private func hideKeyboardLocked() throws {
         if !keyboardVisibleLocked() {
             typedIntoField = false
@@ -889,8 +978,13 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         onMain { XCUIRemote.shared.press(.menu) }
         typedIntoField = false
         Thread.sleep(forTimeInterval: 0.4)
+        if keyboardVisibleLocked() {
+            throw AgentError.notInteractable(
+                "the on-screen keyboard did not dismiss after the Menu press"
+            )
+        }
         #else
-        let app = try application()
+        let app = try capturedApplication()
         let frame = app.frame
         guard frame.width > 1, frame.height > 1 else {
             throw AgentError.notInteractable("the app has no visible extent")
@@ -902,20 +996,68 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         )
         try tapScreen(point)
         typedIntoField = false
-        let deadline = Date().addingTimeInterval(1.0)
-        while Date() < deadline {
-            if !keyboardVisibleLocked() {
-                return
-            }
-            Thread.sleep(forTimeInterval: 0.1)
-        }
-        #endif
-        if keyboardVisibleLocked() {
+        if waitForKeyboardHidden(1.0) { return }
+        // The outside tap is the documented first attempt; an app that
+        // ignores it may still honor its own keyboard dismissal key. This is
+        // deliberately restricted to Done/Hide keyboard so a form is never
+        // submitted as a side effect of hiding the keyboard.
+        let tappedKey = tapSafeKeyboardDismissKey(in: app)
+        if tappedKey, waitForKeyboardHidden(1.5) { return }
+        guard keyboardVisibleLocked() else { return }
+        if tappedKey {
             throw AgentError.notInteractable(
-                "the on-screen keyboard did not dismiss after the outside tap"
+                "the on-screen keyboard did not dismiss after the outside tap or the keyboard Done key"
             )
         }
+        throw AgentError.notInteractable(
+            "the on-screen keyboard did not dismiss after the outside tap"
+        )
+        #endif
     }
+
+    #if !os(tvOS)
+    private func waitForKeyboardHidden(_ timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while true {
+            if !keyboardVisibleLocked() { return true }
+            if Date() >= deadline { return false }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+    }
+
+    /// Taps at most one explicit dismissal key inside the live keyboard.
+    /// Both the query predicate and the safety check use the shared allowlist
+    /// (Done / Hide keyboard); a Return/Go/Search/Send key is never tapped.
+    private func tapSafeKeyboardDismissKey(in app: XCUIApplication) -> Bool {
+        let keyboard = app.keyboards.firstMatch
+        guard keyboard.exists else { return false }
+        let predicate = NSPredicate(
+            format: "identifier ==[c] %@ OR label ==[c] %@ OR identifier ==[c] %@ OR label ==[c] %@",
+            "Done", "Done", "Hide keyboard", "Hide keyboard"
+        )
+        let candidates = keyboard.descendants(matching: .any)
+            .matching(predicate)
+            .allElementsBoundByIndex
+        for candidate in candidates {
+            guard candidate.exists else { continue }
+            let type = candidate.elementType
+            guard type == .key || type == .button else { continue }
+            guard AppleKeyboardDismiss.isSafeDismissKey(
+                identifier: candidate.identifier,
+                label: candidate.label
+            ) else { continue }
+            let frame = candidate.frame
+            guard !frame.isEmpty, candidate.isHittable else { continue }
+            let (ok, _): (Bool, NSString?) = onMain {
+                var error: NSString?
+                let ok = IMPXCUShim.tap(candidate, error: &error)
+                return (ok, error)
+            }
+            if ok { return true }
+        }
+        return false
+    }
+    #endif
 
     func selectValue(_ e: ElementRef, _ value: String) throws -> Bool {
         try onQueue {
@@ -1099,7 +1241,8 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                 _ snapshot: XCUIElementSnapshot,
                 parentId: UInt64,
                 depth: Int,
-                systemUi: Bool
+                systemUi: Bool,
+                ancestor: InspectorIdentity?
             ) {
                 if nodes.count >= Self.inspectorTraversalBudget {
                     truncated = true
@@ -1117,6 +1260,18 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                 let identifier = snapshot.identifier
                 let label = snapshot.label
                 let title = snapshot.title
+                // Keep the nearest identified ancestor for unlabeled nodes
+                // such as the STC TV login text box under a test-id wrapper.
+                let ownIdentity = InspectorIdentity(
+                    identifier: identifier,
+                    label: label,
+                    title: title,
+                    type: type,
+                    frame: frame
+                )
+                let childAncestor = (!identifier.isEmpty || !label.isEmpty || !title.isEmpty)
+                    ? ownIdentity
+                    : ancestor
                 let placeholder = snapshot.placeholderValue ?? ""
                 let rawValue = (snapshot.value as? String) ?? ""
                 let secure = type == .secureTextField
@@ -1188,15 +1343,22 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                     label: label,
                     title: title,
                     type: type,
-                    frame: frame
+                    frame: frame,
+                    ancestor: ancestor
                 )
 
                 for child in snapshot.children {
-                    walk(child, parentId: id, depth: depth + 1, systemUi: isSystemUi)
+                    walk(
+                        child,
+                        parentId: id,
+                        depth: depth + 1,
+                        systemUi: isSystemUi,
+                        ancestor: childAncestor
+                    )
                 }
             }
 
-            walk(root, parentId: 0, depth: 0, systemUi: false)
+            walk(root, parentId: 0, depth: 0, systemUi: false, ancestor: nil)
 
             let pruned = Self.pruneInspectorNodes(
                 nodes,
@@ -1284,21 +1446,112 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         guard let app = try? capturedApplication() else {
             return nil
         }
+        if let direct = inspectorElement(
+            identifier: handle.identifier,
+            label: handle.label,
+            title: handle.title,
+            type: handle.type,
+            frame: handle.frame,
+            in: app
+        ) {
+            return direct
+        }
+        // Unlabeled editable fields have no identifier/label/title of their
+        // own. Resolve them through the nearest identified ancestor first (the
+        // STC TV login wrapper), then by exact captured frame; this is
+        // additive and never guesses a different node type.
+        guard Self.editableTypes.contains(handle.type) else { return nil }
+        if let ancestor = handle.ancestor,
+           let parent = inspectorElement(
+               identifier: ancestor.identifier,
+               label: ancestor.label,
+               title: ancestor.title,
+               type: ancestor.type,
+               frame: ancestor.frame,
+               in: app
+           ) {
+            let children = parent.descendants(matching: handle.type).allElementsBoundByIndex
+            if let match = inspectorFrameMatch(children, handle.frame) {
+                return match
+            }
+            if children.count == 1 {
+                // The keyboard can move the field without changing which
+                // editable sits under its wrapper.
+                return children.first
+            }
+        }
+        let candidates = app.descendants(matching: handle.type).allElementsBoundByIndex
+        return inspectorFrameMatch(candidates, handle.frame)
+    }
+
+    private func inspectorElement(
+        identifier: String,
+        label: String,
+        title: String,
+        type: XCUIElement.ElementType,
+        frame: CGRect,
+        in app: XCUIApplication
+    ) -> XCUIElement? {
         let query: XCUIElementQuery
-        if !handle.identifier.isEmpty {
-            query = app.descendants(matching: .any).matching(identifier: handle.identifier)
-        } else if !handle.label.isEmpty {
+        if !identifier.isEmpty {
+            query = app.descendants(matching: .any).matching(identifier: identifier)
+        } else if !label.isEmpty {
             query = app.descendants(matching: .any)
-                .matching(NSPredicate(format: "label == %@", handle.label))
-        } else if !handle.title.isEmpty {
+                .matching(NSPredicate(format: "label == %@", label))
+        } else if !title.isEmpty {
             query = app.descendants(matching: .any)
-                .matching(NSPredicate(format: "title == %@", handle.title))
+                .matching(NSPredicate(format: "title == %@", title))
         } else {
             return nil
         }
         let candidates = query.allElementsBoundByIndex
-        return candidates.first(where: { $0.elementType == handle.type }) ?? candidates.first
+        let sameType = candidates.filter { $0.elementType == type }
+        if let match = inspectorFrameMatch(sameType, frame) {
+            return match
+        }
+        return sameType.first ?? candidates.first
     }
+
+    private func inspectorFrameMatch(
+        _ candidates: [XCUIElement],
+        _ frame: CGRect
+    ) -> XCUIElement? {
+        guard !frame.isEmpty, !candidates.isEmpty else { return nil }
+        let tolerance: CGFloat = 2
+        var best: (element: XCUIElement, distance: CGFloat)?
+        for candidate in candidates {
+            guard candidate.exists else { continue }
+            let candidateFrame = candidate.frame
+            guard !candidateFrame.isEmpty else { continue }
+            let dx = abs(candidateFrame.minX - frame.minX)
+            let dy = abs(candidateFrame.minY - frame.minY)
+            let dw = abs(candidateFrame.width - frame.width)
+            let dh = abs(candidateFrame.height - frame.height)
+            guard dx <= tolerance, dy <= tolerance, dw <= tolerance, dh <= tolerance else {
+                continue
+            }
+            let distance = dx + dy + dw + dh
+            if let current = best {
+                if distance < current.distance {
+                    best = (candidate, distance)
+                }
+            } else {
+                best = (candidate, distance)
+            }
+        }
+        return best?.element
+    }
+
+    #if !os(tvOS)
+    private func inspectorFramesMatch(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
+        guard !lhs.isEmpty, !rhs.isEmpty else { return false }
+        let tolerance: CGFloat = 2
+        return abs(lhs.minX - rhs.minX) <= tolerance
+            && abs(lhs.minY - rhs.minY) <= tolerance
+            && abs(lhs.width - rhs.width) <= tolerance
+            && abs(lhs.height - rhs.height) <= tolerance
+    }
+    #endif
 
     private func inspectorTap(nodeId: UInt64, x: Double, y: Double) throws {
         #if os(tvOS)
@@ -1306,6 +1559,16 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             "the inspector cannot tap on tvos (no touch input); use the key action"
         )
         #else
+        if let handle = inspectorHandles[nodeId],
+           Self.editableTypes.contains(handle.type),
+           !handle.frame.isEmpty {
+            // Tap editable fields by their captured point. Resolving an
+            // unlabeled field through its wrapper and sending the live
+            // element a tap while the keyboard was up wedged the XCTest main
+            // thread past the master's input budget (INS-R16 validation).
+            try tapScreen(CGPoint(x: handle.frame.midX, y: handle.frame.midY))
+            return
+        }
         if let element = inspectorElement(nodeId), element.exists, element.isHittable {
             let (ok, _): (Bool, NSString?) = onMain {
                 var error: NSString?
@@ -1390,12 +1653,23 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         var sessionOpened = false
         #endif
         if nodeId != 0 {
-            guard let found = inspectorElement(nodeId), found.exists else {
+            guard let handle = inspectorHandles[nodeId] else {
+                throw AgentError.elementNotFound("the inspector node no longer exists")
+            }
+            // Reject a non-editable wrapper from its captured type before
+            // any live XCUITest query; asking a generic wrapper for focus
+            // used to run into the master's 20 s input timeout.
+            guard Self.editableTypes.contains(handle.type) else {
+                throw AgentError.notInteractable(
+                    "the inspector node is not editable (element type \(handle.type.rawValue))"
+                )
+            }
+            #if os(tvOS)
+            guard let found = inspectorElement(handle), found.exists else {
                 throw AgentError.elementNotFound("the inspector node no longer exists")
             }
             element = found
             try ensureEditable(element)
-            #if os(tvOS)
             // tvOS has no touch input: mirror the run path (spec 12.3, I-198).
             // Focus the field with the D-pad only when no session or history
             // chooser is on screen; the shared preparation below presses
@@ -1404,27 +1678,40 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                !tvKeyboardVisible(in: app),
                tvFocusedCell(in: app) == nil,
                !tvHistoryChooserVisible(in: app) {
-                guard let handle = inspectorHandles[nodeId] else {
-                    throw AgentError.elementNotFound("the inspector node no longer exists")
-                }
                 if (try? element.snapshot())?.hasFocus != true {
                     try inspectorFocus(element, handle.frame)
                 }
             }
             #else
-            // Focus the field exactly like the run path does. XCUITest types
-            // into the key window's focused responder; calling `typeText` on
-            // an unfocused field waits for the keyboard session and made the
-            // inspector request time out (I-198).
-            let (ok, error): (Bool, NSString?) = onMain {
-                var error: NSString?
-                let ok = IMPXCUShim.tap(element, error: &error)
-                return (ok, error)
+            // Stay off live element queries for the editable field itself.
+            // Resolving the unlabeled STC TV login field through its wrapper
+            // and tapping/typing through that proxy wedged the XCTest main
+            // thread past the input budget (INS-R16). If the field already
+            // owns keyboard focus, use it directly; otherwise tap its
+            // captured frame by coordinate and resolve the same
+            // keyboard-focused editable the no-ref path uses.
+            guard !handle.frame.isEmpty else {
+                throw AgentError.elementNotFound("the inspector node no longer exists")
             }
-            guard ok else {
-                throw AgentError.notInteractable(
-                    "the inspector field did not take focus: \(message(error))"
-                )
+            let focusedBefore = keyboardFocusedEditable(in: app)
+            if let focused = focusedBefore,
+               inspectorFramesMatch(focused.frame, handle.frame) {
+                element = focused
+            } else {
+                try tapScreen(CGPoint(x: handle.frame.midX, y: handle.frame.midY))
+                guard let focused = waitForKeyboardFocusedEditable(in: app, timeout: 2.0) else {
+                    throw AgentError.notInteractable(
+                        "the inspector field did not take keyboard focus"
+                    )
+                }
+                if let previous = focusedBefore,
+                   inspectorFramesMatch(focused.frame, previous.frame),
+                   !inspectorFramesMatch(focused.frame, handle.frame) {
+                    throw AgentError.notInteractable(
+                        "the inspector field did not take keyboard focus"
+                    )
+                }
+                element = focused
             }
             #endif
         } else {
@@ -1456,26 +1743,16 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                 element = dpad
             }
             #else
-            element = app.descendants(matching: .any)
-                .matching(NSPredicate(format: "hasFocus == true"))
-                .firstMatch
-            guard element.exists else {
-                throw AgentError.notInteractable("no inspector node is focused")
-            }
-            // Focus the field exactly like the run path does. XCUITest types
-            // into the key window's focused responder; calling `typeText` on
-            // an unfocused field waits for the keyboard session and made the
-            // inspector request time out (I-198).
-            let (ok, error): (Bool, NSString?) = onMain {
-                var error: NSString?
-                let ok = IMPXCUShim.tap(element, error: &error)
-                return (ok, error)
-            }
-            guard ok else {
+            // iOS exposes keyboard focus as `hasKeyboardFocus`; `hasFocus`
+            // is false on the focused field in observed iOS snapshots. The
+            // predicate validates the live field directly, so no extra tap
+            // or coordinate guess is needed.
+            guard let focused = keyboardFocusedEditable(in: app) else {
                 throw AgentError.notInteractable(
-                    "the inspector field did not take focus: \(message(error))"
+                    "no editable element has keyboard focus; focus a text field first"
                 )
             }
+            element = focused
             #endif
         }
         #if os(tvOS)
@@ -1499,12 +1776,10 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         typedIntoField = true
     }
 
-    #if os(tvOS)
-    /// The editable element that currently owns keyboard focus. The tvOS
-    /// focus engine puts `hasFocus` on the full-screen Keyboard overlay, so
-    /// the old fallback handed the Keyboard to `typeText` and recorded a fatal
-    /// XCTest failure (issue #66). The text field that receives the characters
-    /// carries the keyboard-focus trait instead; `hasKeyboardFocus` is the KVC
+    /// The editable element that currently owns keyboard focus. On tvOS the
+    /// focus engine puts `hasFocus` on the full-screen Keyboard overlay, and
+    /// on iOS `hasFocus` stayed false for focused fields; the text fields
+    /// carry the keyboard-focus trait instead. `hasKeyboardFocus` is the KVC
     /// key XCTest exposes for it (the same probe WebDriverAgent uses).
     private func keyboardFocusedEditable(in app: XCUIApplication) -> XCUIElement? {
         let predicate = NSPredicate(format: "hasKeyboardFocus == true")
@@ -1518,6 +1793,24 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         }
         return nil
     }
+
+    #if !os(tvOS)
+    private func waitForKeyboardFocusedEditable(
+        in app: XCUIApplication,
+        timeout: TimeInterval
+    ) -> XCUIElement? {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if let focused = keyboardFocusedEditable(in: app) {
+                return focused
+            }
+            if Date() >= deadline { return nil }
+            Thread.sleep(forTimeInterval: 0.15)
+        } while true
+    }
+    #endif
+
+    #if os(tvOS)
 
     /// True when the full-screen tvOS keyboard is in the app's accessibility
     /// tree. The element type is language-agnostic; the layout identifier is
@@ -2253,13 +2546,11 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         .textField, .secureTextField, .textView, .searchField, .comboBox,
     ]
 
-    #if os(tvOS)
-    /// Ordered form of [`editableTypes`] for the tvOS keyboard-focus probe;
-    /// the first match wins, so keep the common field types first.
+    /// Ordered form of [`editableTypes`] for the keyboard-focus probe (iOS and
+    /// tvOS); the first match wins, so keep the common field types first.
     private static let editableTypeOrder: [XCUIElement.ElementType] = [
         .textField, .secureTextField, .textView, .searchField, .comboBox,
     ]
-    #endif
 
     /// The scroll/swipe target: the given element, else the first scrollable of
     /// the app, else the app itself (spec 5.6 "the primary scrollable").
