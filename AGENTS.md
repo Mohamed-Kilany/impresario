@@ -229,6 +229,34 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-23)
 
+- **iOS inspector keyboard fix validated (2026-12-23, iOS 27.3.1, production
+  STC TV, no stub, PR #138 `858c86e`):** iPhone `192.168.93.21` (UDID
+  `00008101-0016506A0CD0001E`); CI run `51282696528` at `858c86e` Windows
+  artifact (`impresario.exe` SHA256
+  `7D125E33D7B5ECF446123C54850A589274B6075D20720EECFCF99DBF32BC3EA2`,
+  connector `2D87A01DF2EA7C815E280B47CADEFBCB0BEC2442AAF7C688F91BBBDCAE109BC8`),
+  signing `ios-523d45d` and Apple Xcode `51282696588` products imported as
+  `ios-858c86e`; no local build. `device check iphone --plain` passed.
+  Device-first inspector (`--device iphone`, no `--app`, port 7333) attached on
+  attempt 2 (attempt 1 transient snapshot timeout/gRPC unavailable) to session
+  `bddbe4bc-b76f-4987-87dc-20e9bb6c9f3a` on the production STC TV login screen;
+  driven only through inspector HTTP API with synthetic `x`/`y`/`z` markers.
+  A-I probes passed: unfocused no-ref and wrapper-ref `type` returned honest
+  422 `NOT_INTERACTABLE` (1.58 s/0.67 s); field-ref tap 200 (keyboard visible);
+  focused field-ref `type` 200 (2.47 s, `x`) and no-ref `type` 200 (1.60 s,
+  `xy`); `keyboard` hide 200 in 10.84 s (keyboard hidden, value preserved,
+  43 nodes, stayed hidden); idempotent hide 200 in 0.76 s; unfocused field-ref
+  `type` 200 in 3.85 s (synthetic marker length 3, inserted at midpoint-tap
+  caret); wrapper ref while focused 422 in 0.65 s preserving value. Snapshots
+  transiently omitted the keyboard ~1.1 s after `type` before it settled
+  visible (probe uses polling; no hang; fixed-sleep partial runs kept under
+  ignored attempt subdirs). Field cleared, keyboard hidden, detach HTTP 200
+  (`attached:false`), inspector stopped, port 7333 closed, no `impresario`
+  processes. No credentials in env, so production login restoration was not
+  attempted/claimed; device left on empty production STC TV login. Closes
+  `INS-R16`/`INS-R17` (I-251). Evidence:
+  `target/device-setup/live-20261223/evidence/ios-keyboard-fix-final/`
+  (ignored, `SUMMARY.md`).
 - **STC TV login input + keyboard dismissal check (2026-12-22/23, iOS
   27.3.1, production, no stub):** driven only through the inspector HTTP API
   on the iPhone (`192.168.93.21`), with CI `521ac48` Windows artifact (SHA256
@@ -251,7 +279,8 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   created a new session (`89446afb...`) and the email test was repeated
   cleanly. An early AutoFill bar mis-tap was cleared; its stored suggestion
   was not used or recorded and affected intermediate captures were removed.
-  Evidence: `target/device-setup/live-20261222b/evidence/ios-login/`
+  Fixed and closed by the 2026-12-23 keyboard fix bullet above. Evidence:
+  `target/device-setup/live-20261222b/evidence/ios-login/`
   (`SUMMARY.md`).
 - **iPhone iOS 27.3.1 update and Netflix re-attach validation (2026-12-22):**
   the iPhone (UDID `00008101-0016506A0CD0001E`, iPhone13,2) was updated to iOS
@@ -1022,15 +1051,15 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `51037576168`), the 2026-12-22 iPhone iOS 27.3.1 update + Netflix
   re-attach/switch validation (device-first, `/api/attach` app switching with
   new sessions, fresh `--app netflix`/`--app stc-tv` CLI starts, live
-  browser-shell 10/10, DDI `24C101` imported from `27B52` assets), and
-  dependency merge evidence while keeping the INS-R15 gaps for Tizen cross-app
-  and webOS second app open. The only intentionally untracked file remains
+  browser-shell 10/10, DDI `24C101` imported from `27B52` assets), the
+  2026-12-23 iOS keyboard focus/dismiss fix and validation (PR #138
+  `6f5e7df`+`858c86e`, I-251; closes `INS-R16`/`INS-R17`), and dependency
+  merge evidence while keeping the INS-R15 gaps for Tizen cross-app and webOS
+  second app open. The only intentionally untracked file remains
   `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
-  `INSPECTOR.md` (INS-R1/R7/R11/R13/R15/R16/R17; `RD-7` done). `INS-R16` is the
-  iOS `type` gap on the unlabeled STC TV login `text_box`; `INS-R17` is the iOS
-  `keyboard` dismiss action failing when the app ignores the outside tap
-  (keyboard `Done` tap worked). INS-R15 still needs
+  `INSPECTOR.md` (INS-R1/R7/R11/R13/R15; `RD-7` done; `INS-R16`/`INS-R17`
+  closed 2026-12-23). INS-R15 still needs
   Tizen real cross-app re-attach (YouTube closes at `0 debug`; alias re-attach
   passes after an SDB retry; reproduced 2026-12-22 on `75d450a`), and a real
   second webOS app content switch (`stub-alt` re-attach passes; `browser` had 0
@@ -1059,12 +1088,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   check` twice but still failed YouTube (`device closed 'shell:0 debug
   9Ur5IzDKqV.TizenYouTube' before OKAY`, plus SDB auth eof/10054) and `stc-tv`
   re-attach (`os error 10054`), so real cross-app re-attach remains open.
-- **Next:** fix `INS-R16` (iOS `type` on unlabeled editable fields) and
-  `INS-R17` (iOS `keyboard` dismiss fallback on screens that ignore an outside
-  tap) with CI + device revalidation; finish the remaining INS-R15 checks when
-  the devices are reachable: Tizen real cross-app re-attach (`youtube` `0
+- **Next:** finish the remaining INS-R15 checks when the devices are
+  reachable: Tizen real cross-app re-attach (`youtube` `0
   debug` channel or `browser`/`netflix`) and webOS real second-app content
-  switch. On the iPhone,
+  switch. The 2026-12-23 keyboard validation left the iPhone at the empty
+  production STC TV login screen because no credentials were in the
+  environment; when credentials are available, restore production login only
+  via env-fed helpers and verify profile picker/Home. On the iPhone,
   Netflix (`com.netflix.Netflix`) is installed and launches to its real
   welcome/Sign In screen but was not signed in, so authenticated Netflix
   browsing/streaming (T3-R6) remains blocked on account credentials/content;
