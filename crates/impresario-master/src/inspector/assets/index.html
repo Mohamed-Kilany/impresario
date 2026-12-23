@@ -233,22 +233,25 @@
             <div class="pane-scroll">
               <div class="scene-dock-head">
                 <div>
+                  <span class="eyebrow">Authoring workspace</span>
                   <h2>Scene authoring</h2>
-                  <p class="pane-hint">Select an element, confirm the locator and row, preview the diff, then commit.</p>
+                  <p class="pane-hint">Pick a scene, then follow four steps: element, row, column and review.</p>
                 </div>
                 <span id="scene-status" class="status-pill" hidden></span>
               </div>
 
-              <label class="field" for="scene-search">Target scene
-                <div class="input-row">
-                  <input id="scene-search" list="scene-list" placeholder="Search scenes or type a path" autocomplete="off" spellcheck="false">
-                  <datalist id="scene-list"></datalist>
-                  <button id="scene-open" class="button button-primary" type="button">Open</button>
+              <div class="scene-picker">
+                <label class="field" for="scene-search">Target scene
+                  <div class="input-row">
+                    <input id="scene-search" list="scene-list" placeholder="Search scenes or type a path" autocomplete="off" spellcheck="false">
+                    <datalist id="scene-list"></datalist>
+                    <button id="scene-open" class="button button-primary" type="button">Open</button>
+                  </div>
+                </label>
+                <div class="button-row scene-picker-actions">
+                  <button id="scene-new-toggle" class="button button-secondary small" type="button">New scene…</button>
+                  <button id="scene-reload" class="button button-secondary small" type="button">Reload</button>
                 </div>
-              </label>
-              <div class="button-row">
-                <button id="scene-new-toggle" class="button button-secondary small" type="button">New scene…</button>
-                <button id="scene-reload" class="button button-secondary small" type="button">Reload</button>
               </div>
 
               <div id="scene-create" class="scene-create" hidden>
@@ -271,7 +274,21 @@
               <div id="scene-meta" class="meta scene-meta">No scene open.</div>
 
               <div id="composer" class="composer" hidden>
-                <div class="composer-step">
+                <div class="composer-top">
+                  <div>
+                    <span class="eyebrow">Guided edit</span>
+                    <h3 class="composer-title">Build one change at a time</h3>
+                  </div>
+                  <span class="composer-shortcut"><kbd>Ctrl</kbd><kbd>Enter</kbd> review</span>
+                </div>
+                <ol id="composer-progress" class="composer-progress" aria-label="Scene edit progress">
+                  <li class="progress-step is-current" data-progress-step="element"><span class="progress-marker" aria-hidden="true">1</span><span class="progress-label">Element</span></li>
+                  <li class="progress-step" data-progress-step="row"><span class="progress-marker" aria-hidden="true">2</span><span class="progress-label">Row</span></li>
+                  <li class="progress-step" data-progress-step="column"><span class="progress-marker" aria-hidden="true">3</span><span class="progress-label">Column</span></li>
+                  <li class="progress-step" data-progress-step="review"><span class="progress-marker" aria-hidden="true">4</span><span class="progress-label">Review</span></li>
+                </ol>
+
+                <div class="composer-step" data-composer-step="element">
                   <div class="composer-step-head">
                     <span class="step-no">1</span>
                     <div>
@@ -286,7 +303,7 @@
                   <div id="composer-locator-state" class="result" role="status"></div>
                 </div>
 
-                <div class="composer-step">
+                <div class="composer-step" data-composer-step="row">
                   <div class="composer-step-head">
                     <span class="step-no">2</span>
                     <div>
@@ -307,7 +324,7 @@
                   </div>
                 </div>
 
-                <div class="composer-step">
+                <div class="composer-step" data-composer-step="column">
                   <div class="composer-step-head">
                     <span class="step-no">3</span>
                     <div>
@@ -318,17 +335,26 @@
                   <div id="composer-columns" class="composer-columns"></div>
                 </div>
 
-                <div id="composer-diff" class="composer-diff" hidden></div>
-                <div class="button-row composer-actions">
-                  <button id="composer-preview" class="button button-primary" type="button">Preview diff</button>
-                  <button id="composer-commit" class="button button-primary" type="button" hidden>Commit</button>
-                  <button id="composer-discard" class="button button-secondary" type="button" hidden>Discard</button>
+                <div class="composer-review" data-composer-step="review">
+                  <div class="composer-review-head">
+                    <span class="step-no">4</span>
+                    <div>
+                      <div class="step-title">Review &amp; commit</div>
+                      <div class="muted">Preview the exact diff before writing the scene.</div>
+                    </div>
+                  </div>
+                  <div id="composer-diff" class="composer-diff" hidden></div>
+                  <div class="button-row composer-actions">
+                    <button id="composer-preview" class="button button-primary" type="button">Preview diff</button>
+                    <button id="composer-commit" class="button button-primary" type="button" hidden>Commit</button>
+                    <button id="composer-discard" class="button button-secondary" type="button" hidden>Discard</button>
+                  </div>
+                  <div id="composer-message" class="result" role="status"></div>
                 </div>
-                <div id="composer-message" class="result" role="status"></div>
               </div>
 
-              <details id="scene-table-wrap" class="scene-table-wrap">
-                <summary>Scene table <span id="scene-table-count" class="muted"></span></summary>
+              <details id="scene-table-wrap" class="scene-table-wrap" open>
+                <summary><span class="summary-label">Scene table</span> <span id="scene-table-count" class="muted summary-count"></span></summary>
                 <div id="scene-table" class="scene-table"></div>
               </details>
 

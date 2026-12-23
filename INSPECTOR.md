@@ -68,7 +68,7 @@ shipping a cloud service.
    state (live, frozen, match, selected, warning, error). No decorative
    gradients or debug badges in primary surfaces.
 
-### 2.2 Layout (implemented 2026-12-14)
+### 2.2 Layout (implemented 2026-12-14; refreshed 2026-12-23)
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
@@ -87,23 +87,25 @@ shipping a cloud service.
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Left rail (272 px):** Connection card (device picker, Attach/Detach,
-  application picker, Launch/Activate/Terminate/Home/Notifications/Settings,
+- **Left rail (280 px; 264 px below 1500 px):** Connection card (device
+  picker, Attach/Detach, application picker,
+  Launch/Activate/Terminate/Home/Notifications/Settings,
   compact device status), Remote D-pad and key sender, shortcut reference.
   Collapsible; becomes a drawer below 1120 px.
 - **Stage column:** device title and logical resolution, screenshot with overlay
   (selection, matches, focus ring, scroll hints, region rectangle), banners,
   control deck. The screenshot is centered on a dotted work surface.
-- **Inspector panel (430 px):** four tabs.
+- **Inspector panel (492 px; 460 px below 1500 px):** four tabs.
   - **Elements:** search (substring or locator), expand/collapse, virtualized
     tree, selection details with Overview / Attributes / Raw tabs and actions
     (Add to scene, Copy locator, Copy ref, Copy JSON).
   - **Locators:** grammar hint, resolve/verify/clear, structured result chips
     and clickable match list, ranked candidates with stability scores and copy.
-  - **Scenes:** searchable scene picker with datalist, inline new-scene form,
-    scene metadata, three-step composer (Element → Row → Column), diff preview,
-    commit/discard, inline replacement/conflict prompts, scene table, validate
-    and undo.
+  - **Scenes:** card-based scene picker with datalist, inline new-scene form,
+    scene metadata, four-step composer with `#composer-progress` (Element,
+    Row, Column, Review; current step and `aria-current="step"` follow filled
+    locator/row/column/edit state), diff preview, commit/discard, inline
+    replacement/conflict prompts, default-open scene table, validate and undo.
   - **Session:** connection, acquisition, capability chips, workspace/version
     info, diagnostic summary with copy-snapshot/copy-status.
 - **Status bar (28 px):** connection indicator, device summary, live/frozen
@@ -114,12 +116,17 @@ shipping a cloud service.
 ### 2.3 Visual system
 
 - Tokens in `assets/app.css`: `--bg`, `--surface*`, `--line*`, `--text*`,
-  `--accent*`, `--good`, `--warn`, `--bad`, `--focus`, `--match`.
+  `--accent*`, `--good`, `--warn`, `--bad`, `--focus`, `--match`. The
+  2026-12-23 refresh tightens the palette, typography, spacing and card
+  geometry in both themes while preserving all shell ids and ARIA contracts.
 - Dark default and light theme; system preference is followed until the user
   toggles the theme, which persists in `localStorage`.
 - Type: system UI stack (Segoe UI Variable/Segoe UI/system-ui); monospace for
-  refs, geometry, code and diagnostics. Base 13 px, metadata 10–12 px.
-- Radius 6/8/12 px; borders separate regions instead of heavy shadows.
+  refs, geometry, code and diagnostics. Base 13 px, metadata 10-12 px, with
+  uppercase eyebrow labels and tabular numeric badges.
+- Radius 6/8/12 px; borders separate regions instead of heavy shadows; the
+  refreshed workspace uses inset panels, a wider inspector column and
+  responsive breakpoints at 1500, 1320, 1120 and 860 px.
 - The tree row height is 26 px (`--row`), matching `ROW_HEIGHT` in `app.js`.
 - `prefers-reduced-motion` disables transitions; all controls have visible
   `:focus-visible` rings; Arabic/RTL labels are preserved with `unicode-bidi:
@@ -156,11 +163,11 @@ settle state, node count and lease mode.
 
 | Area | Capability | Status |
 |---|---|---|
-| Shell | App bar, left rail, stage column, tabbed inspector, status bar, responsive breakpoints | **Done** 2026-12-14; TypeScript + Preact + Vite stack **done** 2026-12-17 (RD-6) |
+| Shell | App bar, left rail, stage column, tabbed inspector, status bar, responsive breakpoints | **Done** 2026-12-14; TypeScript + Preact + Vite stack **done** 2026-12-17 (RD-6); refreshed visual system and four-step scene authoring **done** 2026-12-23 (I-253) |
 | Elements | Virtualized tree, substring/locator search, clear/search count, expand/collapse, selection sync with overlay, hover, match/focus/scroll highlights, stale/offscreen recovery | **Done** |
 | Details | Overview/Attributes/Raw tabs, breadcrumb, state chips, Flutter widget metadata, copy ref/JSON/best locator, Add to scene | **Done** |
 | Locators | `/api/locator/resolve`, verify, structured result chips, match navigation, ranked candidates with stability and copy, shared grammar hint | **Done** |
-| Scenes | Searchable picker, inline create, three-step composer, auto-column, ambiguous/missing column handling, inline replace confirmation, diff, commit, verify-after-commit, undo, rename/remove, external change watch | **Done** |
+| Scenes | Searchable picker, inline create, four-step composer (Element, Row, Column, Review), auto-column, ambiguous/missing column handling, inline replace confirmation, diff, commit, verify-after-commit, undo, rename/remove, external change watch | **Done** (refreshed 2026-12-23, I-253) |
 | Session | Connection, acquisition, capability chips, workspace info, diagnostics and copy buttons | **Done** 2026-12-14 |
 | Remote/input | D-pad, key select/send, type, scroll buttons, tap selected, region fallback + swipe, scroll-to-reveal, wheel scroll | **Done** |
 | Device/app switching | Device-first attach, launch/activate/background/terminate, Home, system notifications/settings, platform-filtered app list | **Done** (device acceptance status in §8 INS-R15) |
@@ -996,6 +1003,25 @@ are historical references, not a second spec.
 
 ## 11. Current state (last updated 2026-12-23)
 
+- **Inspector workspace refresh (2026-12-23, PR #140, I-253, mock UI
+  only):** refreshed the embedded SPA visual system (wider 280/492 px rail
+  and inspector columns, tightened dark/light tokens, cards, typography and
+  spacing) and added a four-step scene authoring progress list
+  (`#composer-progress`: Element, Row, Column, Review, with
+  `aria-current="step"` and complete states computed in
+  `renderComposerProgress()`), a grouped review section and a default-open
+  scene table; all shell ids, ARIA contracts, dialog-free preview -> commit
+  -> verify -> undo flow and SPA stack are preserved. Rebuilt and committed
+  `src/inspector/assets/`. Local hints (Windows, mock API only): SPA
+  `npm run check` and `npm run build`, `node --check` on the generated
+  `app.js`, inspector-ui `npm run check` (111 `byId` refs / 124 ids, asset
+  contract PASS), `npm test` 18 passed / 2 Linux-only visual tests skipped.
+  All 14 Linux visual baselines were regenerated by manual CI
+  `workflow_dispatch` run `51409097069` at `a8d102e` (`inspector UI` job
+  success) and committed from the `inspector-visual-baselines` artifact.
+  No device or hardware acceptance is claimed; PR #140 CI is the remaining
+  gate. Evidence: `crates/impresario-master/tests/inspector-ui/tests/visual.spec.mjs-snapshots/`
+  and CI run `51409097069`.
 - **iOS Flutter Layer B acceptance and INS-R1 closed (2026-12-23, temporary
   CI QA harness):** on the iPhone (`192.168.93.21`, iOS 27.3.1 `24C101`), the
   downloaded CI `591b500` Windows artifact with signing `ios-523d45d` and
@@ -1413,6 +1439,19 @@ are historical references, not a second spec.
 
 ## 12. Change log
 
+- **2026-12-23 (workspace visual refresh + four-step scene composer, PR #140,
+  I-253):** restyled the embedded SPA (`spa/public/app.css`, refreshed
+  dark/light tokens, wider responsive columns, card/typography/spacing
+  cleanup), added `#composer-progress` (`Element`, `Row`, `Column`, `Review`)
+  with `renderComposerProgress()` and `aria-current="step"`/complete states,
+  grouped the review/diff/actions section, and opened the scene table by
+  default; shell ids, ARIA contracts, dialog-free scene-authoring flow and
+  the TypeScript/Preact/Vite stack are unchanged. Regenerated committed
+  assets and 14 Linux visual baselines (manual CI run `51409097069` at
+  `a8d102e`; `inspector UI` job success). Local Windows mock-API hints: SPA
+  `check`/`build`, `node --check`, inspector-ui `check` (111 refs / 124 ids,
+  asset contract PASS), `npm test` 18 passed / 2 visual skipped. Mock UI/CI
+  only; no device acceptance claimed.
 - **2026-12-23 (iOS Flutter Layer B acceptance, INS-R1 closed):** recorded the
   iPhone iOS 27.3.1 acceptance using the CI `591b500` Windows artifact,
   signing `ios-523d45d`, `ios-858c86e` products and a disposable Flutter 3.47.5
