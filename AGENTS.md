@@ -229,6 +229,34 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-23)
 
+- **iOS Flutter Layer B acceptance closes `INS-R1` (2026-12-23, temporary CI
+  QA harness, no product-code change, I-252):** iPhone `192.168.93.21` (UDID
+  `00008101-0016506A0CD0001E`, iOS 27.3.1 `24C101`), CI `591b500` Windows
+  artifact (`impresario.exe` SHA256 `7D125E33...EA2`, connector `2D87A01D...9BC8`),
+  signing `ios-523d45d`, `ios-858c86e` products; disposable Flutter 3.47.5
+  QA harness built by temporary CI run `51325249088` on
+  `wip/flutter-ios-layerb-handoff` (loopback bridge `127.0.0.1:7312` + LAN
+  relay `7313`, later removed). One-pass signing of nested Flutter frameworks
+  had an invalid outer seal (`0xe8008017`); the existing two-pass signing path
+  produced an installable bundle. Inspector HTTP (port 7333,
+  `IMPRESARIO_FLUTTER_BRIDGE=192.168.93.21:7313`): Layer B attached
+  (`bridge_endpoint` set, 11 nodes rev 1, session `babc756a...`),
+  `testid=counter.increment`/`counter.value` unique/visible/stable, tap-by-ref
+  `e6` `Count: 0` -> `Count: 1`, `visual.open` reached the `ExcludeSemantics`
+  page, `/api/visual/region` returned `region=0.2436,0.4028,0.5128,0.2607`
+  (`fragile: true`, `tree_available: true`, 4 overlaps), `/api/screenshot`
+  1170x2532 PNG (388,766 bytes), detach 200; fresh Layer B attach (session
+  `8277b989...`), app terminate -> Layer A, same-process Layer B reattach
+  (session `e0e91d6c...`), final detach 200. Recorded limitations: reattach or
+  fresh attach over the still-running packaged QA app stalled package
+  installation (first `/api/attach` aborted at 120 s, status stayed detached);
+  recovered with `app uninstall` + fresh `app install` and terminating the app
+  first. `T3-R3`/`T3-R5`/`T3-R6` remain deferred (no permission reset/on-phone
+  tap, no FairPlay material, no streaming credentials); no local-network prompt
+  appeared because `com.impresario.stub` permission was already granted.
+  Harness uninstalled, inspector stopped, port 7333 closed, `device check`
+  passed. Evidence: `target/device-setup/live-20261223/evidence/ios-layerb/`
+  (ignored, `SUMMARY.md`).
 - **iOS inspector keyboard fix validated (2026-12-23, iOS 27.3.1, production
   STC TV, no stub, PR #138 `858c86e`):** iPhone `192.168.93.21` (UDID
   `00008101-0016506A0CD0001E`); CI run `51282696528` at `858c86e` Windows
@@ -1053,13 +1081,15 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   new sessions, fresh `--app netflix`/`--app stc-tv` CLI starts, live
   browser-shell 10/10, DDI `24C101` imported from `27B52` assets), the
   2026-12-23 iOS keyboard focus/dismiss fix and validation (PR #138
-  `6f5e7df`+`858c86e`, I-251; closes `INS-R16`/`INS-R17`), and dependency
+  `6f5e7df`+`858c86e`, I-251; closes `INS-R16`/`INS-R17`), the 2026-12-23 iOS
+  Flutter Layer B acceptance (I-252; closes `INS-R1`), and dependency
   merge evidence while keeping the INS-R15 gaps for Tizen cross-app and webOS
   second app open. The only intentionally untracked file remains
   `logos/impresario-big.png`.
 - **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
-  `INSPECTOR.md` (INS-R1/R7/R11/R13/R15; `RD-7` done; `INS-R16`/`INS-R17`
-  closed 2026-12-23). INS-R15 still needs
+  `INSPECTOR.md` (INS-R7/R11/R13/R15; `RD-7` done; `INS-R1` closed 2026-12-23
+  by the iPhone Layer B QA-harness acceptance; `INS-R16`/`INS-R17` closed
+  2026-12-23). INS-R15 still needs
   Tizen real cross-app re-attach (YouTube closes at `0 debug`; alias re-attach
   passes after an SDB retry; reproduced 2026-12-22 on `75d450a`), and a real
   second webOS app content switch (`stub-alt` re-attach passes; `browser` had 0
@@ -1098,8 +1128,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   Netflix (`com.netflix.Netflix`) is installed and launches to its real
   welcome/Sign In screen but was not signed in, so authenticated Netflix
   browsing/streaming (T3-R6) remains blocked on account credentials/content;
-  T3-R3 (local-network prompt), T3-R5 (FairPlay/DRM) and T3-R6 remain deferred.
-  The iOS 27.3.1 DDI assets were imported from the generic `27B52` set into
+  T3-R3 (local-network prompt permission reset/on-phone tap; the 2026-12-23
+  Layer B bridge showed no prompt because permission was already granted),
+  T3-R5 (FairPlay/DRM material) and T3-R6 remain deferred. The Flutter iOS QA
+  harness was uninstalled and temporary branch/products cleaned up. The iOS
+  27.3.1 DDI assets were imported from the generic `27B52` set into
   `C:\Users\user\.impresario\apple\ddi\24C101` (complete). Renew the free-team Apple profiles
   before `2026-12-28` (`impresario apple signing provision --name default
   --platform tvos --udid 1145997adadd761e5d0f48a33f8666e24c4d9491` and

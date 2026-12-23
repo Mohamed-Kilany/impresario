@@ -1,6 +1,6 @@
 # Remaining tasks
 
-Last audited: 2026-12-22. Sources: `TASK.md`, `TASK-1.md`, `TASK-2.md`,
+Last audited: 2026-12-23. Sources: `TASK.md`, `TASK-1.md`, `TASK-2.md`,
 `TASK-3.md`, `INSPECTOR.md`, `docs/STATUS.md`, `docs/DECISIONS.md`.
 
 This file tracks **open non-inspector work** by ID. Inspector design, backlog
@@ -12,7 +12,7 @@ documents or code comments cite them.
 Status legend: `todo`, `in progress`, `blocked`, `deferred` (needs hardware,
 credentials, a clean host or an owner decision), `done`.
 
-## 1. Device state (last known, 2026-12-22)
+## 1. Device state (last known, 2026-12-23)
 
 Evidence for each row is in `docs/STATUS.md` dated sections and
 `INSPECTOR.md` §8.1 (all hardware validation used downloaded CI artifacts, not
@@ -25,7 +25,7 @@ local builds).
 | `samsung-tv` (`192.168.93.17`) | Tizen TV, Tizen 9.0 | STC TV `aMu5lvXNXE.JawwyTV`; live browser-shell 10/10 on 2026-12-21; real cross-app `youtube` re-attach still fails at `0 debug` (reproduced 2026-12-22 with master CI `75d450a`: `device closed 'shell:0 debug 9Ur5IzDKqV.TizenYouTube' before OKAY` plus SDB `early eof`/10054; `stc-tv` re-attach 503); alias `stub-alt` re-attaches after an SDB retry; `app check` blocked by missing `samsung` profile (`IMP-SIGN-002`), package IDs max 10 chars |
 | `lg-webos` (`192.168.93.35`) | LG webOS TV (OpenSSH 6.1) | PR #126 legacy SSH fallback; `stub` attach/locator/browser-shell 10/10 on 2026-12-21; real second app `browser` returned 0 CDP page targets (reproduced 2026-12-22 with master CI `75d450a`: `stub` 28 nodes, `browser` 409 then 503, `stub-alt`/`stub` 200, detach 200) |
 | `appletv` (`192.168.93.19`) | Apple TV, AppleTV6,2, tvOS 26.6.1 (`23L781`) | Session verified and `default` tvOS profiles renewed 2026-12-21 (expire `2026-12-28T12:45Z`); `device check`, device-first inspector attach (29 nodes rev 1) and live browser-shell pass 10/10 with `testid=ic_logo`; detached cleanly |
-| `iphone` (`192.168.93.21`) | iPhone13,2, iOS 27.3.1 (`24C101`) | updated from iOS 18.7.8 on 2026-12-22; `24C101` DDI assets imported from generic `27B52` assets (`apple doctor` ready). Validated 2026-12-22 with master CI `521ac48` Windows artifact + `ios-060d1d9` products (`ios-523d45d` profiles expire `2026-12-28T12:46Z`): production `stc tv` (`net.gadm.tv`, not BETA, no stub) and newly installed Netflix (`com.netflix.Netflix`) passed device-first no-`--app` attach (Settings, notifications designed 503, Home, STC TV profile/Home/Search/type, Netflix real welcome screen, app ops, live browser-shell 10/10, clean detach), `/api/attach` reattach/switching between `stc-tv` and `netflix` with new session IDs plus device-first reattach, and fresh `--app netflix`/`--app stc-tv` starts (both first attempt, clean detach); Netflix was not signed in (no credentials), so authenticated browsing/streaming is not claimed. Evidence: `target/device-setup/live-20261222b/evidence/ios-osupdate/` (plus earlier iOS 18.7.8 evidence `target/device-setup/live-20261222/evidence/ios-521ac48/`) |
+| `iphone` (`192.168.93.21`) | iPhone13,2, iOS 27.3.1 (`24C101`) | updated from iOS 18.7.8 on 2026-12-22; `24C101` DDI assets imported from generic `27B52` assets (`apple doctor` ready). Validated 2026-12-22 with master CI `521ac48` Windows artifact + `ios-060d1d9` products (`ios-523d45d` profiles expire `2026-12-28T12:46Z`): production `stc tv` (`net.gadm.tv`, not BETA, no stub) and newly installed Netflix (`com.netflix.Netflix`) passed device-first no-`--app` attach (Settings, notifications designed 503, Home, STC TV profile/Home/Search/type, Netflix real welcome screen, app ops, live browser-shell 10/10, clean detach), `/api/attach` reattach/switching between `stc-tv` and `netflix` with new session IDs plus device-first reattach, and fresh `--app netflix`/`--app stc-tv` starts (both first attempt, clean detach); Netflix was not signed in (no credentials), so authenticated browsing/streaming is not claimed. Evidence: `target/device-setup/live-20261222b/evidence/ios-osupdate/` (plus earlier iOS 18.7.8 evidence `target/device-setup/live-20261222/evidence/ios-521ac48/`). 2026-12-23: disposable CI Flutter 3.47.5 QA harness Layer B acceptance passed with the CI `591b500` Windows artifact, signing `ios-523d45d` and `ios-858c86e` products (locator, tap-by-ref 0->1, visual fallback/region, 1170x2532 PNG screenshot, detach/reattach; `INS-R1` closed); harness uninstalled and `device check` passed. No local-network prompt appeared because `com.impresario.stub` permission was already granted (`T3-R3` still deferred), and no FairPlay material or streaming credentials were available (`T3-R5`/`T3-R6` still deferred). Evidence: `target/device-setup/live-20261223/evidence/ios-layerb/` |
 | `android-flutter` (`192.168.93.55:38103`) | Android 15, Honor ALI-NX1, release Doo Staging | Flutter Layer A detection/acceptance passed; no VM service/debug build; OEM PowerGenie freezes the agent; not used for final acceptance |
 
 ## 2. TASK-2 partials
@@ -44,9 +44,9 @@ Completed TASK-2 partial IDs (evidence in `docs/STATUS.md`/`docs/DECISIONS.md`):
 
 | ID | Remaining item | Source | Device-feasible now | Status |
 |---|---|---|---|---|
-| T3-R3 | One-time iOS local-network prompt | HD-1 | Yes, but needs a permission reset and an on-phone tap | deferred |
-| T3-R5 | FairPlay/DRM test asset and certificate | HD-1 / TASK-3 DRM | No (credentials/content) | deferred |
-| T3-R6 | Netflix-class streaming journey with a user account | TASK-3 Definition of done 3 | No (account/content) | deferred - 2026-12-22 iPhone pass used production `stc tv` for app/inspector checks and opened its Live TV EPG/player overlay; after the iOS 27.3.1 update Netflix (`com.netflix.Netflix`) is installed and launches to its real welcome/Sign In screen, but no credentials/account were available so no authenticated Netflix browsing/streaming or decoded-frame/paused playback journey is claimed |
+| T3-R3 | One-time iOS local-network prompt | HD-1 | Yes, but needs a permission reset and an on-phone tap | deferred - 2026-12-23 Flutter Layer B QA harness reached the LAN bridge without a prompt because `com.impresario.stub` already had local-network permission from earlier runs; a permission reset and on-phone tap are still needed |
+| T3-R5 | FairPlay/DRM test asset and certificate | HD-1 / TASK-3 DRM | No (credentials/content) | deferred - 2026-12-23 no FairPlay test asset, certificate or license server available; D-40 excludes them and no DRM/decoded protected-video claim is made |
+| T3-R6 | Netflix-class streaming journey with a user account | TASK-3 Definition of done 3 | No (account/content) | deferred - 2026-12-22 iPhone pass used production `stc tv` for app/inspector checks and opened its Live TV EPG/player overlay; after the iOS 27.3.1 update Netflix (`com.netflix.Netflix`) is installed and launches to its real welcome/Sign In screen, but no credentials/account were available so no authenticated Netflix browsing/streaming or decoded-frame/paused playback journey is claimed; 2026-12-23 checks again had no STC TV/Netflix credentials and no FairPlay material, so no authenticated streaming/DRM run was attempted |
 | T3-R7 | HD-8: one four-device matrix with native transports and media probes | HD-8 | All device classes have passes, but Apple product sets are one-platform-per-process and no single four-device run exists | blocked (split runs possible) |
 | T3-R8 | HD-5: Android USB data path on hardware | HD-5 | No USB ADB interface exposed | deferred |
 | T3-R9 | HD-6: managed Chromium on Linux/macOS | HD-6 | Only Windows x64 downloaded/launched here | deferred |
@@ -75,8 +75,10 @@ ignored evidence under `target/device-setup/live-20261221b/evidence/apple-renewa
 Flutter status and limits are maintained in `docs/FLUTTER.md` and
 `INSPECTOR.md` §8 (`INS-R1`): Layer A/B, widget enrichment and visual fallback
 are implemented; Android Layer B and Flutter web Layer A host-browser passes
-exist; iOS Layer B acceptance remains open (release Doo build cannot be
-rebuilt), and web has no Layer B bridge (`dart:io` unavailable). The Android
+exist; iOS Layer B acceptance passed 2026-12-23 on the iPhone with a
+disposable CI Flutter 3.47.5 QA harness (temporary branch, harness removed;
+the release Doo build was not rebuilt), and web has no Layer B bridge
+(`dart:io` unavailable). The Android
 Flutter detection fix (`PackageManager.GET_META_DATA` for `flutterEmbedding`),
 Doo Staging layer-A evidence and the Honor PowerGenie freeze workaround are
 recorded in the dated `docs/STATUS.md` records.
