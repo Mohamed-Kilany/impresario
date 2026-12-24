@@ -197,7 +197,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-253). Track open non-inspector work by ID in
+  (current last id is I-254). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -227,8 +227,55 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-23)
+## Current state (last updated 2026-12-24)
 
+- **Live device revalidation and Apple profile renewal (2026-12-24, master CI
+  `51412319009` at `af8f06f`, no local build):** devices network returned;
+  iPhone `192.168.93.21` is unavailable (ping failed), while Apple TV, Tizen,
+  LG webOS, Android TV and Android phone answered ping. With the downloaded CI
+  Windows artifact (`impresario.exe` SHA256
+  `3DF292F1BC3894873642AE322BCF14591541E8E17C3C4F580875BA029BFAAC39`,
+  connector `0462C15669CAC1281EE4A47CEB1A02D469280F339AB0EB19A1C8E5F7C54A9DC4`)
+  `account status --online` verified the session; `apple signing provision`
+  reused both identities and renewed `default` tvOS profiles through
+  `2026-12-31T12:04:50Z`-`:51Z` and `ios-523d45d` iOS profiles (with stub)
+  through `2026-12-31T12:05:44Z`-`:47Z`; the iOS run needed
+  `apple import-pair <pairing>/192.168.93.21.plist --save
+  00008101-0016506A0CD0001E` first because the iPhone pairing was stored only
+  under the IP key (the original IP record was kept). `device check` passed for
+  `appletv`, `samsung-tv` (expected `IMP-SIGN-002`) and `lg-webos` (expected
+  denied `/deviceInfo` warning). INS-R15 retries with this artifact reproduced
+  Tizen `youtube` attach 503 SDB auth `10054` and webOS `browser` attach 503
+  `expected exactly one page target, found 0`; recovery attaches and detaches
+  returned 200. Evidence: `target/device-setup/live-20261224/evidence/`
+  (ignored, `SUMMARY.md`). No iPhone validation was attempted or claimed.
+- **Web console setup wizards (2026-12-24, PR #141, I-254):** added guided
+  `#/onboarding`, `#/apple` and `#/tizen` screens plus additive GET read
+  models `/api/account`, `/api/apple`, `/api/tizen` and `/api/onboarding`,
+  exposing status and copyable terminal/environment-name handoffs without
+  accepting or returning Apple/Tizen/webOS secrets. Curated actions added:
+  `device_discover` (POST-only, timeout 1-60 s, parsed JSON under
+  `data.discovery`), `device_passphrase_clear`, `account_logout`,
+  `tizen_profile_add` (name + two PKCS#12 paths only; passwords from the
+  console process env or terminal keychain flow) and `tizen_profile_remove`;
+  `device_add`/`device_edit` take an optional `port` only for
+  `android`/`androidtv`. Real-console validation with the PR #141 CI Windows
+  artifacts against the real workspace/home caught and fixed the lowercase
+  `webos` platform mismatch (`c919a61`); the follow-up artifact at `c919a61`
+  (CI run `51582217431` attempt 4 passed all jobs; `impresario.exe` SHA256
+  `1DA59764F3252CFC911C82A2DE436852BCFF2B8B099497025FB25870F03039C3`,
+  connector `C909CEC2F82C0D688FF3A1B3473FC6EA35AE0B93BA0B8E6D9953A629E504F5CE`)
+  verified `/api/account` (logged in), `/api/apple` (renewed
+  `default`/`ios-523d45d` sets valid to `2026-12-31`), `/api/tizen` (0
+  profiles, default `samsung`), `/api/onboarding` (`lg-webos`
+  `webos_passphrase: {"saved":true}`, value absent), POST `device_discover`
+  (3 USB/0 mDNS/0 errors) and `device_check` (`appletv`, `samsung-tv`,
+  `lg-webos`, exit 0), and the real Setup/Apple/Tizen screens in Playwright
+  (5/5 checks, zero dialogs/prompts/confirms/errors). Evidence:
+  `target/device-setup/live-20261224/evidence/` (ignored). Docs updated in
+  `docs/WEB.md`, `docs/SIGNING.md`, `docs/DEVICES.md`, `docs/DECISIONS.md`
+  (I-254) and `docs/STATUS.md`. No iPhone or INS-R15 cross-app acceptance
+  claimed.
 - **Inspector workspace refresh (2026-12-23, PR #140, I-253, mock UI only):**
   refreshed the embedded SPA visual system (wider responsive rail/inspector
   columns, tightened dark/light tokens, cards/typography/spacing) and added a
@@ -471,7 +518,8 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   address, but was later re-paired at `192.168.93.21` and validated on
   2026-12-22 (see the bullet above). Evidence:
   `target/device-setup/live-20261221b/evidence/apple-renewal-20261221/`
-  (ignored, `SUMMARY.md`). Free-team profiles need renewal by `2026-12-28`.
+  (ignored, `SUMMARY.md`). Free-team profiles were renewed again on 2026-12-24
+  through `2026-12-31T12:04Z`-`12:05Z` (see top).
 - **Apple GrandSlam client-info fix and docs refresh (2026-12-21, PR #130
   merged `bb3ad63`):** `normalize_apple_client_info` rewrites Apple's
   `<macOS;...>` token to `<Mac OS X;...>` in `X-Mme-Client-Info` (remote v3
@@ -1104,10 +1152,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `INSPECTOR.md` (INS-R7/R11/R13/R15; `RD-7` done; `INS-R1` closed 2026-12-23
   by the iPhone Layer B QA-harness acceptance; `INS-R16`/`INS-R17` closed
   2026-12-23). INS-R15 still needs
-  Tizen real cross-app re-attach (YouTube closes at `0 debug`; alias re-attach
-  passes after an SDB retry; reproduced 2026-12-22 on `75d450a`), and a real
-  second webOS app content switch (`stub-alt` re-attach passes; `browser` had 0
-  CDP page targets; reproduced 2026-12-22 on `75d450a`). Apple browser-shell
+  Tizen real cross-app re-attach (YouTube closes at `0 debug`; latest
+  2026-12-24 retry with master CI `51412319009`/`af8f06f` returned 503 SDB auth
+  `10054`) and a real second webOS app content switch (`browser` had 0 CDP page
+  targets on 2026-12-22 and again 503 on 2026-12-24). Apple browser-shell
   and tvOS/iOS device-first validation now pass on `appletv` (29 nodes rev 1,
   10/10 live browser-shell, detached cleanly) and on the iPhone at
   `192.168.93.21`, including the iOS 27.3.1 update pass on production `stc tv`
@@ -1117,8 +1165,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   starts, live browser-shell 10/10 on STC TV, clean detach. Netflix launches to
   its real welcome/Sign In screen; no credentials were available, so
   authenticated Netflix browsing/streaming is not claimed (T3-R6 remains
-  deferred on credentials/content). Free-team Apple profiles expire
-  `2026-12-28` (tvOS `12:45Z`, iOS `12:46Z`) and will need renewal again.
+  deferred on credentials/content). Free-team Apple profiles now expire
+  `2026-12-31` (tvOS `12:04Z`, iOS `12:05Z`); iPhone `.21` is unavailable again
+  on 2026-12-24.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile gap (`IMP-SIGN-002`, no install/uninstall claim) still
@@ -1147,10 +1196,12 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   T3-R5 (FairPlay/DRM material) and T3-R6 remain deferred. The Flutter iOS QA
   harness was uninstalled and temporary branch/products cleaned up. The iOS
   27.3.1 DDI assets were imported from the generic `27B52` set into
-  `C:\Users\user\.impresario\apple\ddi\24C101` (complete). Renew the free-team Apple profiles
-  before `2026-12-28` (`impresario apple signing provision --name default
-  --platform tvos --udid 1145997adadd761e5d0f48a33f8666e24c4d9491` and
-  `--name ios-523d45d --platform ios --udid 00008101-0016506A0CD0001E
-  --with-stub`). Retry setup-swift v3 when upstream fixes its GPG import, and
-  clear the SEC-R4/SEC-R5 upstream blockers (including rsa #31) before
-  removing any Dependabot ignore or audit allowlist entry.
+  `C:\Users\user\.impresario\apple\ddi\24C101` (complete). Free-team profiles
+  were renewed on 2026-12-24 through `2026-12-31T12:04Z`-`12:05Z`; renewal
+  needs `impresario apple signing provision --name default --platform tvos
+  --udid 1145997adadd761e5d0f48a33f8666e24c4d9491` and `--name ios-523d45d
+  --platform ios --udid 00008101-0016506A0CD0001E --with-stub` (the iPhone
+  pairing alias under the UDID was restored by `apple import-pair`). Retry
+  setup-swift v3 when upstream fixes its GPG import, and clear the
+  SEC-R4/SEC-R5 upstream blockers (including rsa #31) before removing any
+  Dependabot ignore or audit allowlist entry.

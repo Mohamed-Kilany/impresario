@@ -533,10 +533,12 @@ Apple ID login with 2FA completed on 2026-10-28 (see `docs/STATUS.md`); after
 SMS was refused by Apple on 2026-12-21, a trusted-device 2FA code completed a
 `--force` renewal and `account status --online` verified the session
 (developer token expires `2027-12-21T12:44:43Z`). The `default` tvOS profiles
-(expire `2026-12-28T12:45Z`) and `ios-523d45d` iOS profiles (expire
-`2026-12-28T12:46Z`) were renewed with the PR #130 CI artifact. Free-team
-profiles need periodic renewal; paid-team App Store Connect API-key
-provisioning remains unexercised (`T3-R10`).
+and `ios-523d45d` iOS profiles were last renewed on 2026-12-24 through
+`2026-12-31T12:04Z`-`12:05Z` with the master CI `51412319009` artifact (the
+iPhone UDID pairing alias was restored from the existing `.21` pairing file
+with `apple import-pair`; the iPhone was unavailable). Free-team profiles need
+periodic renewal; paid-team App Store Connect API-key provisioning remains
+unexercised (`T3-R10`).
 
 ## Impresario Agent for Apple (global setup)
 

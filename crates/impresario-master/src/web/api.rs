@@ -7,6 +7,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use impresario_apple_device::signing_set::set_dir as signing_set_dir;
+use impresario_apple_device::{ApplePaths, DdiAssets, ProductSet, SigningSet};
+use impresario_clients::{tizen_sign, webos};
 use impresario_core::apps;
 use impresario_core::config;
 use impresario_core::probe;
@@ -170,6 +173,10 @@ fn route_get(state: &WebState, request: &http::Request) -> Result<http::Response
         "/api/apps" => Ok(ok(apps_list(state)?)),
         "/api/config" => Ok(ok(config_values(state)?)),
         "/api/doctor" => Ok(ok(doctor(state)?)),
+        "/api/account" => Ok(ok(account(state)?)),
+        "/api/apple" => Ok(ok(apple(state))),
+        "/api/tizen" => Ok(ok(tizen(state)?)),
+        "/api/onboarding" => Ok(ok(onboarding(state)?)),
         "/api/resident" => Ok(ok(resident_status(state)?)),
         "/api/resident/log" => Ok(ok(resident_log(state, request)?)),
         "/api/dumps" => Ok(ok(dumps(state, request)?)),
@@ -288,6 +295,10 @@ fn endpoints() -> Value {
         { "method": "GET", "path": "/api/apps", "description": "Effective app definitions." },
         { "method": "GET", "path": "/api/config", "description": "Effective settings, their layers and the setting schema." },
         { "method": "GET", "path": "/api/doctor", "description": "The doctor report as JSON." },
+        { "method": "GET", "path": "/api/account", "description": "Global Apple ID session status and terminal login handoff (no tokens)." },
+        { "method": "GET", "path": "/api/apple", "description": "Machine-global Apple pairings, signing sets, products and DDI status." },
+        { "method": "GET", "path": "/api/tizen", "description": "Imported Tizen signing profiles, default profile and terminal handoff." },
+        { "method": "GET", "path": "/api/onboarding", "description": "Configured devices, webOS passphrase state and setup handoff." },
         { "method": "GET", "path": "/api/resident", "description": "Resident runner status, schedules and watchers." },
         { "method": "GET", "path": "/api/resident/log?limit=...", "description": "Tail of the resident service log." },
         { "method": "GET", "path": "/api/dumps?watcher=...", "description": "Watcher failure-dump bundles." },
@@ -322,6 +333,13 @@ fn guide(state: &WebState) -> Value {
                 "body": "The console is a CLI client. Pick a remembered workspace or add the current directory.",
                 "endpoint": "GET /api/workspaces",
                 "action": { "name": "workspace_use", "body": { "path": base } },
+            },
+            {
+                "id": "onboarding",
+                "title": "Prepare devices and signing",
+                "body": "Discover Android devices, save the webOS passphrase, sign in to Apple and import Tizen or Apple signing materials. Interactive secrets stay in the terminal.",
+                "endpoint": "GET /api/onboarding",
+                "action": { "name": "device_discover", "body": { "timeout": 2 } },
             },
             {
                 "id": "validate",
@@ -363,6 +381,7 @@ fn guide(state: &WebState) -> Value {
             "Mutations are serialized by one server-wide lock.",
             "A run without dry_run is always detached; follow it through /api/jobs.",
             "All action responses include exit_code, stdout and stderr.",
+            "The setup read models (/api/account, /api/apple, /api/tizen, /api/onboarding) never return secrets; interactive login, pairing and browser-login steps stay in the terminal or browser outside this console.",
         ],
     })
 }
@@ -749,6 +768,7 @@ fn device_entries(state: &WebState) -> Result<Vec<Value>, ApiError> {
                 "ip": device.ip,
                 "platform": device.platform.as_str(),
                 "transport": device.effective_transport().as_str(),
+                "port": device.connection.port,
                 "labels": device.labels,
                 "source": source,
             })
@@ -835,6 +855,292 @@ fn doctor(state: &WebState) -> Result<Value, ApiError> {
         "report": report,
         "stdout": output.stdout,
         "stderr": output.stderr,
+    }))
+}
+
+const APPLE_SETUP_ENV: &[&str] = &[
+    "IMPRESARIO_APPLE_P12_PASSWORD",
+    "IMPRESARIO_APPLE_API_KEY",
+    "IMPRESARIO_APPLE_API_ISSUER_ID",
+    "IMPRESARIO_APPLE_API_KEY_ID",
+    "IMPRESARIO_APPLE_TEAM_ID",
+];
+
+const TIZEN_SETUP_ENV: &[&str] = &[
+    "IMPRESARIO_TIZEN_AUTHOR_PASSWORD",
+    "IMPRESARIO_TIZEN_DISTRIBUTOR_PASSWORD",
+    "IMPRESARIO_TIZEN_PROFILE",
+];
+
+fn account(state: &WebState) -> Result<Value, ApiError> {
+    let status = cli_json(state, &["account", "status", "--json"])?;
+    Ok(json!({
+        "status": status,
+        "handoff": {
+            "login": "impresario account login",
+            "login_force": "impresario account login --force",
+            "logout": "impresario account logout",
+            "logout_action": "account_logout",
+            "note": "Apple ID passwords and 2FA codes are entered only at the terminal prompt; this console never receives or stores them. Status reads the locally stored session without contacting Apple.",
+            "env": APPLE_SETUP_ENV,
+        },
+    }))
+}
+
+fn apple_dir_names(dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut names = Vec::new();
+    for entry in entries.flatten() {
+        if !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+            continue;
+        }
+        let file_name = entry.file_name();
+        let Some(name) = file_name.to_str() else {
+            continue;
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        names.push(name.to_string());
+    }
+    names.sort();
+    names
+}
+
+fn apple_pairing_keys(paths: &ApplePaths) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(paths.pairing_dir()) else {
+        return Vec::new();
+    };
+    let mut keys = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("plist") {
+            continue;
+        }
+        if let Some(stem) = path.file_stem().and_then(|value| value.to_str()) {
+            keys.push(stem.to_string());
+        }
+    }
+    keys.sort();
+    keys
+}
+
+fn apple(state: &WebState) -> Value {
+    let paths = ApplePaths::new(state.home.root());
+    let pairings = apple_pairing_keys(&paths);
+
+    let mut signing_sets = Vec::new();
+    for name in apple_dir_names(&paths.signing_dir()) {
+        let dir = signing_set_dir(&paths.signing_dir(), &name);
+        match SigningSet::load(&paths.signing_dir(), &name) {
+            Ok(set) => {
+                let mut bundles = Vec::new();
+                for bundle_id in set.bundle_ids() {
+                    match set.require(bundle_id) {
+                        Ok(materials) => {
+                            let info = &materials.info;
+                            bundles.push(json!({
+                                "bundle_id": bundle_id,
+                                "name": info.name,
+                                "uuid": info.uuid,
+                                "expiration": info.expiration,
+                                "platforms": info.platforms,
+                                "get_task_allow": info.get_task_allow,
+                                "device_count": info.provisioned_devices.len(),
+                            }));
+                        }
+                        Err(error) => bundles.push(json!({
+                            "bundle_id": bundle_id,
+                            "error": error.to_string(),
+                        })),
+                    }
+                }
+                signing_sets.push(json!({
+                    "name": set.name(),
+                    "path": set.root(),
+                    "valid": true,
+                    "team_id": set.team_id(),
+                    "bundles": bundles,
+                }));
+            }
+            Err(error) => signing_sets.push(json!({
+                "name": name,
+                "path": dir,
+                "valid": false,
+                "error": error.to_string(),
+                "bundles": [],
+            })),
+        }
+    }
+
+    let mut product_sets = Vec::new();
+    for name in apple_dir_names(&paths.products_dir()) {
+        let dir = paths.product_set_dir(&name);
+        match ProductSet::load(&dir) {
+            Ok(set) => product_sets.push(json!({
+                "name": name,
+                "path": set.root(),
+                "valid": true,
+                "host_bundle_id": set.host_bundle_id().ok(),
+                "stub_bundle_id": set.stub_bundle_id().ok().flatten(),
+                "runner_bundle_id": set.runner_bundle_id().ok(),
+                "nested_bundle_id": set.nested_bundle_id().ok().flatten(),
+                "has_stub": set.stub().is_some(),
+                "nested_relative_path": set.nested_relative_path(),
+            })),
+            Err(error) => product_sets.push(json!({
+                "name": name,
+                "path": dir,
+                "valid": false,
+                "error": error.to_string(),
+            })),
+        }
+    }
+
+    let mut ddi_builds = Vec::new();
+    for build in apple_dir_names(&paths.ddi_dir()) {
+        let dir = paths.ddi_build_dir(&build);
+        match DdiAssets::from_dir(&dir) {
+            Ok(_) => ddi_builds.push(json!({
+                "build": build,
+                "path": dir,
+                "complete": true,
+            })),
+            Err(error) => ddi_builds.push(json!({
+                "build": build,
+                "path": dir,
+                "complete": false,
+                "error": error.to_string(),
+            })),
+        }
+    }
+
+    json!({
+        "root": paths.root(),
+        "pairings": pairings,
+        "signing_sets": signing_sets,
+        "product_sets": product_sets,
+        "ddi_builds": ddi_builds,
+        "handoff": {
+            "account": "impresario account login",
+            "pair": "impresario apple pair --host <apple-tv-host>",
+            "pair_usb": "impresario apple pair-usb --save <device-ip>",
+            "pair_host": "impresario apple pair-host --save <device-ip>",
+            "import_pair": "impresario apple import-pair <pair.plist> --save <udid>",
+            "signing_import": "impresario apple signing import <source-dir> --name default",
+            "signing_provision_tvos": "impresario apple signing provision --name default --platform tvos --udid <UDID>",
+            "signing_provision_ios": "impresario apple signing provision --name ios --platform ios --udid <UDID> --with-stub",
+            "signing_verify": "impresario apple signing verify --name default --products current",
+            "products_import": "impresario apple products import <xcode-products-dir> --name current",
+            "ddi_import": "impresario apple ddi import <ddi-dir> --build <build>",
+            "doctor": "impresario apple doctor --host <apple-tv-host> --udid <UDID> --signing default --products current",
+            "note": "Interactive steps (account login, pairing codes, PKCS#12 passwords and App Store Connect API keys) stay in the terminal. Passwords come from the OS credential store or the named environment variables; the console never receives them.",
+            "env": APPLE_SETUP_ENV,
+        },
+    })
+}
+
+fn tizen(state: &WebState) -> Result<Value, ApiError> {
+    let profiles = tizen_sign::list_profiles(&state.home)
+        .map_err(|error| ApiError::new(500, "read_failed", error.to_string()))?;
+    Ok(json!({
+        "profiles": profiles,
+        "default_profile": impresario_clients::tizen::tizen_profile_name(),
+        "handoff": {
+            "create": "impresario sign tizen profile create --name samsung --duid <DUID>",
+            "add": "impresario sign tizen profile add <name> --author <author.p12> --distributor <distributor.p12>",
+            "show": "impresario sign tizen profile show <name>",
+            "sign_package": "impresario sign tizen package <app.wgt> --profile <name> --duid <DUID>",
+            "note": "Samsung account login opens in your normal browser from the terminal flow. PKCS#12 passwords are read from the OS credential store or from IMPRESARIO_TIZEN_AUTHOR_PASSWORD and IMPRESARIO_TIZEN_DISTRIBUTOR_PASSWORD in the console's environment; they are never accepted by the browser.",
+            "env": TIZEN_SETUP_ENV,
+        },
+        "actions": ["tizen_profile_add", "tizen_profile_remove"],
+    }))
+}
+
+fn onboarding(state: &WebState) -> Result<Value, ApiError> {
+    let mut devices = device_entries(state)?;
+    for device in &mut devices {
+        if device.get("platform").and_then(Value::as_str) != Some("webos") {
+            continue;
+        }
+        let Some(name) = device
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+        else {
+            continue;
+        };
+        let passphrase = match webos::webos_passphrase_saved(&name) {
+            Ok(saved) => json!({ "saved": saved }),
+            Err(error) => json!({ "saved": null, "error": error.to_string() }),
+        };
+        if let Some(map) = device.as_object_mut() {
+            map.insert("webos_passphrase".to_string(), passphrase);
+        }
+    }
+    Ok(json!({
+        "devices": devices,
+        "guides": [
+            {
+                "platform": "web",
+                "title": "Web",
+                "summary": "Local pages or an existing web connector need no pairing or passphrase.",
+                "commands": [
+                    { "label": "Add a web device", "command": "impresario device add --name living-room-web --type web --ip 127.0.0.1 --workspace" },
+                    { "label": "Check the device", "command": "impresario device check living-room-web" },
+                ],
+            },
+            {
+                "platform": "webOS",
+                "title": "LG webOS",
+                "summary": "Enable Developer Mode on the TV, then save its passphrase in the OS credential store (never in a device file).",
+                "commands": [
+                    { "label": "Add the device", "command": "impresario device add --name living_room_tv --type webOS --ip <tv-ip> --workspace" },
+                    { "label": "Save the passphrase (hidden prompt)", "command": "impresario device passphrase living_room_tv" },
+                    { "label": "Check saved state (never prints the value)", "command": "impresario device passphrase living_room_tv --status" },
+                    { "label": "Clear the saved passphrase", "command": "impresario device passphrase living_room_tv --clear" },
+                ],
+            },
+            {
+                "platform": "android",
+                "title": "Android / Android TV",
+                "summary": "Native USB and wireless ADB discovery and pairing; no adb binary is started.",
+                "commands": [
+                    { "label": "Discover USB and wireless devices", "command": "impresario device discover", "action": "device_discover" },
+                    { "label": "Pair Android 11+ (HOST:PORT and 6-digit code)", "command": "impresario device pair <HOST:PORT> --code <6-digit code>" },
+                    { "label": "Add the device (optional ADB port)", "command": "impresario device add --name phone --type android --ip <device-ip> --port 5555 --workspace" },
+                    { "label": "Guided terminal wizard", "command": "impresario device wizard" },
+                ],
+            },
+            {
+                "platform": "tizenOS",
+                "title": "Tizen TV",
+                "summary": "Create or import a Samsung signing profile before packaging or installing apps.",
+                "commands": [
+                    { "label": "Add the device", "command": "impresario device add --name samsung-tv --type tizenOS --ip <tv-ip> --workspace" },
+                    { "label": "Create a Samsung signing profile", "command": "impresario sign tizen profile create --name samsung --duid <DUID>", "href": "#/tizen" },
+                    { "label": "Guided terminal wizard", "command": "impresario device wizard" },
+                ],
+            },
+            {
+                "platform": "Apple",
+                "title": "iPhone / Apple TV",
+                "summary": "Apple account, pairing, signing products and DDI are machine-global, not per workspace.",
+                "commands": [
+                    { "label": "Sign in to Apple", "command": "impresario account login", "href": "#/apple" },
+                    { "label": "Pair an Apple TV", "command": "impresario apple pair --host <apple-tv-host>" },
+                    { "label": "Check the Apple setup", "command": "impresario apple doctor --host <apple-tv-host>" },
+                ],
+            },
+        ],
+        "notes": [
+            "Secrets stay out of the browser: pairing codes, password prompts, PKCS#12 passwords and 2FA run in a terminal or on the device.",
+            "Discovery probes the host's USB and mDNS interfaces; it is a POST action so loading this screen never starts hardware scans.",
+            "Android add and edit accept an optional ADB port only for android and androidtv devices.",
+        ],
     }))
 }
 
@@ -1447,6 +1753,35 @@ mod tests {
         assert!(schema["data"]["actions"]
             .as_array()
             .is_some_and(|actions| !actions.is_empty()));
+        let actions = schema["data"]["actions"].as_array().expect("actions");
+        for name in [
+            "device_discover",
+            "device_passphrase_clear",
+            "account_logout",
+            "tizen_profile_add",
+            "tizen_profile_remove",
+        ] {
+            assert!(
+                actions.iter().any(|action| action["name"] == json!(name)),
+                "missing action {name}"
+            );
+        }
+        let endpoints = schema["data"]["endpoints"].as_array().expect("endpoints");
+        for path in [
+            "/api/account",
+            "/api/apple",
+            "/api/tizen",
+            "/api/onboarding",
+        ] {
+            assert!(
+                endpoints
+                    .iter()
+                    .any(|endpoint| endpoint["path"] == json!(path)),
+                "missing endpoint {path}"
+            );
+        }
+        let meta_actions = meta["data"]["actions"].as_array().expect("meta actions");
+        assert!(meta_actions.contains(&json!("device_discover")));
 
         let doc = body(&handle(&state, &request("GET", "/api/docs/web")));
         assert_eq!(doc["data"]["slug"], json!("web"));
@@ -1561,5 +1896,211 @@ mod tests {
         let error = super::super::workspace_target(&state, "plays/link.play").expect_err("escape");
         assert_eq!(error.status, 403);
         assert_eq!(error.code, "path_outside_workspace");
+    }
+
+    fn write_file(path: &Path, contents: &str) {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("create parent");
+        }
+        std::fs::write(path, contents).expect("write file");
+    }
+
+    fn app_info(bundle_id: &str) -> String {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>{bundle_id}</string>
+</dict></plist>"#
+        )
+    }
+
+    #[test]
+    fn setup_read_models_expose_local_state_without_secret_material() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let state = state_in(&temp);
+        let home = temp.path().join("home");
+        let apple = home.join("apple");
+
+        write_file(
+            &apple.join("pairing/00008101-0016506A0CD0001E.plist"),
+            "SUPER-SECRET-PAIR-MATERIAL",
+        );
+        let signing = apple.join("signing/default");
+        write_file(&signing.join("team-id"), "TEAM123456\n");
+        write_file(
+            &signing.join("identity.p12"),
+            "PKCS12-PASSWORD-MARKER-PRIVATE",
+        );
+        write_file(
+            &signing.join("bundles/com.impresario.agent/profile.mobileprovision"),
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Name</key><string>Impresario Test</string>
+<key>UUID</key><string>11111111-2222-3333-4444-555555555555</string>
+<key>TeamIdentifier</key><array><string>TEAM123456</string></array>
+<key>ExpirationDate</key><date>2027-12-28T12:00:00Z</date>
+<key>Platform</key><array><string>tvOS</string></array>
+<key>Entitlements</key><dict>
+<key>application-identifier</key><string>TEAM123456.com.impresario.agent</string>
+<key>get-task-allow</key><true/>
+</dict>
+</dict></plist>"#,
+        );
+        write_file(
+            &signing.join("bundles/com.impresario.agent/entitlements.plist"),
+            "<plist/>",
+        );
+        write_file(&apple.join("signing/broken/team-id"), "TEAM123456\n");
+
+        let products = apple.join("products/current");
+        write_file(
+            &products.join("host.app/Info.plist"),
+            &app_info("com.impresario.agent"),
+        );
+        write_file(
+            &products.join("runner.app/Info.plist"),
+            &app_info("com.impresario.agent.tests.xctrunner"),
+        );
+        write_file(
+            &products.join("runner.app/PlugIns/AgentTests.xctest/Info.plist"),
+            &app_info("com.impresario.agent.tests"),
+        );
+        write_file(
+            &products.join("stub.app/Info.plist"),
+            &app_info("com.impresario.stub"),
+        );
+
+        let ddi = apple.join("ddi/24C101");
+        write_file(&ddi.join("Image.dmg"), "image-bytes");
+        write_file(&ddi.join("Image.dmg.trustcache"), "trust-bytes");
+        write_file(&ddi.join("BuildManifest.plist"), "manifest");
+        let empty_ddi = apple.join("ddi/EMPTY");
+        write_file(&empty_ddi.join("Image.dmg"), "");
+        write_file(&empty_ddi.join("Image.dmg.trustcache"), "trust");
+        write_file(&empty_ddi.join("BuildManifest.plist"), "manifest");
+
+        write_file(
+            &home.join("signing/tizen/samsung/profile.json"),
+            r#"{"name":"samsung","author_subject":"CN=Author","distributor_subject":"CN=Distributor","author_not_after":"2027-01-01T00:00:00Z","distributor_not_after":"2027-01-01T00:00:00Z","author_not_after_unix":1798761600,"distributor_not_after_unix":1798761600,"duids":["DUID-1"],"created_unix_ms":1}"#,
+        );
+        write_file(
+            &state.base().join("impresario.devices.config"),
+            "devices:\n  - name: phone\n    type: android\n    ip: 192.168.1.60\n    port: 5556\n  - name: web1\n    type: web\n    ip: 127.0.0.1\n  - name: living-room\n    type: webOS\n    ip: 192.168.1.50\n",
+        );
+
+        let apple_body = body(&handle(&state, &request("GET", "/api/apple")));
+        assert_eq!(apple_body["ok"], json!(true));
+        let model = &apple_body["data"];
+        assert_eq!(model["pairings"], json!(["00008101-0016506A0CD0001E"]));
+        let sets = model["signing_sets"].as_array().expect("signing sets");
+        let default_set = sets
+            .iter()
+            .find(|set| set["name"] == json!("default"))
+            .expect("default set");
+        assert_eq!(default_set["valid"], json!(true));
+        assert_eq!(default_set["team_id"], json!("TEAM123456"));
+        assert_eq!(
+            default_set["bundles"][0]["bundle_id"],
+            json!("com.impresario.agent")
+        );
+        assert_eq!(default_set["bundles"][0]["name"], json!("Impresario Test"));
+        assert_eq!(default_set["bundles"][0]["platforms"], json!(["tvOS"]));
+        assert_eq!(default_set["bundles"][0]["device_count"], json!(0));
+        let broken = sets
+            .iter()
+            .find(|set| set["name"] == json!("broken"))
+            .expect("broken set");
+        assert_eq!(broken["valid"], json!(false));
+        assert!(broken["error"]
+            .as_str()
+            .is_some_and(|error| !error.is_empty()));
+        let product_sets = model["product_sets"].as_array().expect("product sets");
+        let current = product_sets
+            .iter()
+            .find(|set| set["name"] == json!("current"))
+            .expect("current products");
+        assert_eq!(current["valid"], json!(true));
+        assert_eq!(current["host_bundle_id"], json!("com.impresario.agent"));
+        assert_eq!(current["stub_bundle_id"], json!("com.impresario.stub"));
+        assert_eq!(
+            current["nested_bundle_id"],
+            json!("com.impresario.agent.tests")
+        );
+        let builds = model["ddi_builds"].as_array().expect("ddi builds");
+        let complete = builds
+            .iter()
+            .find(|build| build["build"] == json!("24C101"))
+            .expect("complete ddi");
+        assert_eq!(complete["complete"], json!(true));
+        let incomplete = builds
+            .iter()
+            .find(|build| build["build"] == json!("EMPTY"))
+            .expect("empty ddi");
+        assert_eq!(incomplete["complete"], json!(false));
+        assert!(incomplete["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("empty")));
+        assert!(model["handoff"]["signing_provision_tvos"]
+            .as_str()
+            .is_some_and(|text| text.contains("impresario apple signing provision")));
+        assert!(model["handoff"]["env"]
+            .as_array()
+            .is_some_and(|values| values.contains(&json!("IMPRESARIO_APPLE_P12_PASSWORD"))));
+        let apple_text = serde_json::to_string(&apple_body).expect("serialize");
+        assert!(!apple_text.contains("SUPER-SECRET-PAIR-MATERIAL"));
+        assert!(!apple_text.contains("PKCS12-PASSWORD-MARKER-PRIVATE"));
+
+        let tizen_body = body(&handle(&state, &request("GET", "/api/tizen")));
+        assert_eq!(tizen_body["ok"], json!(true));
+        let tizen_model = &tizen_body["data"];
+        assert_eq!(tizen_model["profiles"].as_array().map(Vec::len), Some(1));
+        assert_eq!(tizen_model["profiles"][0]["name"], json!("samsung"));
+        assert_eq!(tizen_model["profiles"][0]["duids"], json!(["DUID-1"]));
+        assert!(tizen_model["default_profile"]
+            .as_str()
+            .is_some_and(|value| !value.is_empty()));
+        assert!(tizen_model["handoff"]["create"]
+            .as_str()
+            .is_some_and(|text| text.contains("impresario sign tizen profile create")));
+        assert!(tizen_model["actions"]
+            .as_array()
+            .is_some_and(|actions| actions.contains(&json!("tizen_profile_add"))));
+        let tizen_text = serde_json::to_string(&tizen_body).expect("serialize");
+        assert!(tizen_text.contains("IMPRESARIO_TIZEN_AUTHOR_PASSWORD"));
+        assert!(!tizen_text.contains("SUPER-SECRET-PAIR-MATERIAL"));
+
+        let onboarding_body = body(&handle(&state, &request("GET", "/api/onboarding")));
+        assert_eq!(onboarding_body["ok"], json!(true));
+        let onboarding_model = &onboarding_body["data"];
+        let devices = onboarding_model["devices"].as_array().expect("devices");
+        let phone = devices
+            .iter()
+            .find(|device| device["name"] == json!("phone"))
+            .expect("phone");
+        assert_eq!(phone["port"], json!(5556));
+        assert_eq!(phone["platform"], json!("android"));
+        let living_room = devices
+            .iter()
+            .find(|device| device["name"] == json!("living-room"))
+            .expect("webos device");
+        assert_eq!(living_room["platform"], json!("webos"));
+        assert!(
+            living_room["webos_passphrase"]
+                .as_object()
+                .is_some_and(|state| state.contains_key("saved")),
+            "webOS device must expose its passphrase state object"
+        );
+        let guides = onboarding_model["guides"].as_array().expect("guides");
+        assert!(guides.iter().any(|guide| {
+            guide["platform"] == json!("android")
+                && guide["commands"]
+                    .to_string()
+                    .contains("impresario device discover")
+        }));
+        assert!(onboarding_model["notes"]
+            .as_array()
+            .is_some_and(|notes| !notes.is_empty()));
     }
 }
