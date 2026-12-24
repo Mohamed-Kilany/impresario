@@ -82,11 +82,42 @@ step is one button and one API action:
 The Start screen shows the checklist state, a quick-run form (play, devices,
 app, preview toggle), validation errors and links to the other screens.
 
+## Setup wizards
+
+Three non-AI, dialog-free workflow screens mirror the terminal setup paths while
+keeping every interactive secret out of the browser:
+
+- **Setup (`#/onboarding`)** shows the guided checklist for configured devices,
+  the per-device webOS passphrase state (never the value) and a path to run
+  `device_discover` explicitly (a POST action, so loading the screen never starts a
+  hardware scan). The add/edit forms accept the optional `port` only for `android`
+  and `androidtv`; discovery renders parsed USB devices, mDNS wireless-debugging
+  services and errors. Pairing codes stay a terminal/device handoff.
+- **Apple (`#/apple`)** reads the global account status without tokens, the
+  machine-global pairing keys, signing sets with per-bundle profile metadata,
+  product sets and DDI completeness. Login, 2FA, pairing, PKCS#12 passwords, API
+  keys and `apple doctor` remain terminal handoffs. Only `account_logout` is
+  exposed as a confirm-gated safe action (`--yes`).
+- **Tizen (`#/tizen`)** lists imported Samsung signing profiles (subjects, expiry,
+  DUIDs) and the default profile; `tizen_profile_remove` is confirm-gated.
+  `tizen_profile_add` accepts only a profile name and two PKCS#12 file paths:
+  passwords are read from `IMPRESARIO_TIZEN_AUTHOR_PASSWORD` /
+  `IMPRESARIO_TIZEN_DISTRIBUTOR_PASSWORD` in the console's environment or from
+  the OS keychain via the terminal flow, never from a browser field.
+
+Wizard read models are additive GET routes: `/api/account`, `/api/apple`,
+`/api/tizen` and `/api/onboarding`. Handoff commands are copyable strings and
+environment variable names only; no passwords, pairing codes, tokens, keychain
+secrets or session contents are returned or stored in action history.
+
 ## Screens
 
 | Route | What it shows |
 |---|---|
 | `#/start` | First-run checklist, quick run, console output, next steps |
+| `#/onboarding` | Guided device setup: checklist, POST `device_discover`, add/edit with optional Android ADB port, webOS passphrase save/clear state, platform guides |
+| `#/apple` | Guided Apple setup: account status, pairings, signing sets, product sets, DDI builds, terminal handoffs and confirm-gated account logout |
+| `#/tizen` | Guided Tizen setup: imported Samsung signing profiles, expiry status, path-only PKCS#12 import and confirm-gated profile removal |
 | `#/runs` | Supervisor jobs and report directories, with log, events, report and artifacts |
 | `#/tests` | Scene/theatre/play tree, source editor, save + validate, grep, create file |
 | `#/coverage` | Stage coverage matrix and configured devices missing an implementation |
@@ -182,6 +213,10 @@ All responses use one envelope:
 | GET | `/api/probe/support` | Plan-time probe support per device |
 | GET | `/api/groups` | Effective actor groups |
 | GET | `/api/devices` | Effective device definitions |
+| GET | `/api/account` | Global Apple ID session status and terminal login/logout handoff (no tokens) |
+| GET | `/api/apple` | Machine-global Apple pairings, signing sets, product sets, DDI completeness and handoffs |
+| GET | `/api/tizen` | Imported Tizen signing profiles, default profile and terminal handoff |
+| GET | `/api/onboarding` | Configured devices, per-device webOS passphrase state (boolean), platform guides and notes |
 | GET | `/api/apps` | Effective app definitions |
 | GET | `/api/config` | Effective settings, layers and schema |
 | GET | `/api/doctor` | The doctor report |
@@ -224,10 +259,16 @@ Action groups:
 - **Workspace:** `workspace_add`, `workspace_use`, `workspace_new`,
   `workspace_remove`.
 - **Validation and runs:** `validate`, `run`, `probe`, `device_check`,
-  `job_stop`, `job_remove`.
+  `device_discover`, `job_stop`, `job_remove`.
 - **Definitions:** `group_add`, `group_set`, `group_remove`, `device_add`,
-  `device_edit`, `device_remove`, `device_rename`, `app_add`, `app_edit`,
-  `app_remove`, `app_rename`.
+  `device_edit`, `device_remove`, `device_rename`, `device_passphrase_clear`,
+  `app_add`, `app_edit`, `app_remove`, `app_rename`. `device_add` and
+  `device_edit` accept an optional `port` (1-65535) only for `android` and
+  `androidtv`; `device_discover` accepts an optional `timeout` (1-60 s) and
+  returns the parsed JSON under `data.discovery`.
+- **Apple account:** `account_logout` (runs `account logout --yes`).
+- **Tizen:** `tizen_profile_add` (name, author and distributor path only),
+  `tizen_profile_remove`.
 - **Settings:** `config_set`, `config_unset`.
 - **Test files:** `test_save`, `test_new`, `test_rename`.
 - **Resident:** `service_start`, `service_stop`, `service_restart`,
@@ -288,6 +329,14 @@ curl -s -X POST http://127.0.0.1:7810/api/actions/run \
   resolve inside the workspace.
 - **No arbitrary commands.** Only the curated action list exists. Parameter
   values are length-limited and may not begin with `-`.
+- **No browser secrets.** Apple ID passwords, 2FA codes, pairing codes, PKCS#12
+  passwords, API keys and webOS Developer Mode passphrases are never accepted
+  by console forms or returned by read models. Interactive flows stay in the
+  terminal or on the device; `device_passphrase_clear`, `account_logout`,
+  `tizen_profile_add` and `tizen_profile_remove` are the only wizard
+  mutations, and add/remove require inline or dialog confirmation. Action
+  history stores only action name, pass/fail, exit code and message, never
+  parameter values.
 - **Security headers.** Every response carries a strict CSP
   (`default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'
   data:; connect-src 'self'; base-uri 'none'; form-action 'none';
@@ -350,6 +399,9 @@ available. Both expose the same workspace and the same CLI-backed operations.
 
 - No authentication, TLS, multi-user sessions or remote job upload. The console
   is a local operator tool.
+- No browser entry of passwords, 2FA codes, pairing codes or tokens. Wizard
+  screens show status and handoff commands; interactive sign-in, pairing and
+  passphrase entry remain terminal or on-device flows.
 - No live push channel: screens refresh on navigation or the Refresh button.
   Jobs are followed by re-reading the log and event files.
 - Action history is in memory and disappears with the process.

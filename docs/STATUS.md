@@ -85,6 +85,26 @@ unrun checks stay `unverifiable`/not claimed.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
 
+## Web console setup wizards (2026-12-24, I-254, mock-API/isolated-home only)
+
+The embedded web console (`crates/impresario-master/src/web/assets/`, embedded
+via `include_str!`) gained three guided setup screens (`#/onboarding` Setup,
+`#/apple`, `#/tizen`) and four additive read models (`/api/account`,
+`/api/apple`, `/api/tizen`, `/api/onboarding`) that show status and terminal or
+environment handoffs without accepting or returning secrets. Curated actions
+added: `device_discover` (POST-only, optional timeout 1-60 s, parsed JSON under
+`data.discovery`), `device_passphrase_clear`, `account_logout`,
+`tizen_profile_add` (name and PKCS#12 paths only; passwords come from the
+console process environment or the terminal keychain flow) and
+`tizen_profile_remove`; `device_add`/`device_edit` accept an optional ADB
+`port` only for `android`/`androidtv`, and the device read models add `port`.
+No new `prompt()`/`confirm()` was added; add/edit forms are inline and
+removal/logout confirmations use the existing `#dialog`. Local Windows hints
+only: `node --check` on `app.js`, `cargo fmt --all -- --check`, scoped
+`cargo test -p impresario-master --lib web::` and the new
+`tests/web_cli.rs` case (mock API, isolated home). PR/CI is the remaining gate;
+no device, account, discovery or signing acceptance was claimed by this pass.
+
 ## Inspector workspace refresh (2026-12-23, PR #140, I-253, mock UI only)
 
 The embedded SPA visual system was refreshed under

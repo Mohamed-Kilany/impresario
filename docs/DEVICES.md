@@ -122,6 +122,17 @@ workspace wins. `impresario device add`/`app add` default to the global layer;
 pass `--workspace` to edit the workspace file. Secrets stay in the OS
 credential store; no passphrase or private key is written to a device file.
 
+The web console's Setup screen (`impresario web`, `#/onboarding`, `/api/onboarding`)
+is a read-only view of the effective device list and provides forms for the
+curated POST actions `device_add`, `device_edit`, `device_remove`,
+`device_discover` and `device_passphrase_clear` (the Devices screen covers
+rename/remove). `device_add` and `device_edit` accept an optional ADB `port`
+(1-65535) only for `android` and `androidtv`; all other types reject it.
+Discovery probes the host and is never run on screen load. The screen reads
+only the boolean saved/not-saved state of webOS passphrases; saving a
+passphrase, pairing codes and the terminal `device wizard` remain terminal or
+on-device steps.
+
 ### App install, uninstall and check shortcuts (T2-R3)
 
 `impresario app install <app> --device <d>` and `app uninstall <app> --device
@@ -256,6 +267,9 @@ work is Impresario's own SSH/SFTP/luna client. No `ares-*`, `ssh`, `scp`,
    and stores it in the OS credential store under the chosen device name;
    piped/scripted input reads a plain line with an explicit warning and does not
    query the store. The definition still contains only `name`, `type` and `ip`.
+3. The web console Setup screen shows whether a passphrase is saved (never the
+   value) and offers a confirm-gated Clear (`device_passphrase_clear`); saving
+   and replacing the passphrase stay in the terminal or wizard flows.
 
 **Device definition**
 
@@ -1122,6 +1136,11 @@ apps:
   code is shown on the phone under Developer options -> Wireless debugging ->
   Pair device with pairing code; it expires quickly. Do not store the phone
   PIN or the pairing code in configuration.
+- In the web console, `device_discover` is a POST action (`timeout` 1-60 s, parsed
+  JSON under `data.discovery`) so a screen load never scans hardware; it renders
+  USB, mDNS and error entries. `device pair HOST:PORT --code <code>` stays a
+  terminal handoff because pairing codes are secrets; the Setup screen's add/edit
+  forms set the optional ADB port for `android`/`androidtv`.
 
 ### 2.10 Playback probe harness (hardware-verified 2026-11-16)
 
@@ -1181,6 +1200,14 @@ remain unverified (HD-1/HD-5).
 ---
 
 ## 3. Apple — platforms `ios`, `tvos`
+
+The web console's Apple screen (`#/apple`) summarises the machine-global Apple
+setup: `/api/account` returns the local session status and `/api/apple` returns
+pairing keys, signing sets (bundle/profile metadata), product sets and DDI
+completeness. Both return copyable terminal handoffs and environment variable
+names only; `account login`/2FA, pairing, PKCS#12 passwords, API keys and
+`apple doctor` stay terminal flows, and only `account_logout` (`--yes`) is a
+confirm-gated console action.
 
 Three layers, with different reachability:
 

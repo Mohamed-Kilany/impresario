@@ -2,6 +2,9 @@
 
 const ROUTES = [
   ['start', 'Start'],
+  ['onboarding', 'Setup'],
+  ['apple', 'Apple'],
+  ['tizen', 'Tizen'],
   ['runs', 'Runs'],
   ['tests', 'Tests'],
   ['coverage', 'Coverage'],
@@ -32,6 +35,10 @@ const state = {
   selectedJob: null,
   selectedFile: null,
   probe: null,
+  onboarding: null,
+  apple: null,
+  tizen: null,
+  discovery: null,
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -84,6 +91,9 @@ const ICONS = {
   resident: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   docs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5V5.5Z"/><path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H20"/></svg>',
   api: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m8 10 3 3-3 3M14 16h3"/></svg>',
+  onboarding: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h13M4 12h9M4 18h11"/><circle cx="19" cy="6" r="2"/><path d="m17.5 16 1.5 1.5 3-3.5"/></svg>',
+  apple: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l2 2M14 9l2 2"/></svg>',
+  tizen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="9" r="5"/><path d="m9 13-1 8 4-2 4 2-1-8"/></svg>',
 };
 
 function layerScope(source) {
@@ -491,6 +501,7 @@ async function screenStart() {
   runForm.addEventListener('submit', (event) => event.preventDefault());
 
   const nextSteps = h('div', { class: 'stack small' },
+    h('a', { href: '#/onboarding', text: 'Set up devices, Apple and Tizen signing →' }),
     h('a', { href: '#/tests', text: 'Edit tests and run one play →' }),
     h('a', { href: '#/probe', text: 'Probe a device and inspect evidence →' }),
     h('a', { href: '#/resident', text: 'Schedule unattended runs and watch for failures →' }),
@@ -1785,6 +1796,885 @@ async function screenApi() {
   ));
 }
 
+// ---------------------------------------------------------------------------
+// Setup wizards (device onboarding, Apple, Tizen)
+// ---------------------------------------------------------------------------
+
+function fmtUnix(seconds) {
+  const value = Number(seconds);
+  if (!Number.isFinite(value) || value <= 0) return '—';
+  const date = new Date(value * 1000);
+  return Number.isNaN(date.getTime()) ? '—' : date.toISOString();
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Copied', 'ok');
+  } catch {
+    showDialog(h('pre', { class: 'output', text }));
+  }
+}
+
+function commandRow(label, command, extras = []) {
+  return h('div', { class: 'command-row' },
+    h('div', { class: 'stack small' },
+      label ? h('span', { class: 'field-label', text: label }) : null,
+      h('code', { class: 'command', text: command }),
+    ),
+    h('div', { class: 'row' },
+      extras,
+      button('Copy', () => copyText(command), 'ghost small'),
+    ),
+  );
+}
+
+function commandList(rows) {
+  const list = h('div', { class: 'stack small' });
+  for (const row of rows) {
+    if (!row || !row.command) continue;
+    const extras = [];
+    if (row.href) {
+      extras.push(button(row.linkLabel || 'Open wizard', () => { location.hash = row.href; }, 'ghost small'));
+    }
+    list.appendChild(commandRow(row.label, row.command, extras));
+  }
+  return list.childNodes.length ? list : null;
+}
+
+function wizardChecklist(items) {
+  const list = h('div', { class: 'checklist' });
+  for (const item of items) {
+    list.appendChild(h('div', { class: `check ${item.done ? 'done' : 'todo'}` },
+      h('span', { class: 'dot', text: item.done ? '✓' : (item.step || '•') }),
+      h('div', {},
+        h('strong', { text: item.title }),
+        h('p', { class: 'muted small wrap', text: item.body }),
+      ),
+      item.action || (item.done ? pill('done', 'ok') : pill(item.pill || 'next', 'warn')),
+    ));
+  }
+  return list;
+}
+
+function confirmAction({ title, message, confirmLabel, action, body = {}, after }) {
+  const dialog = $('#dialog');
+  const dialogBody = $('#dialog-body');
+  clear(dialogBody);
+  const output = outputPanel();
+  const confirmButton = button(confirmLabel, async () => {
+    confirmButton.disabled = true;
+    try {
+      const data = await act(action, body, output);
+      if (data.passed) {
+        dialog.close();
+        if (after) await after(data);
+      }
+    } catch {
+      /* toast and output already shown */
+    } finally {
+      confirmButton.disabled = false;
+    }
+  }, 'danger');
+  dialogBody.appendChild(h('div', { class: 'stack' },
+    h('h3', { text: title }),
+    h('p', { class: 'wrap', text: message }),
+    output,
+    h('div', { class: 'row end' },
+      button('Cancel', () => dialog.close(), 'ghost'),
+      confirmButton,
+    ),
+  ));
+  if (!dialog.open) dialog.showModal();
+}
+
+function renderDiscovery(target, discovery) {
+  clear(target);
+  if (!discovery) {
+    target.appendChild(h('p', { class: 'muted small', text: 'No parsed discovery result.' }));
+    return;
+  }
+  const usb = discovery.usb || [];
+  const mdns = discovery.mdns || [];
+  const errors = discovery.errors || [];
+  target.appendChild(kv([
+    ['Host ADB key', discovery.android_key || '—'],
+    ['USB devices', String(usb.length)],
+    ['Wireless devices', String(mdns.length)],
+  ]));
+  if (usb.length) {
+    target.appendChild(h('div', { class: 'table-wrap' }, h('table', {},
+      h('thead', {}, h('tr', {},
+        h('th', { text: 'Serial' }), h('th', { text: 'Product' }), h('th', { text: 'Vendor:Product' }),
+        h('th', { text: 'Driver' }), h('th', { text: 'ADB interface' }),
+      )),
+      h('tbody', {}, usb.map((row) => h('tr', {},
+        h('td', { class: 'mono small', text: row.serial }),
+        h('td', { class: 'small', text: [row.manufacturer, row.product].filter(Boolean).join(' ') || '—' }),
+        h('td', { class: 'mono small', text: `${row.vendor_id || '?'}:${row.product_id || '?'}` }),
+        h('td', { class: 'small', text: row.driver || '—' }),
+        h('td', { class: 'small' }, pill(row.adb_interface ? 'yes' : 'no', row.adb_interface ? 'ok' : 'warn')),
+      ))),
+    )));
+  } else {
+    target.appendChild(h('p', { class: 'empty', text: 'No USB Android devices discovered.' }));
+  }
+  if (mdns.length) {
+    target.appendChild(h('div', { class: 'table-wrap' }, h('table', {},
+      h('thead', {}, h('tr', {},
+        h('th', { text: 'Kind' }), h('th', { text: 'Host' }), h('th', { text: 'Port' }), h('th', { text: 'Service name' }),
+      )),
+      h('tbody', {}, mdns.map((row) => h('tr', {},
+        h('td', { class: 'small', text: row.kind }),
+        h('td', { class: 'mono small', text: row.host }),
+        h('td', { class: 'mono small', text: String(row.port) }),
+        h('td', { class: 'small wrap', text: row.name }),
+      ))),
+    )));
+  } else {
+    target.appendChild(h('p', { class: 'empty', text: 'No wireless debugging services discovered.' }));
+  }
+  for (const error of errors) {
+    target.appendChild(h('div', { class: 'banner warn wrap', text: error }));
+  }
+}
+
+async function screenOnboarding() {
+  const main = $('#app');
+  const data = await getJSON('/api/onboarding');
+  state.onboarding = data;
+  const devices = data.devices || [];
+  const guides = data.guides || [];
+  const notes = data.notes || [];
+  const webosDevices = devices.filter((device) => device.platform === 'webOS');
+  const webosSaved = webosDevices.filter((device) => device.webos_passphrase && device.webos_passphrase.saved === true).length;
+  const webosMissing = webosDevices.filter((device) => !(device.webos_passphrase && device.webos_passphrase.saved === true)).length;
+  const checkOutput = outputPanel();
+
+  const checklist = wizardChecklist([
+    {
+      title: 'Devices configured',
+      body: devices.length
+        ? `${devices.length} device(s) in the effective workspace and global layers.`
+        : 'No devices yet. Discover Android hardware, use the add form, or run `impresario device wizard` in a terminal.',
+      done: devices.length > 0,
+      step: '1',
+    },
+    {
+      title: 'webOS passphrase',
+      body: webosDevices.length
+        ? `${webosSaved} of ${webosDevices.length} webOS device(s) have a saved Developer Mode passphrase; the value is never shown.`
+        : 'No webOS devices configured; no passphrase is needed yet.',
+      done: webosMissing === 0,
+      step: '2',
+    },
+    {
+      title: 'Hardware check',
+      body: 'Run transport prepare, handshake and DeviceInfo for the configured devices when they are reachable. Results are reported honestly.',
+      done: false,
+      step: '3',
+      action: button('Check devices', () => {
+        act('device_check', { names: devices.map((device) => device.name) }, checkOutput).catch(() => {});
+      }, 'ghost small'),
+    },
+  ]);
+
+  const discoveryOutput = outputPanel();
+  const discoveryResult = h('div', { class: 'stack' });
+  if (state.discovery) renderDiscovery(discoveryResult, state.discovery);
+  else discoveryResult.appendChild(h('p', { class: 'muted small', text: 'No discovery run in this session yet. Discovery is a POST action, so loading this screen starts no hardware scan.' }));
+  const discoveryTimeout = h('input', { type: 'number', min: '1', max: '60', value: '2', autocomplete: 'off' });
+  const discoverRun = async (targetOutput) => {
+    const timeout = Number(discoveryTimeout.value);
+    if (!Number.isInteger(timeout) || timeout < 1 || timeout > 60) {
+      toast('Timeout must be 1-60 seconds', 'bad');
+      return;
+    }
+    try {
+      const result = await act('device_discover', { timeout }, targetOutput);
+      if (result.discovery) {
+        state.discovery = result.discovery;
+        renderDiscovery(discoveryResult, result.discovery);
+      }
+    } catch {
+      /* toast and output shown */
+    }
+  };
+  const discoveryCard = h('section', { class: 'card' },
+    h('div', { class: 'row between' },
+      h('h3', { text: 'Discover Android devices' }),
+      pill('native ADB · no adb binary', 'info'),
+    ),
+    h('p', { class: 'muted small', text: 'Browses USB interfaces and wireless debugging services on this machine. Pairing codes stay a terminal/device handoff.' }),
+    h('div', { class: 'row' },
+      field('mDNS window (seconds)', discoveryTimeout, '1 to 60 seconds.'),
+      button('Run discovery', () => discoverRun(discoveryOutput), ''),
+    ),
+    discoveryResult,
+    discoveryOutput,
+  );
+
+  const table = h('table', {},
+    h('thead', {}, h('tr', {},
+      h('th', { text: 'Name' }), h('th', { text: 'Type' }), h('th', { text: 'IP' }),
+      h('th', { text: 'Platform' }), h('th', { text: 'Transport' }), h('th', { text: 'Port' }),
+      h('th', { text: 'Source' }), h('th', { text: 'webOS passphrase' }), h('th', { text: '' }),
+    )),
+    h('tbody', {}),
+  );
+  const body = table.querySelector('tbody');
+  if (devices.length === 0) {
+    body.appendChild(h('tr', {}, h('td', { colspan: '9', class: 'empty', text: 'No devices configured.' })));
+  }
+  for (const device of devices) {
+    let passCell = h('span', { class: 'muted small', text: '—' });
+    const passphraseActions = [];
+    if (device.platform === 'webOS') {
+      const passphrase = device.webos_passphrase;
+      if (passphrase && passphrase.saved === true) {
+        passCell = pill('saved', 'ok');
+        passphraseActions.push(button('Clear passphrase', () => {
+          confirmAction({
+            title: `Clear the saved webOS passphrase for ${device.name}?`,
+            message: 'Only the OS credential-store entry for this device name is removed. The device definition is unchanged, and the next connection needs the passphrase again.',
+            confirmLabel: 'Clear passphrase',
+            action: 'device_passphrase_clear',
+            body: { name: device.name },
+            after: () => route(),
+          });
+        }, 'danger small'));
+      } else if (passphrase && passphrase.saved === false) {
+        passCell = pill('not saved', 'warn');
+      } else {
+        passCell = h('div', { class: 'stack small' },
+          pill('unknown', 'warn'),
+          h('span', { class: 'tiny muted wrap', text: (passphrase && passphrase.error) || 'Credential store unavailable.' }),
+        );
+      }
+    }
+    const editButton = button('Edit', () => {
+      const dialog = $('#dialog');
+      const dialogBody = $('#dialog-body');
+      clear(dialogBody);
+      const editName = h('input', { value: device.name, disabled: true, autocomplete: 'off' });
+      const editType = h('select', {}, ...DEVICE_TYPES.map((value) => option(value, value, value === device.type)));
+      const editIp = h('input', { value: device.ip, autocomplete: 'off' });
+      const editPort = h('input', {
+        type: 'number',
+        min: '1',
+        max: '65535',
+        value: device.port != null ? String(device.port) : '',
+        placeholder: '5555 (android/androidtv only)',
+        autocomplete: 'off',
+      });
+      const editScope = h('select', {},
+        option('workspace', 'workspace', layerScope(device.source) === 'workspace'),
+        option('global', 'global', layerScope(device.source) === 'global'),
+      );
+      const editOutput = outputPanel();
+      const syncEditPort = () => {
+        const android = editType.value === 'android' || editType.value === 'androidtv';
+        editPort.disabled = !android;
+        if (!android) editPort.value = '';
+      };
+      editType.addEventListener('change', syncEditPort);
+      syncEditPort();
+      const editForm = h('form', { class: 'stack' },
+        h('h3', { text: `Edit device ${device.name}` }),
+        h('div', { class: 'row' },
+          field('Name', editName, 'Use Rename on the Devices screen.'),
+          field('Type', editType),
+          field('IP', editIp),
+          field('ADB port', editPort, 'android/androidtv only; empty keeps default 5555.'),
+          field('Scope', editScope),
+        ),
+        editOutput,
+        h('div', { class: 'row end' },
+          button('Cancel', () => dialog.close(), 'ghost'),
+          button('Save device', async (event) => {
+            event.preventDefault();
+            if (!editIp.value.trim()) {
+              toast('IP is required', 'bad');
+              return;
+            }
+            const editBody = { name: device.name, type: editType.value, ip: editIp.value.trim(), scope: editScope.value };
+            if (editType.value === 'android' || editType.value === 'androidtv') {
+              if (editPort.value.trim()) {
+                const port = Number(editPort.value);
+                if (!Number.isInteger(port) || port < 1 || port > 65535) {
+                  toast('Port must be 1-65535', 'bad');
+                  return;
+                }
+                editBody.port = port;
+              }
+            }
+            try {
+              const result = await act('device_edit', editBody, editOutput);
+              if (result.passed) {
+                dialog.close();
+                toast(`Updated device ${device.name}`, 'ok');
+                await route();
+              }
+            } catch {
+              /* toast and output shown */
+            }
+          }, ''),
+        ),
+      );
+      editForm.addEventListener('submit', (event) => event.preventDefault());
+      dialogBody.appendChild(editForm);
+      if (!dialog.open) dialog.showModal();
+    }, 'ghost small');
+    const portLabel = device.type === 'android' || device.type === 'androidtv'
+      ? (device.port != null ? String(device.port) : '5555 (default)')
+      : (device.port != null ? String(device.port) : '—');
+    body.appendChild(h('tr', {},
+      h('td', { class: 'mono', text: device.name }),
+      h('td', { class: 'small', text: device.type }),
+      h('td', { class: 'small mono', text: device.ip }),
+      h('td', { class: 'small', text: device.platform }),
+      h('td', { class: 'small', text: device.transport }),
+      h('td', { class: 'small', text: portLabel }),
+      h('td', { class: 'small', text: device.source || 'effective' }),
+      h('td', { class: 'small' }, passCell),
+      h('td', {}, h('div', { class: 'row' }, editButton, passphraseActions)),
+    ));
+  }
+
+  const addName = h('input', { placeholder: 'living-room', autocomplete: 'off' });
+  const addType = h('select', {}, ...DEVICE_TYPES.map((value) => option(value, value, value === 'web')));
+  const addIp = h('input', { placeholder: '192.168.1.50 or 127.0.0.1', autocomplete: 'off' });
+  const addPort = h('input', { type: 'number', min: '1', max: '65535', placeholder: 'android/androidtv only (default 5555)', autocomplete: 'off' });
+  const addScope = h('select', {}, option('workspace', 'workspace', true), option('global', 'global'));
+  const addOutput = outputPanel();
+  const syncAddPort = () => {
+    const android = addType.value === 'android' || addType.value === 'androidtv';
+    addPort.disabled = !android;
+    if (!android) addPort.value = '';
+  };
+  addType.addEventListener('change', syncAddPort);
+  syncAddPort();
+  const addForm = h('form', { class: 'stack' },
+    h('div', { class: 'row' },
+      field('Name', addName, 'Lowercase letters, digits, - and _.'),
+      field('Type', addType),
+      field('IP', addIp),
+      field('ADB port', addPort, 'Only android and androidtv.'),
+      field('Scope', addScope),
+    ),
+    h('div', { class: 'row' },
+      button('Add device', async (event) => {
+        event.preventDefault();
+        if (!addName.value.trim() || !addIp.value.trim()) {
+          toast('Name and IP are required', 'bad');
+          return;
+        }
+        const addBody = { name: addName.value.trim(), type: addType.value, ip: addIp.value.trim(), scope: addScope.value };
+        if ((addType.value === 'android' || addType.value === 'androidtv') && addPort.value.trim()) {
+          const port = Number(addPort.value);
+          if (!Number.isInteger(port) || port < 1 || port > 65535) {
+            toast('Port must be 1-65535', 'bad');
+            return;
+          }
+          addBody.port = port;
+        }
+        try {
+          const result = await act('device_add', addBody, addOutput);
+          if (result.passed) {
+            toast(`Added device ${addBody.name}`, 'ok');
+            await route();
+          }
+        } catch {
+          /* toast and output shown */
+        }
+      }, ''),
+    ),
+    addOutput,
+  );
+  addForm.addEventListener('submit', (event) => event.preventDefault());
+
+  const notesList = h('div', { class: 'stack small' });
+  for (const note of notes) notesList.appendChild(h('p', { class: 'muted small wrap', text: note }));
+
+  main.appendChild(screenHead('Device setup', 'Guided onboarding for devices, webOS passphrases and platform signing', [
+    pill(`${devices.length} device(s)`, devices.length ? 'ok' : 'warn'),
+    pill(webosDevices.length ? `${webosSaved}/${webosDevices.length} webOS passphrases` : 'no webOS devices', webosMissing === 0 ? 'ok' : 'warn'),
+  ]));
+  main.appendChild(h('div', { class: 'grid two stretch' },
+    h('section', { class: 'card' },
+      h('h3', { text: 'Setup checklist' }),
+      checklist,
+      checkOutput,
+    ),
+    discoveryCard,
+  ));
+  main.appendChild(h('section', { class: 'card' },
+    h('h3', { text: 'Configured devices' }),
+    h('p', { class: 'muted small', text: 'Effective devices from the workspace and global layers. webOS passphrase state is read from the OS credential store without printing the value.' }),
+    h('div', { class: 'table-wrap' }, table),
+  ));
+  main.appendChild(h('div', { class: 'grid two stretch' },
+    h('section', { class: 'card' }, h('h3', { text: 'Add a device' }), addForm),
+    h('section', { class: 'card' },
+      h('h3', { text: 'How setup works' }),
+      notesList,
+      h('div', { class: 'stack small' },
+        h('a', { href: '#/apple', text: 'Open the Apple setup wizard →' }),
+        h('a', { href: '#/tizen', text: 'Open the Tizen setup wizard →' }),
+        h('a', { href: '#/devices', text: 'Open full device definitions →' }),
+      ),
+    ),
+  ));
+
+  const guideGrid = h('div', { class: 'grid two' });
+  for (const guide of guides) {
+    const commands = guide.commands || [];
+    const guideOutput = outputPanel();
+    const actions = [];
+    if (commands.some((command) => command.action === 'device_discover')) {
+      actions.push(button('Run discovery', () => discoverRun(guideOutput), 'ghost small'));
+    }
+    guideGrid.appendChild(h('section', { class: 'card' },
+      h('div', { class: 'row between' }, h('h3', { text: guide.title }), pill(guide.platform, 'info')),
+      h('p', { class: 'muted small', text: guide.summary }),
+      commandList(commands.map((command) => ({
+        label: command.label,
+        command: command.command,
+        href: command.href,
+        linkLabel: command.href === '#/apple' ? 'Open Apple wizard' : (command.href === '#/tizen' ? 'Open Tizen wizard' : 'Open'),
+      }))),
+      actions.length ? h('div', { class: 'row' }, actions) : null,
+      actions.length ? guideOutput : null,
+    ));
+  }
+  main.appendChild(h('div', { class: 'row between' },
+    h('h3', { text: 'Platform setup paths' }),
+    h('span', { class: 'muted small', text: 'Copy a command or open a wizard; secrets stay in the terminal or on the device.' }),
+  ));
+  main.appendChild(guideGrid);
+}
+
+async function screenApple() {
+  const main = $('#app');
+  const appleData = await getJSON('/api/apple');
+  let accountData = null;
+  let accountError = null;
+  try {
+    accountData = await getJSON('/api/account');
+  } catch (error) {
+    accountError = error;
+  }
+  state.apple = appleData;
+  const status = (accountData && accountData.status) || {};
+  const accountHandoff = (accountData && accountData.handoff) || {};
+  const loggedIn = Boolean(status.logged_in);
+  const pairings = appleData.pairings || [];
+  const signingSets = appleData.signing_sets || [];
+  const productSets = appleData.product_sets || [];
+  const ddiBuilds = appleData.ddi_builds || [];
+  const handoff = appleData.handoff || {};
+  const validSigning = signingSets.filter((set) => set.valid);
+  const validProducts = productSets.filter((set) => set.valid);
+  const completeDdi = ddiBuilds.filter((build) => build.complete);
+
+  const steps = wizardChecklist([
+    {
+      title: 'Apple account signed in',
+      body: loggedIn
+        ? `${status.email || 'unknown account'} · team ${status.team_id || 'unknown'} · expires ${fmtUnix(status.expires_at_unix)}`
+        : (accountError
+          ? `Status unavailable: ${accountError.message}`
+          : 'No Apple ID session stored. Run the terminal login handoff below; passwords and 2FA never enter this console.'),
+      done: loggedIn,
+      step: '1',
+    },
+    {
+      title: 'Pairing stored',
+      body: pairings.length
+        ? `${pairings.length} machine-global pairing key(s): ${pairings.join(', ')}`
+        : 'No Apple pairing records yet. Pair over the local network or USB from a terminal.',
+      done: pairings.length > 0,
+      step: '2',
+    },
+    {
+      title: 'Signing set ready',
+      body: validSigning.length
+        ? `${validSigning.map((set) => set.name).join(', ')} valid.`
+        : (signingSets.length ? 'Signing sets exist but failed validation; see below.' : 'No signing set imported or provisioned yet.'),
+      done: validSigning.length > 0,
+      step: '3',
+    },
+    {
+      title: 'Product set ready',
+      body: validProducts.length
+        ? `${validProducts.map((set) => set.name).join(', ')} valid.`
+        : (productSets.length ? 'Product sets exist but failed validation; see below.' : 'No unsigned agent product set imported yet.'),
+      done: validProducts.length > 0,
+      step: '4',
+    },
+    {
+      title: 'DDI imported',
+      body: completeDdi.length
+        ? `${completeDdi.map((build) => build.build).join(', ')} complete.`
+        : (ddiBuilds.length ? 'DDI builds exist but are incomplete; see below.' : 'No personalized DDI imported yet.'),
+      done: completeDdi.length > 0,
+      step: '5',
+    },
+  ]);
+
+  const accountCard = h('section', { class: 'card' });
+  if (accountError) {
+    accountCard.appendChild(h('div', { class: 'stack' },
+      h('h3', { text: 'Apple account' }),
+      errorBanner(accountError),
+      h('p', { class: 'muted small', text: 'The status command could not read the stored session. Fix it in the terminal (`impresario account status` or `impresario account login --force`).' }),
+    ));
+  } else {
+    accountCard.appendChild(h('div', { class: 'row between' },
+      h('h3', { text: 'Apple account' }),
+      pill(loggedIn ? 'signed in' : 'not signed in', loggedIn ? 'ok' : 'warn'),
+    ));
+    if (loggedIn) {
+      accountCard.appendChild(kv([
+        ['Email', status.email || '—'],
+        ['Name', status.display_name || '—'],
+        ['Team', `${status.team_name || '—'} (${status.team_id || '—'})`],
+        ['Session expires', fmtUnix(status.expires_at_unix)],
+        ['Anisette service', status.anisette_url || '—'],
+        ['Session file', status.session_file || '—'],
+        ['Password stored', status.password_stored ? 'yes' : 'no'],
+      ]));
+    } else {
+      accountCard.appendChild(h('p', { class: 'muted small', text: 'No global Apple session is stored on this machine. Run `impresario account login` in a terminal and complete Apple ID + 2FA there.' }));
+    }
+    accountCard.appendChild(commandList([
+      { label: 'Terminal login (interactive password + 2FA)', command: accountHandoff.login || 'impresario account login' },
+      { label: 'Force a fresh login', command: accountHandoff.login_force || 'impresario account login --force' },
+    ]));
+    if (loggedIn) {
+      accountCard.appendChild(h('div', { class: 'row' },
+        button('Sign out (remove session)', () => {
+          confirmAction({
+            title: 'Remove the global Apple session?',
+            message: 'This clears the stored Apple ID session and anisette state for every workspace. Workspace definitions and signing files are unchanged. You will need `impresario account login` again.',
+            confirmLabel: 'Remove session',
+            action: 'account_logout',
+            body: {},
+            after: () => route(),
+          });
+        }, 'danger small'),
+      ));
+    }
+    if (accountHandoff.note) accountCard.appendChild(h('p', { class: 'muted small wrap', text: accountHandoff.note }));
+    if ((accountHandoff.env || []).length) {
+      accountCard.appendChild(h('p', { class: 'tiny muted wrap', text: `Environment names only (never browser fields): ${accountHandoff.env.join(', ')}` }));
+    }
+  }
+
+  const pairingCard = h('section', { class: 'card' },
+    h('div', { class: 'row between' },
+      h('h3', { text: 'Pairings' }),
+      pill(`${pairings.length} stored`, pairings.length ? 'ok' : 'warn'),
+    ),
+    h('p', { class: 'muted small', text: 'Pairing records hold host keys in the machine-global Apple directory and are never printed.' }),
+    h('p', { class: 'mono tiny muted wrap', text: appleData.root || '' }),
+    pairings.length
+      ? h('div', { class: 'row' }, pairings.map((key) => pill(key, 'info')))
+      : h('p', { class: 'empty', text: 'No stored Apple pairings.' }),
+    commandList([
+      { label: 'Pair an Apple TV on the local network', command: handoff.pair },
+      { label: 'Pair an iPhone/iPad over USB', command: handoff.pair_usb },
+      { label: 'Advertise as a pairable host (Paired Macs)', command: handoff.pair_host },
+      { label: 'Import an existing pair plist', command: handoff.import_pair },
+    ]),
+  );
+
+  const signingList = h('div', { class: 'stack' });
+  if (!signingSets.length) signingList.appendChild(h('p', { class: 'empty', text: 'No signing sets imported.' }));
+  for (const set of signingSets) {
+    const bundleRows = (set.bundles || []).map((bundle) => (
+      bundle.error
+        ? h('tr', {},
+            h('td', { class: 'mono small', text: bundle.bundle_id }),
+            h('td', { colspan: '5', class: 'error-text small wrap', text: bundle.error }),
+          )
+        : h('tr', {},
+            h('td', { class: 'mono small wrap', text: bundle.bundle_id }),
+            h('td', { class: 'small', text: bundle.name || 'unnamed' }),
+            h('td', { class: 'mono tiny wrap', text: bundle.uuid || '—' }),
+            h('td', { class: 'small', text: bundle.expiration || 'unknown' }),
+            h('td', { class: 'small', text: (bundle.platforms || []).join(', ') || '—' }),
+            h('td', { class: 'small', text: String(bundle.device_count ?? 0) }),
+          )
+    ));
+    const bundleTable = h('div', { class: 'table-wrap' }, h('table', {},
+      h('thead', {}, h('tr', {},
+        h('th', { text: 'Bundle' }), h('th', { text: 'Profile' }), h('th', { text: 'UUID' }),
+        h('th', { text: 'Expires' }), h('th', { text: 'Platforms' }), h('th', { text: 'Devices' }),
+      )),
+      h('tbody', {}, bundleRows.length ? bundleRows : h('tr', {}, h('td', { colspan: '6', class: 'empty', text: 'No bundles.' }))),
+    ));
+    signingList.appendChild(h('div', { class: 'stack small' },
+      h('div', { class: 'row between' },
+        h('strong', { class: 'mono', text: set.name }),
+        pill(set.valid ? 'valid' : 'invalid', set.valid ? 'ok' : 'bad'),
+      ),
+      h('p', { class: 'mono tiny muted wrap', text: set.path || '' }),
+      set.valid ? h('p', { class: 'small', text: `Team ${set.team_id || '—'}` }) : null,
+      set.valid ? bundleTable : h('div', { class: 'banner bad wrap', text: set.error || 'Invalid signing set.' }),
+    ));
+  }
+
+  const productList = h('div', { class: 'stack' });
+  if (!productSets.length) productList.appendChild(h('p', { class: 'empty', text: 'No product sets imported.' }));
+  for (const set of productSets) {
+    if (!set.valid) {
+      productList.appendChild(h('div', { class: 'stack small' },
+        h('div', { class: 'row between' }, h('strong', { class: 'mono', text: set.name }), pill('invalid', 'bad')),
+        h('div', { class: 'banner bad wrap', text: set.error || 'Invalid product set.' }),
+      ));
+      continue;
+    }
+    productList.appendChild(h('div', { class: 'stack small' },
+      h('div', { class: 'row between' }, h('strong', { class: 'mono', text: set.name }), pill('valid', 'ok')),
+      kv([
+        ['Host bundle', set.host_bundle_id || '—'],
+        ['Stub bundle', set.has_stub ? (set.stub_bundle_id || 'stub present') : 'not included'],
+        ['Runner bundle', set.runner_bundle_id || '—'],
+        ['Nested bundle', set.nested_bundle_id || '—'],
+        ['Nested path', set.nested_relative_path || '—'],
+        ['Path', set.path || '—'],
+      ]),
+    ));
+  }
+
+  const ddiTable = h('div', { class: 'table-wrap' }, h('table', {},
+    h('thead', {}, h('tr', {},
+      h('th', { text: 'Build' }), h('th', { text: 'Status' }), h('th', { text: 'Path / error' }),
+    )),
+    h('tbody', {}, ddiBuilds.length
+      ? ddiBuilds.map((build) => h('tr', {},
+          h('td', { class: 'mono small', text: build.build }),
+          h('td', {}, pill(build.complete ? 'complete' : 'incomplete', build.complete ? 'ok' : 'warn')),
+          h('td', { class: 'small wrap' }, build.complete ? (build.path || '—') : (build.error || build.path || '—')),
+        ))
+      : h('tr', {}, h('td', { colspan: '3', class: 'empty', text: 'No DDI builds imported.' }))),
+  ));
+
+  main.appendChild(screenHead('Apple setup', 'Guided Apple account, pairing, signing products and DDI setup', [
+    pill(loggedIn ? 'account signed in' : 'account not signed in', loggedIn ? 'ok' : 'warn'),
+    pill(`${pairings.length} pairing(s)`, pairings.length ? 'ok' : ''),
+    pill(`${validSigning.length}/${signingSets.length} signing set(s)`, validSigning.length ? 'ok' : 'warn'),
+    pill(`${validProducts.length}/${productSets.length} product set(s)`, validProducts.length ? 'ok' : 'warn'),
+    pill(`${completeDdi.length}/${ddiBuilds.length} DDI build(s)`, completeDdi.length ? 'ok' : 'warn'),
+  ]));
+  main.appendChild(h('div', { class: 'grid two stretch' },
+    h('section', { class: 'card' },
+      h('h3', { text: 'Setup checklist' }),
+      steps,
+    ),
+    accountCard,
+  ));
+  main.appendChild(pairingCard);
+  main.appendChild(h('div', { class: 'grid two stretch' },
+    h('section', { class: 'card' },
+      h('h3', { text: 'Signing sets' }),
+      signingList,
+      h('h4', { text: 'Terminal handoff' }),
+      commandList([
+        { label: 'Import a signing source tree (PKCS#12 password in terminal)', command: handoff.signing_import },
+        { label: 'Provision tvOS free-team profiles', command: handoff.signing_provision_tvos },
+        { label: 'Provision iOS profiles with the fixture stub', command: handoff.signing_provision_ios },
+        { label: 'Verify offline signing', command: handoff.signing_verify },
+      ]),
+    ),
+    h('div', { class: 'stack' },
+      h('section', { class: 'card' },
+        h('h3', { text: 'Product sets' }),
+        productList,
+        commandList([{ label: 'Import Xcode products', command: handoff.products_import }]),
+      ),
+      h('section', { class: 'card' },
+        h('h3', { text: 'Developer Disk Images' }),
+        ddiTable,
+        commandList([{ label: 'Import a personalized DDI', command: handoff.ddi_import }]),
+      ),
+    ),
+  ));
+  main.appendChild(h('section', { class: 'card' },
+    h('h3', { text: 'Live device check' }),
+    h('p', { class: 'muted small', text: '`apple doctor` connects to a paired Apple TV and checks pairing, profiles, products and DDI on the device. Run it in a terminal when the device is reachable.' }),
+    commandList([{ label: 'Check a paired Apple TV', command: handoff.doctor }]),
+    handoff.note ? h('p', { class: 'tiny muted wrap', text: handoff.note }) : null,
+    (handoff.env || []).length
+      ? h('p', { class: 'tiny muted wrap', text: `Environment names only (never browser fields): ${handoff.env.join(', ')}` })
+      : null,
+  ));
+}
+
+async function screenTizen() {
+  const main = $('#app');
+  const data = await getJSON('/api/tizen');
+  state.tizen = data;
+  const profiles = data.profiles || [];
+  const defaultProfile = data.default_profile || 'samsung';
+  const handoff = data.handoff || {};
+  const now = Math.floor(Date.now() / 1000);
+  const expired = (profile) => {
+    const author = Number(profile.author_not_after_unix || 0);
+    const distributor = Number(profile.distributor_not_after_unix || 0);
+    return (author > 0 && author <= now) || (distributor > 0 && distributor <= now);
+  };
+  const activeDefault = profiles.find((profile) => profile.name === defaultProfile);
+  const defaultReady = Boolean(activeDefault && !expired(activeDefault));
+
+  const checklist = wizardChecklist([
+    {
+      title: 'Profile imported',
+      body: profiles.length
+        ? `${profiles.length} Tizen profile(s): ${profiles.map((profile) => profile.name).join(', ')}`
+        : 'No Tizen signing profiles imported yet.',
+      done: profiles.length > 0,
+      step: '1',
+    },
+    {
+      title: `Default profile (${defaultProfile}) ready`,
+      body: defaultReady
+        ? `Profile '${defaultProfile}' is present and not expired.`
+        : (activeDefault
+          ? `Profile '${defaultProfile}' is expired; recreate or import a fresh Samsung profile.`
+          : `No profile named '${defaultProfile}'. Create or import it, or set IMPRESARIO_TIZEN_PROFILE to another imported name before starting the console.`),
+      done: defaultReady,
+      step: '2',
+    },
+    {
+      title: 'Package and sign',
+      body: 'Re-sign a .wgt for a TV DUID with the handoff command; installation and verification happen on the device.',
+      done: false,
+      step: '3',
+      pill: 'manual',
+    },
+  ]);
+
+  const table = h('table', {},
+    h('thead', {}, h('tr', {},
+      h('th', { text: 'Name' }), h('th', { text: 'Author' }), h('th', { text: 'Author expires' }),
+      h('th', { text: 'Distributor' }), h('th', { text: 'Distributor expires' }),
+      h('th', { text: 'DUIDs' }), h('th', { text: 'Status' }), h('th', { text: '' }),
+    )),
+    h('tbody', {}),
+  );
+  const body = table.querySelector('tbody');
+  if (profiles.length === 0) {
+    body.appendChild(h('tr', {}, h('td', { colspan: '8', class: 'empty', text: 'No imported Tizen signing profiles.' })));
+  }
+  for (const profile of profiles) {
+    const isExpired = expired(profile);
+    body.appendChild(h('tr', {},
+      h('td', { class: 'mono', text: profile.name }),
+      h('td', { class: 'small wrap', text: profile.author_subject || '—' }),
+      h('td', { class: 'small', text: profile.author_not_after || '—' }),
+      h('td', { class: 'small wrap', text: profile.distributor_subject || '—' }),
+      h('td', { class: 'small', text: profile.distributor_not_after || '—' }),
+      h('td', { class: 'mono tiny wrap', text: (profile.duids || []).join(', ') || 'none' }),
+      h('td', {}, pill(isExpired ? 'expired' : 'valid', isExpired ? 'bad' : 'ok')),
+      h('td', {}, h('div', { class: 'row' },
+        button('Remove', () => {
+          confirmAction({
+            title: `Remove Tizen profile ${profile.name}?`,
+            message: `This removes the profile's stored certificates and keychain passwords${profile.name === defaultProfile ? ' and it is the current default profile' : ''}. Existing packages already signed on a TV are unaffected.`,
+            confirmLabel: 'Remove profile',
+            action: 'tizen_profile_remove',
+            body: { name: profile.name },
+            after: () => route(),
+          });
+        }, 'danger small'),
+      )),
+    ));
+  }
+
+  const name = h('input', { placeholder: defaultProfile, autocomplete: 'off' });
+  const author = h('input', { placeholder: 'C:\\path\\author.p12', autocomplete: 'off' });
+  const distributor = h('input', { placeholder: 'C:\\path\\distributor.p12', autocomplete: 'off' });
+  const addOutput = outputPanel();
+  const addForm = h('form', { class: 'stack' },
+    h('p', { class: 'muted small wrap', text: 'Passwords are never entered here. The console process must have IMPRESARIO_TIZEN_AUTHOR_PASSWORD and IMPRESARIO_TIZEN_DISTRIBUTOR_PASSWORD in its environment, or use the terminal import flow which prompts and stores passwords in the OS keychain.' }),
+    h('div', { class: 'row' },
+      field('Profile name', name, `Used by IMPRESARIO_TIZEN_PROFILE; current default is ${defaultProfile}.`),
+      field('Author PKCS#12 path', author),
+      field('Distributor PKCS#12 path', distributor),
+    ),
+    h('div', { class: 'row' },
+      button('Import profile', async (event) => {
+        event.preventDefault();
+        if (!name.value.trim() || !author.value.trim() || !distributor.value.trim()) {
+          toast('Name, author and distributor paths are required', 'bad');
+          return;
+        }
+        try {
+          const result = await act('tizen_profile_add', {
+            name: name.value.trim(),
+            author: author.value.trim(),
+            distributor: distributor.value.trim(),
+          }, addOutput);
+          if (result.passed) {
+            toast(`Imported Tizen profile ${name.value.trim()}`, 'ok');
+            await route();
+          }
+        } catch {
+          /* toast and output shown */
+        }
+      }, ''),
+    ),
+    addOutput,
+  );
+  addForm.addEventListener('submit', (event) => event.preventDefault());
+
+  main.appendChild(screenHead('Tizen setup', 'Guided Samsung signing profiles and package signing handoffs', [
+    pill(`${profiles.length} profile(s)`, profiles.length ? 'ok' : 'warn'),
+    pill(`default: ${defaultProfile}`, defaultReady ? 'ok' : 'warn'),
+    pill('no Tizen Studio needed', 'info'),
+  ]));
+  main.appendChild(h('div', { class: 'grid two stretch' },
+    h('section', { class: 'card' },
+      h('h3', { text: 'Setup checklist' }),
+      checklist,
+    ),
+    h('section', { class: 'card' },
+      h('h3', { text: 'Terminal handoff' }),
+      commandList([
+        { label: 'Create a Samsung profile (browser login in terminal)', command: handoff.create },
+        { label: 'Import author + distributor PKCS#12 (terminal)', command: handoff.add },
+        { label: 'Show one profile', command: handoff.show },
+        { label: 'Re-sign a package for a TV DUID', command: handoff.sign_package },
+      ]),
+      handoff.note ? h('p', { class: 'tiny muted wrap', text: handoff.note }) : null,
+      (handoff.env || []).length
+        ? h('p', { class: 'tiny muted wrap', text: `Environment names only (never browser fields): ${handoff.env.join(', ')}` })
+        : null,
+    ),
+  ));
+  main.appendChild(h('section', { class: 'card' },
+    h('h3', { text: 'Imported profiles' }),
+    h('p', { class: 'muted small', text: 'Passwords stay in the OS keychain or documented environment variables; profile records contain subjects, expiry and DUIDs only.' }),
+    h('div', { class: 'table-wrap' }, table),
+  ));
+  main.appendChild(h('div', { class: 'grid two stretch' },
+    h('section', { class: 'card' },
+      h('h3', { text: 'Import a profile (path inputs only)' }),
+      addForm,
+    ),
+    h('section', { class: 'card' },
+      h('h3', { text: 'Secret handling' }),
+      h('div', { class: 'stack small' },
+        h('p', { class: 'muted small wrap', text: 'Samsung account login happens in your normal browser from `impresario sign tizen profile create`; this console never asks for the Samsung password.' }),
+        h('p', { class: 'muted small wrap', text: 'PKCS#12 passwords are read from the OS credential store or from the console process environment. The browser only sends a profile name and two file paths.' }),
+        h('p', { class: 'muted small wrap', text: 'Use the terminal create flow to generate a fresh Samsung-issued profile covering a TV DUID, then select it with IMPRESARIO_TIZEN_PROFILE (default: samsung).' }),
+      ),
+    ),
+  ));
+}
+
 function showDialog(content) {
   const dialog = $('#dialog');
   const body = $('#dialog-body');
@@ -1800,6 +2690,9 @@ function showDialog(content) {
 
 const SCREENS = {
   start: screenStart,
+  onboarding: screenOnboarding,
+  apple: screenApple,
+  tizen: screenTizen,
   runs: screenRuns,
   tests: screenTests,
   coverage: screenCoverage,

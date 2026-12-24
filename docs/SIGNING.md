@@ -93,6 +93,13 @@ impresario sign tizen profile remove living-room
 `samsung` profile by default; set `IMPRESARIO_TIZEN_PROFILE` to choose another
 imported profile. Profiles are not configured per device.
 
+The web console (`impresario web`, Setup and Tizen screens) mirrors this flow
+without accepting secrets: `/api/tizen` returns imported profile metadata and
+the default profile; `tizen_profile_add` takes only a profile name and the two
+PKCS#12 paths, reading passwords from the console process environment or
+failing explicitly; `tizen_profile_remove` is confirm-gated. Samsung browser
+login and `profile create` remain terminal flows.
+
 ### Creating a Samsung-issued profile
 
 Tizen Studio's Certificate Manager is a Java front end around a Samsung account
@@ -274,6 +281,13 @@ under `~/.impresario/apple/`. The password is entered interactively with
 `rpassword`, zeroized, and never stored or logged. The session and anisette
 state are AES-256-GCM blobs; the 32-byte key lives in the OS credential store
 under service `impresario.apple`.
+
+The web console (`impresario web`, Apple screen) is a read-only setup view for
+this state plus pairing/signing/product/DDI metadata: `/api/account` returns
+the local session status and `/api/apple` the machine-global sets, both with
+copyable terminal handoffs and environment variable names only. Login, 2FA,
+pairing and PKCS#12/API-key prompts stay in the terminal; `account_logout` is
+the only confirm-gated account mutation in the console.
 
 **Current state (2026-12-22):** the stored session and profiles were renewed
 with the PR #130 CI artifact. SMS was refused by Apple, a trusted-device 2FA

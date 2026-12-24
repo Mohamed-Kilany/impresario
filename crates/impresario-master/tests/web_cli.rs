@@ -282,3 +282,208 @@ fn console_rejects_foreign_hosts_origins_and_option_smuggling() {
     assert_eq!(smuggled.status, 400);
     assert_eq!(smuggled.json()["error"]["code"], json!("invalid_parameter"));
 }
+
+#[test]
+fn console_wizards_expose_read_models_and_safe_actions() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    write_workspace(
+        temp.path(),
+        "",
+        &[("web1".to_string(), "127.0.0.1:1".to_string())],
+        &[("Pass.play", PLAY_BASIC)],
+    );
+    let (_server, port) = start_console(temp.path());
+
+    // Setup read models: local-only status and handoff metadata, no secrets.
+    let account_response = get(port, "/api/account");
+    assert_eq!(account_response.status, 200);
+    assert!(!account_response.body.to_ascii_lowercase().contains("token"));
+    let account = account_response.json();
+    assert_eq!(account["ok"], json!(true));
+    assert_eq!(account["data"]["status"]["logged_in"], json!(false));
+    assert!(account["data"]["handoff"]["login"]
+        .as_str()
+        .is_some_and(|text| text.contains("impresario account login")));
+    assert!(account["data"]["handoff"]["env"]
+        .as_array()
+        .is_some_and(|values| values.contains(&json!("IMPRESARIO_APPLE_P12_PASSWORD"))));
+
+    let apple = get(port, "/api/apple").json();
+    assert_eq!(apple["ok"], json!(true));
+    assert!(apple["data"]["pairings"].is_array());
+    assert!(apple["data"]["signing_sets"].is_array());
+    assert!(apple["data"]["product_sets"].is_array());
+    assert!(apple["data"]["ddi_builds"].is_array());
+    assert!(apple["data"]["handoff"]["signing_provision_tvos"]
+        .as_str()
+        .is_some_and(|text| text.contains("impresario apple signing provision")));
+    assert!(apple["data"]["handoff"]["env"]
+        .as_array()
+        .is_some_and(|values| values.contains(&json!("IMPRESARIO_APPLE_API_KEY"))));
+
+    let tizen = get(port, "/api/tizen").json();
+    assert_eq!(tizen["ok"], json!(true));
+    assert!(tizen["data"]["profiles"].is_array());
+    assert!(tizen["data"]["default_profile"]
+        .as_str()
+        .is_some_and(|value| !value.is_empty()));
+    assert!(tizen["data"]["handoff"]["create"]
+        .as_str()
+        .is_some_and(|text| text.contains("impresario sign tizen profile create")));
+    assert!(tizen["data"]["handoff"]["env"]
+        .as_array()
+        .is_some_and(|values| values.contains(&json!("IMPRESARIO_TIZEN_AUTHOR_PASSWORD"))));
+    assert!(tizen["data"]["actions"]
+        .as_array()
+        .is_some_and(|actions| actions.contains(&json!("tizen_profile_add"))));
+
+    let onboarding = get(port, "/api/onboarding").json();
+    assert_eq!(onboarding["ok"], json!(true));
+    assert!(onboarding["data"]["devices"]
+        .as_array()
+        .is_some_and(|devices| !devices.is_empty()));
+    assert!(onboarding["data"]["guides"]
+        .as_array()
+        .is_some_and(|guides| guides.iter().any(|guide| {
+            guide["platform"] == json!("android")
+                && guide["commands"]
+                    .to_string()
+                    .contains("impresario device discover")
+        })));
+
+    let schema = get(port, "/api/schema").json();
+    let actions = schema["data"]["actions"].as_array().expect("actions");
+    for name in [
+        "device_discover",
+        "device_passphrase_clear",
+        "account_logout",
+        "tizen_profile_add",
+        "tizen_profile_remove",
+    ] {
+        assert!(
+            actions.iter().any(|action| action["name"] == json!(name)),
+            "missing schema action {name}"
+        );
+    }
+
+    // Parameter validation happens before any child starts: no hardware scan,
+    // no keychain access and no option smuggling.
+    let bad_timeout = post(
+        port,
+        "/api/actions/device_discover",
+        json!({ "timeout": 61 }),
+    );
+    assert_eq!(bad_timeout.status, 400);
+    assert_eq!(
+        bad_timeout.json()["error"]["code"],
+        json!("invalid_parameter")
+    );
+    let bad_port = post(
+        port,
+        "/api/actions/device_add",
+        json!({ "name": "phone", "type": "web", "ip": "127.0.0.1", "port": 5555, "scope": "workspace" }),
+    );
+    assert_eq!(bad_port.status, 400);
+    assert_eq!(bad_port.json()["error"]["code"], json!("invalid_parameter"));
+    let bad_clear = post(
+        port,
+        "/api/actions/device_passphrase_clear",
+        json!({ "name": "-evil" }),
+    );
+    assert_eq!(bad_clear.status, 400);
+    let bad_add = post(
+        port,
+        "/api/actions/tizen_profile_add",
+        json!({ "name": "samsung", "author": "author.p12" }),
+    );
+    assert_eq!(bad_add.status, 400);
+
+    // Android port support in device_add / device_edit is reflect in reads.
+    let added = post(
+        port,
+        "/api/actions/device_add",
+        json!({
+            "name": "phone",
+            "type": "android",
+            "ip": "192.168.1.60",
+            "port": 5556,
+            "scope": "workspace"
+        }),
+    );
+    assert_eq!(added.status, 200);
+    let added = added.json();
+    assert_eq!(added["ok"], json!(true));
+    assert_eq!(added["data"]["passed"], json!(true));
+    let devices = get(port, "/api/devices").json();
+    let phone = devices["data"]["devices"]
+        .as_array()
+        .expect("devices")
+        .iter()
+        .find(|device| device["name"] == json!("phone"))
+        .expect("phone device");
+    assert_eq!(phone["port"], json!(5556));
+    assert_eq!(phone["type"], json!("android"));
+
+    let edited = post(
+        port,
+        "/api/actions/device_edit",
+        json!({
+            "name": "phone",
+            "type": "android",
+            "ip": "192.168.1.60",
+            "port": 5557,
+            "scope": "workspace"
+        }),
+    );
+    assert_eq!(edited.status, 200);
+    assert_eq!(edited.json()["data"]["passed"], json!(true));
+    let devices = get(port, "/api/devices").json();
+    let phone = devices["data"]["devices"]
+        .as_array()
+        .expect("devices")
+        .iter()
+        .find(|device| device["name"] == json!("phone"))
+        .expect("phone device");
+    assert_eq!(phone["port"], json!(5557));
+    let onboarding = get(port, "/api/onboarding").json();
+    let onboarded = onboarding["data"]["devices"]
+        .as_array()
+        .expect("devices")
+        .iter()
+        .find(|device| device["name"] == json!("phone"))
+        .expect("phone in onboarding");
+    assert_eq!(onboarded["port"], json!(5557));
+
+    let edit_bad_port = post(
+        port,
+        "/api/actions/device_edit",
+        json!({ "name": "web1", "type": "web", "ip": "127.0.0.1", "port": 5555, "scope": "workspace" }),
+    );
+    assert_eq!(edit_bad_port.status, 400);
+    assert_eq!(
+        edit_bad_port.json()["error"]["code"],
+        json!("invalid_parameter")
+    );
+
+    // Safe mutations execute the curated CLI path and report honest failures.
+    let logout = post(port, "/api/actions/account_logout", json!({}));
+    assert_eq!(logout.status, 200);
+    let logout = logout.json();
+    assert_eq!(logout["ok"], json!(true));
+    assert_eq!(logout["data"]["passed"], json!(true));
+    assert_eq!(logout["data"]["exit_code"], json!(0));
+
+    let removed = post(
+        port,
+        "/api/actions/tizen_profile_remove",
+        json!({ "name": "missing-profile" }),
+    );
+    assert_eq!(removed.status, 200);
+    let removed = removed.json();
+    assert_eq!(removed["ok"], json!(true));
+    assert_eq!(removed["data"]["passed"], json!(false));
+    assert_ne!(removed["data"]["exit_code"], json!(0));
+    assert!(removed["data"]["stderr"]
+        .as_str()
+        .is_some_and(|text| text.contains("IMP-SIGN-002")));
+}

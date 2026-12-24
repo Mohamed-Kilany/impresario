@@ -349,6 +349,13 @@ const ACTIONS: &[ActionDef] = &[
                 &[],
                 "Device IPv4/IPv6 address; 127.0.0.1 for local web.",
             ),
+            param(
+                "port",
+                "integer",
+                false,
+                &[],
+                "ADB port for android/androidtv devices (1-65535).",
+            ),
             SCOPE,
         ],
         mutates: true,
@@ -374,6 +381,13 @@ const ACTIONS: &[ActionDef] = &[
                 "Exact device type.",
             ),
             param("ip", "string", true, &[], "Device IPv4/IPv6 address."),
+            param(
+                "port",
+                "integer",
+                false,
+                &[],
+                "ADB port for android/androidtv devices (1-65535).",
+            ),
             SCOPE,
         ],
         mutates: true,
@@ -786,6 +800,52 @@ const ACTIONS: &[ActionDef] = &[
         params: &[NAME],
         mutates: true,
     },
+    ActionDef {
+        name: "device_discover",
+        description: "Discover Android devices over USB and wireless debugging (native ADB, no adb binary).",
+        params: &[param(
+            "timeout",
+            "integer",
+            false,
+            &[],
+            "mDNS browse window in seconds (1-60).",
+        )],
+        mutates: false,
+    },
+    ActionDef {
+        name: "device_passphrase_clear",
+        description: "Remove a saved webOS Developer Mode passphrase from the OS credential store.",
+        params: &[NAME],
+        mutates: true,
+    },
+    ActionDef {
+        name: "account_logout",
+        description: "Remove the globally stored Apple ID session and anisette state.",
+        params: &[],
+        mutates: true,
+    },
+    ActionDef {
+        name: "tizen_profile_add",
+        description: "Import a Tizen author/distributor PKCS#12 profile using password environment variables.",
+        params: &[
+            param("name", "string", true, &[], "Profile name."),
+            param("author", "string", true, &[], "Path to the author PKCS#12 file."),
+            param(
+                "distributor",
+                "string",
+                true,
+                &[],
+                "Path to the distributor PKCS#12 file.",
+            ),
+        ],
+        mutates: true,
+    },
+    ActionDef {
+        name: "tizen_profile_remove",
+        description: "Remove an imported Tizen signing profile and its keychain passwords.",
+        params: &[NAME],
+        mutates: true,
+    },
 ];
 
 /// The machine-readable action schema.
@@ -1040,6 +1100,67 @@ fn execute(
             args.extend(strings(params, "names")?);
             run(state, args)
         }
+        "device_discover" => {
+            let mut args = vec![
+                "device".to_string(),
+                "discover".to_string(),
+                "--json".to_string(),
+            ];
+            if let Some(timeout) = integer(params, "timeout", 1, 60)? {
+                args.push("--timeout".to_string());
+                args.push(timeout.to_string());
+            }
+            let output = run(state, args)?;
+            let mut extra = Map::new();
+            if let Ok(value) = output.output.json() {
+                extra.insert("discovery".to_string(), value);
+            }
+            Ok(Executed {
+                output: output.output,
+                extra: Value::Object(extra),
+            })
+        }
+        "device_passphrase_clear" => run(
+            state,
+            vec![
+                "device".to_string(),
+                "passphrase".to_string(),
+                required_string(params, "name")?,
+                "--clear".to_string(),
+            ],
+        ),
+        "account_logout" => run(
+            state,
+            vec![
+                "account".to_string(),
+                "logout".to_string(),
+                "--yes".to_string(),
+            ],
+        ),
+        "tizen_profile_add" => run(
+            state,
+            vec![
+                "sign".to_string(),
+                "tizen".to_string(),
+                "profile".to_string(),
+                "add".to_string(),
+                required_string(params, "name")?,
+                "--author".to_string(),
+                required_string(params, "author")?,
+                "--distributor".to_string(),
+                required_string(params, "distributor")?,
+            ],
+        ),
+        "tizen_profile_remove" => run(
+            state,
+            vec![
+                "sign".to_string(),
+                "tizen".to_string(),
+                "profile".to_string(),
+                "remove".to_string(),
+                required_string(params, "name")?,
+            ],
+        ),
         "job_stop" => run(state, vec!["stop".to_string(), job_id(params)?]),
         "job_remove" => run(state, vec!["rm".to_string(), job_id(params)?]),
         "workspace_add" => {
@@ -1140,29 +1261,40 @@ fn execute(
         }
         "device_add" | "device_edit" => {
             let verb = if name == "device_add" { "add" } else { "edit" };
+            let device_type = enumeration(
+                params,
+                "type",
+                &[
+                    "web",
+                    "webOS",
+                    "tizenOS",
+                    "android",
+                    "androidtv",
+                    "iOS",
+                    "tvOS",
+                ],
+            )?
+            .ok_or_else(|| ApiError::bad("'type' is required"))?;
+            let port = integer(params, "port", 1, 65535)?;
+            if port.is_some() && !matches!(device_type.as_str(), "android" | "androidtv") {
+                return Err(ApiError::bad(
+                    "'port' is only valid for android and androidtv devices",
+                ));
+            }
             let mut args = vec![
                 "device".to_string(),
                 verb.to_string(),
                 "--name".to_string(),
                 required_string(params, "name")?,
                 "--type".to_string(),
-                enumeration(
-                    params,
-                    "type",
-                    &[
-                        "web",
-                        "webOS",
-                        "tizenOS",
-                        "android",
-                        "androidtv",
-                        "iOS",
-                        "tvOS",
-                    ],
-                )?
-                .ok_or_else(|| ApiError::bad("'type' is required"))?,
+                device_type,
                 "--ip".to_string(),
                 required_string(params, "ip")?,
             ];
+            if let Some(port) = port {
+                args.push("--port".to_string());
+                args.push(port.to_string());
+            }
             args.extend(scope(params)?);
             run(state, args)
         }
@@ -1723,6 +1855,20 @@ mod tests {
         assert!(names.contains(&"run"));
         assert!(names.contains(&"probe"));
         assert!(names.contains(&"test_save"));
+        for action in [
+            "device_discover",
+            "device_passphrase_clear",
+            "account_logout",
+            "tizen_profile_add",
+            "tizen_profile_remove",
+        ] {
+            assert!(names.contains(&action), "missing action {action}");
+        }
+        let device_add = actions
+            .iter()
+            .find(|action| action["name"] == json!("device_add"))
+            .expect("device_add schema");
+        assert_eq!(device_add["params"]["port"]["type"], json!("integer"));
     }
 
     #[test]

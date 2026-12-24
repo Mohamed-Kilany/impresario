@@ -197,7 +197,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-253). Track open non-inspector work by ID in
+  (current last id is I-254). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -227,8 +227,23 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-23)
+## Current state (last updated 2026-12-24)
 
+- **Web console setup wizards (2026-12-24, I-254, mock API/isolated home):**
+  added guided `#/onboarding`, `#/apple` and `#/tizen` screens plus additive
+  GET read models `/api/account`, `/api/apple`, `/api/tizen` and
+  `/api/onboarding`, exposing status and copyable terminal/environment-name
+  handoffs without accepting or returning Apple/Tizen/webOS secrets. Curated
+  actions added: `device_discover` (POST-only, timeout 1-60 s, parsed JSON under
+  `data.discovery`), `device_passphrase_clear`, `account_logout`,
+  `tizen_profile_add` (name + two PKCS#12 paths only; passwords from the
+  console process env or terminal keychain flow) and `tizen_profile_remove`;
+  `device_add`/`device_edit` take an optional `port` only for
+  `android`/`androidtv`. Local hints only: `node --check`, `cargo fmt --all --
+  --check`, scoped `web::` lib tests and the new `web_cli` test. CI/PR is the
+  gate; no device/account/discovery/signing acceptance claimed. Docs updated in
+  `docs/WEB.md`, `docs/SIGNING.md`, `docs/DEVICES.md`, `docs/DECISIONS.md`
+  (I-254) and `docs/STATUS.md`.
 - **Inspector workspace refresh (2026-12-23, PR #140, I-253, mock UI only):**
   refreshed the embedded SPA visual system (wider responsive rail/inspector
   columns, tightened dark/light tokens, cards/typography/spacing) and added a
