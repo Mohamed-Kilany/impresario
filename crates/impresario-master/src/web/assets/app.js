@@ -1946,7 +1946,7 @@ async function screenOnboarding() {
   const devices = data.devices || [];
   const guides = data.guides || [];
   const notes = data.notes || [];
-  const webosDevices = devices.filter((device) => device.platform === 'webOS');
+  const webosDevices = devices.filter((device) => device.platform === 'webos');
   const webosSaved = webosDevices.filter((device) => device.webos_passphrase && device.webos_passphrase.saved === true).length;
   const webosMissing = webosDevices.filter((device) => !(device.webos_passphrase && device.webos_passphrase.saved === true)).length;
   const checkOutput = outputPanel();
@@ -2029,7 +2029,7 @@ async function screenOnboarding() {
   for (const device of devices) {
     let passCell = h('span', { class: 'muted small', text: '—' });
     const passphraseActions = [];
-    if (device.platform === 'webOS') {
+    if (device.platform === 'webos') {
       const passphrase = device.webos_passphrase;
       if (passphrase && passphrase.saved === true) {
         passCell = pill('saved', 'ok');

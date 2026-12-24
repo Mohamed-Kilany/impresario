@@ -1063,7 +1063,7 @@ fn tizen(state: &WebState) -> Result<Value, ApiError> {
 fn onboarding(state: &WebState) -> Result<Value, ApiError> {
     let mut devices = device_entries(state)?;
     for device in &mut devices {
-        if device.get("platform").and_then(Value::as_str) != Some("webOS") {
+        if device.get("platform").and_then(Value::as_str) != Some("webos") {
             continue;
         }
         let Some(name) = device
@@ -1987,7 +1987,7 @@ mod tests {
         );
         write_file(
             &state.base().join("impresario.devices.config"),
-            "devices:\n  - name: phone\n    type: android\n    ip: 192.168.1.60\n    port: 5556\n  - name: web1\n    type: web\n    ip: 127.0.0.1\n",
+            "devices:\n  - name: phone\n    type: android\n    ip: 192.168.1.60\n    port: 5556\n  - name: web1\n    type: web\n    ip: 127.0.0.1\n  - name: living-room\n    type: webOS\n    ip: 192.168.1.50\n",
         );
 
         let apple_body = body(&handle(&state, &request("GET", "/api/apple")));
@@ -2081,6 +2081,17 @@ mod tests {
             .expect("phone");
         assert_eq!(phone["port"], json!(5556));
         assert_eq!(phone["platform"], json!("android"));
+        let living_room = devices
+            .iter()
+            .find(|device| device["name"] == json!("living-room"))
+            .expect("webos device");
+        assert_eq!(living_room["platform"], json!("webos"));
+        assert!(
+            living_room["webos_passphrase"]
+                .as_object()
+                .is_some_and(|state| state.contains_key("saved")),
+            "webOS device must expose its passphrase state object"
+        );
         let guides = onboarding_model["guides"].as_array().expect("guides");
         assert!(guides.iter().any(|guide| {
             guide["platform"] == json!("android")
