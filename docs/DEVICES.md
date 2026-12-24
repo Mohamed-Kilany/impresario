@@ -1490,8 +1490,16 @@ Netflix was not signed in (no credentials), so authenticated Netflix
 browsing/streaming is not claimed; see
 `target/device-setup/live-20261222/evidence/ios-521ac48/` and
 `target/device-setup/live-20261222b/evidence/ios-osupdate/` (ignored,
-`SUMMARY.md`). Free-team profiles need renewal again by `2026-12-28`. See
-`docs/STATUS.md` and `agents/apple/README.md`.
+`SUMMARY.md`). On 2026-12-24 the master CI `51412319009` artifact at
+`af8f06f` verified `account status --online` and renewed both sets again:
+`default` tvOS profiles through `2026-12-31T12:04:50Z`-`:51Z` and
+`ios-523d45d` iOS profiles with stub through `2026-12-31T12:05:44Z`-`:47Z`.
+The iPhone pairing was stored only under `192.168.93.21.plist`, so the UDID
+alias `00008101-0016506A0CD0001E` was restored with `apple import-pair` from
+that file (the original IP record was kept before provisioning; the iPhone
+itself was unavailable on 2026-12-24, ping failed). Free-team profiles need
+renewal again by `2026-12-31`. See `docs/STATUS.md` and
+`agents/apple/README.md`.
 
 Building the payload on a Mac (optional; CI produces the same unsigned apps):
 

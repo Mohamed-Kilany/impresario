@@ -311,7 +311,13 @@ production `stc tv` and Netflix passed device-first no-`--app` attach,
 netflix`/`--app stc-tv` starts and live browser-shell 10/10 with PR #134's
 `ios-060d1d9` products. Netflix launches to its real welcome/Sign In screen but
 was not signed in (no credentials), so authenticated browsing/streaming was
-not claimed. Free-team profiles need renewal again by `2026-12-28`. See
+not claimed. On 2026-12-24 the master CI `51412319009` artifact at `af8f06f`
+verified the session with `account status --online` and renewed both sets
+again through `2026-12-31T12:04:50Z`-`:51Z` (tvOS `default`) and
+`2026-12-31T12:05:44Z`-`:47Z` (iOS `ios-523d45d` with stub); the iPhone UDID
+pairing alias was restored with `apple import-pair` from the existing
+`192.168.93.21.plist` (the iPhone itself was unavailable). Free-team profiles
+need renewal again by `2026-12-31`. See
 `docs/STATUS.md`.
 
 2FA accepts either a trusted-device code or an SMS code. The default is
@@ -534,8 +540,12 @@ network layer, but when GSA was reachable the interactive `account login
 renewed and the Apple TV live browser-shell pass went 10/10. On 2026-12-22
 the iPhone was re-paired over USB at `192.168.93.21` and iOS/SpringBoard
 validation passed on the production `stc tv` app with the CI `521ac48`
-Windows artifact and `aa5eb77` iOS products (`ios-aa5eb77`). Free-team
-profiles expire `2026-12-28`.
+Windows artifact and `aa5eb77` iOS products (`ios-aa5eb77`). On 2026-12-24 the
+master CI `51412319009` artifact renewed both sets again through
+`2026-12-31T12:04Z`-`12:05Z` (iPhone pairing alias restored from
+`192.168.93.21.plist` via `apple import-pair`; iPhone unavailable). Free-team
+profiles were renewed on 2026-12-24 through `2026-12-31T12:04Z`-`12:05Z`; see
+`docs/STATUS.md`.
 
 The physical P0 run `20261027-063121-00d6` used the **long** tvOS bundle ids
 and profiles created outside this new flow; it remains the earlier 105-step
