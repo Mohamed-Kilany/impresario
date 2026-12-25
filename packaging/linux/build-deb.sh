@@ -20,6 +20,13 @@ version="$2"
 out="$3"
 payload_abs="$(cd "$payload" && pwd)"
 
+for required in README.md INSTALL.txt; do
+  if [ ! -f "$payload_abs/$required" ]; then
+    echo "build-deb: payload is missing $required" >&2
+    exit 1
+  fi
+done
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/impresario-deb.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 

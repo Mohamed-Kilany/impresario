@@ -32,6 +32,14 @@ same signature and still returns a `rustls` 0.23 `CryptoProvider`; the bump
 moves the pure-Rust TLS backend off `rustls-webpki` 0.102.8 (five RUSTSEC
 advisories) to 0.103.16. No source file differs for this bump.
 
-No other file differs from the published crate. Keep the source patch limited
-to the XCUITest module plus this dependency bump, and re-check both against each
-upstream release.
+## Warning cleanup
+
+`src/http.rs` and `src/sni.rs` use `ClientConfig::builder_with_provider` and
+`WebPkiServerVerifier::builder_with_provider` with the process-default provider
+installed by `ensure_default_crypto_provider()`; rustls 0.23.49 deprecated the
+implicit-provider builders. The selected provider and TLS behavior are
+unchanged.
+
+Apart from the XCUITest module, the `rustls-rustcrypto` bump and these
+explicit-provider calls, no other file differs from the published crate. Keep
+the source patch small and re-check all hunks against each upstream release.

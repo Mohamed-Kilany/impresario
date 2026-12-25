@@ -27,12 +27,6 @@ updates:
       - Mohamed-Kilany
     commit-message:
       prefix: "chore(deps)"
-    ignore:
-      # setup-swift v3 fails in this runner image while importing the Swift
-      # release signing key (gpg exits 2). Stay on v2 until upstream fixes it.
-      - dependency-name: "swift-actions/setup-swift"
-        update-types:
-          - version-update:semver-major
     groups:
       actions-security:
         applies-to: security-updates

@@ -55,7 +55,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt
@@ -67,7 +67,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install actionlint
         run: |
           set -euo pipefail
@@ -86,7 +86,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy
@@ -106,7 +106,7 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Tests
@@ -123,7 +123,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Check CLI and connector
@@ -135,7 +135,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Build CLI and connector
@@ -155,11 +155,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: wasm32-unknown-unknown
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
@@ -197,8 +197,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -253,15 +253,21 @@ jobs:
     steps:
       # `buf breaking` compares against a git revision, so the checkout must
       # contain the base commit (a shallow clone only has the head).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: bufbuild/buf-setup-action@a47c93e0b1648d5651a065437926377d060baa99 # v1.50.0
-        with:
-          version: "1.47.2"
-          # Without a token the action resolves the download URL anonymously
-          # and can fail on GitHub API rate limits before lint/breaking run.
-          github_token: ${{ github.token }}
+      - name: Install buf
+        run: |
+          set -euo pipefail
+          BUF_VERSION=1.47.2
+          BUF_SHA256=39716cfe0185df3cba21f66ec739620ffb6876c48b2da4338a8c68c290c9b116
+          TARBALL="$RUNNER_TEMP/buf-${BUF_VERSION}.tar.gz"
+          curl -fsSL --retry 3 --retry-delay 5 -o "$TARBALL" \
+            "https://github.com/bufbuild/buf/releases/download/v${BUF_VERSION}/buf-Linux-x86_64.tar.gz"
+          echo "$BUF_SHA256  $TARBALL" | sha256sum -c -
+          tar -xzf "$TARBALL" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/buf/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/buf/bin/buf" --version
       - name: Lint
         run: buf lint
       - name: Breaking
@@ -295,8 +301,8 @@ jobs:
       # try IPv6 first and fail with "Network is unreachable".
       GRADLE_OPTS: "-Djava.net.preferIPv4Stack=true"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
@@ -362,17 +368,40 @@ jobs:
 
   apple:
     name: "apple (Swift package: build, unit tests)"
-    # setup-swift v2 does not yet recognize Ubuntu 26.04 (ubuntu-latest).
+    # Ubuntu 24.04 is the supported Swift 6.2.1 Linux toolchain target
+    # (ubuntu-latest/26.04 is not); install it explicitly below.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: swift-actions/setup-swift@7ca6abe6b3b0e8b5421b88be48feee39cbf52c6a # v2.4.0
-        with:
-          # Pin the major/minor line; the package is tools-version 5.10 and
-          # builds on any supported Swift 6.x. (The exact 6.4.1 toolchain used
-          # in WSL is not published by this action.)
-          swift-version: "6.2"
+      - uses: actions/checkout@v7
+      - name: Install Swift 6.2.1
+        run: |
+          set -euo pipefail
+          SWIFT_VERSION=6.2.1
+          SWIFT_ARCHIVE="swift-${SWIFT_VERSION}-RELEASE-ubuntu24.04"
+          SWIFT_URL="https://swift.org/builds/swift-${SWIFT_VERSION}-release/ubuntu2404/swift-${SWIFT_VERSION}-RELEASE/${SWIFT_ARCHIVE}.tar.gz"
+          ARCHIVE="$RUNNER_TEMP/${SWIFT_ARCHIVE}.tar.gz"
+          SIGNATURE="${ARCHIVE}.sig"
+          KEYS="$RUNNER_TEMP/swift-keys.asc"
+          curl -fsSL --retry 3 --retry-delay 5 -o "$KEYS" https://swift.org/keys/all-keys.asc
+          if gzip -t "$KEYS" 2>/dev/null; then
+            gzip -dc "$KEYS" | gpg --batch --quiet --import
+          else
+            gpg --batch --quiet --import "$KEYS"
+          fi
+          curl -fsSL --retry 3 --retry-delay 5 -o "$ARCHIVE" "$SWIFT_URL"
+          curl -fsSL --retry 3 --retry-delay 5 -o "$SIGNATURE" "${SWIFT_URL}.sig"
+          status="$(gpg --batch --status-fd 1 --verify "$SIGNATURE" "$ARCHIVE" \
+            2>"$RUNNER_TEMP/swift-gpg.log")" || {
+            cat "$RUNNER_TEMP/swift-gpg.log"
+            exit 1
+          }
+          printf '%s\n' "$status" | grep -q '^\[GNUPG:\] VALIDSIG ' || {
+            cat "$RUNNER_TEMP/swift-gpg.log"
+            exit 1
+          }
+          tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/${SWIFT_ARCHIVE}/usr/bin" >> "$GITHUB_PATH"
       # SwiftPM on Linux links the corelibs against zlib (the same dependency
       # the WSL build needed, docs/DEVICES.md §3.1).
       - name: Toolchain dependencies
@@ -392,7 +421,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: "3.47.5"

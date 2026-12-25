@@ -35,11 +35,20 @@ isideload fork still use zip 7/8, below the patched 9.0.5.
 - `src/error.rs`: the `ZipError` variant is gated on `notarize`, matching the
   module gate in `src/lib.rs`.
 
-Apart from `src/error.rs` and the ECDSA key wrapper change in
-`src/cryptography.rs`, `src/` is byte-identical to the published crate. The notarize
-feature still uses the same zip API surface (`ZipWriter`,
-`SimpleFileOptions`, `CompressionMethod`, `ZipError`); it is not enabled in
-this workspace, so it is not part of the CI build.
+- Warning cleanup for current Rust: `src/cryptography.rs` uses `u32::MAX`
+  instead of the deprecated `core::u32::MAX`; the unused private
+  `ServerPayload` enum is removed from `src/remote_signing/mod.rs`; and explicit
+  `'_` lifetimes are added to the elided return/iterator types in `src/dmg.rs`,
+  `src/embedded_signature.rs`, `src/embedded_signature_builder.rs`,
+  `src/macho.rs` and `src/remote_signing/mod.rs` to clear
+  `mismatched_lifetime_syntaxes`. These are mechanical warning fixes with no
+  behavior change.
+
+Apart from `src/error.rs`, the ECDSA key wrapper change in
+`src/cryptography.rs` and the warning cleanup above, `src/` is byte-identical
+to the published crate. The notarize feature still uses the same zip API
+surface (`ZipWriter`, `SimpleFileOptions`, `CompressionMethod`, `ZipError`); it
+is not enabled in this workspace, so it is not part of the CI build.
 
 Re-check the patch on every upstream release and switch back to the registry
 crate when it makes `zip` optional or supports zip >= 9.0.5.

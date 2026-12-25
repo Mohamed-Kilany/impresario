@@ -339,10 +339,12 @@ class AgentServiceImpl(
         val session = if (sessionId.isEmpty()) null else state.sessionFor(sessionId)
         if (session != null) {
             if (request.terminateApp && session.options.appId.isNotEmpty()) {
-                runCatching {
+                // Best effort: a terminate failure must not block shutdown.
+                try {
                     withContext(commandDispatcher) {
                         state.driver.terminate(session.options.appId)
                     }
+                } catch (_: Exception) {
                 }
             }
             state.logBus.log(LogLevel.INFO, "agent", "shutdown requested for session ${session.id}")
