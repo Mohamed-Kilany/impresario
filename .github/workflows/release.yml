@@ -12,9 +12,14 @@ name: Release artifacts
 # `CI` artifacts, and the web, Flutter and Apple in-app SDKs are packaged from
 # that checkout. The Apple agent is built by calling `Apple Xcode` for this
 # same run (unsigned; signing and installation stay on the host,
-# docs/DEVICES.md section 3.3). Every OS release package - the native installer
-# and the generic zip - carries the host CLI + connector plus all Android and
-# Apple agent products and TV stubs. The final `impresario-release` artifact
+# docs/DEVICES.md section 3.3). The `windows-installer`, `macos-installer` and
+# `linux-installer` jobs declare `needs` on the host build, the `apple` job and
+# the `android` packaging job, then stage their payload only from those
+# completed artifacts (host binaries, Android agent/hook zips, Apple products)
+# plus the TV stubs/fixtures/SDKs from the checkout. Every OS release package -
+# the native installer and the generic zip - carries the host CLI + connector
+# plus all Android and Apple agent products and TV stubs. The final
+# `impresario-release` artifact
 # holds the Windows/macOS/Linux full-payload zips and native installers, the
 # Android agent/hook zips, the VS Code VSIX, the web, Flutter and Apple SDK
 # zips, the Apple agent zip and SHA256SUMS.txt.
@@ -162,7 +167,9 @@ jobs:
 
   windows-installer:
     name: Windows installer (Inno Setup)
-    needs: [windows, apple]
+    # Stage only after the host build, the packaged Android agents and the
+    # unsigned Apple agent products are all complete.
+    needs: [windows, apple, android]
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -174,17 +181,26 @@ jobs:
           name: impresario-windows-x64
           path: win
 
-      - name: Download the same-SHA CI Android builds
-        shell: bash
+      - name: Download the packaged Android agents
+        uses: actions/download-artifact@v4
+        with:
+          name: impresario-android-agent-zip
+          path: android-zip
+
+      - name: Download the packaged Android hook
+        uses: actions/download-artifact@v4
+        with:
+          name: impresario-android-hook-zip
+          path: android-hook-zip
+
+      - name: Extract the Android agents
+        shell: pwsh
         run: |
-          set -euo pipefail
-          run_id=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" \
-            --commit "$GITHUB_SHA" --status success --limit 1 \
-            --json databaseId --jq '.[0].databaseId // empty')
-          test -n "$run_id"
-          echo "CI run: $run_id"
-          gh run download "$run_id" -n impresario-android-agent -D android
-          gh run download "$run_id" -n impresario-android-hook -D android-hook
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path android) { Remove-Item -Recurse -Force android }
+          if (Test-Path android-hook) { Remove-Item -Recurse -Force android-hook }
+          Expand-Archive -Path 'android-zip/impresario-android-agent.zip' -DestinationPath android
+          Expand-Archive -Path 'android-hook-zip/impresario-android-hook.zip' -DestinationPath android-hook
 
       - name: Download the same-run unsigned Apple products
         uses: actions/download-artifact@v4
@@ -383,7 +399,9 @@ jobs:
 
   macos-installer:
     name: macOS installer (unsigned pkg)
-    needs: [macos, apple]
+    # Stage only after the host build, the packaged Android agents and the
+    # unsigned Apple agent products are all complete.
+    needs: [macos, apple, android]
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -401,17 +419,26 @@ jobs:
           name: impresario-apple-unsigned
           path: apple
 
-      - name: Download the same-SHA CI Android builds
+      - name: Download the packaged Android agents
+        uses: actions/download-artifact@v4
+        with:
+          name: impresario-android-agent-zip
+          path: android-zip
+
+      - name: Download the packaged Android hook
+        uses: actions/download-artifact@v4
+        with:
+          name: impresario-android-hook-zip
+          path: android-hook-zip
+
+      - name: Extract the Android agents
         shell: bash
         run: |
           set -euo pipefail
-          run_id=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" \
-            --commit "$GITHUB_SHA" --status success --limit 1 \
-            --json databaseId --jq '.[0].databaseId // empty')
-          test -n "$run_id"
-          echo "CI run: $run_id"
-          gh run download "$run_id" -n impresario-android-agent -D android
-          gh run download "$run_id" -n impresario-android-hook -D android-hook
+          rm -rf android android-hook
+          mkdir -p android android-hook
+          unzip -q android-zip/impresario-android-agent.zip -d android
+          unzip -q android-hook-zip/impresario-android-hook.zip -d android-hook
 
       - name: Stage the home-layout payload
         shell: bash
@@ -513,7 +540,9 @@ jobs:
 
   linux-installer:
     name: Linux installer (unsigned deb)
-    needs: [linux, apple]
+    # Stage only after the host build, the packaged Android agents and the
+    # unsigned Apple agent products are all complete.
+    needs: [linux, apple, android]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -531,16 +560,26 @@ jobs:
           name: impresario-apple-unsigned
           path: apple
 
-      - name: Download the same-SHA CI Android builds
+      - name: Download the packaged Android agents
+        uses: actions/download-artifact@v4
+        with:
+          name: impresario-android-agent-zip
+          path: android-zip
+
+      - name: Download the packaged Android hook
+        uses: actions/download-artifact@v4
+        with:
+          name: impresario-android-hook-zip
+          path: android-hook-zip
+
+      - name: Extract the Android agents
+        shell: bash
         run: |
           set -euo pipefail
-          run_id=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" \
-            --commit "$GITHUB_SHA" --status success --limit 1 \
-            --json databaseId --jq '.[0].databaseId // empty')
-          test -n "$run_id"
-          echo "CI run: $run_id"
-          gh run download "$run_id" -n impresario-android-agent -D android
-          gh run download "$run_id" -n impresario-android-hook -D android-hook
+          rm -rf android android-hook
+          mkdir -p android android-hook
+          unzip -q android-zip/impresario-android-agent.zip -d android
+          unzip -q android-hook-zip/impresario-android-hook.zip -d android-hook
 
       - name: Stage the home-layout payload
         run: |

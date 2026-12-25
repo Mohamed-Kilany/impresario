@@ -79,10 +79,19 @@ fn web_service_starts_answers_health_and_stops() {
     assert!(state["pid"].as_u64().is_some_and(|pid| pid > 0));
 
     let health = http_get(port, "/healthz");
-    assert!(health.starts_with("HTTP/1.1 200"), "{health}");
-    assert!(health.contains("\"status\":\"ok\""), "{health}");
+    assert!(
+        health.starts_with("HTTP/1.1 200"),
+        "health check must return 200"
+    );
+    assert!(
+        health.contains("\"status\":\"ok\""),
+        "health check must report ok"
+    );
     let meta = http_get(port, "/api/meta");
-    assert!(meta.contains("\"product\":\"impresario\""), "{meta}");
+    assert!(
+        meta.contains("\"product\":\"impresario\""),
+        "meta must report impresario"
+    );
 
     let status = run(&home, &workspace, &["web-service", "status", "--json"]);
     let (stdout, stderr) = text(&status);

@@ -60,10 +60,14 @@ struct HttpResponse {
 
 impl HttpResponse {
     fn json(&self) -> Value {
-        // Do not include the response body in panic output: several read
-        // models are asserted not to leak tokens or account data.
-        serde_json::from_str(&self.body)
-            .unwrap_or_else(|error| panic!("body is not JSON ({error}); status {}", self.status))
+        // Keep panic output independent of the response body, status and parse
+        // error: several read models are asserted not to leak tokens or account
+        // data. A constant message also keeps CodeQL from treating the response
+        // as logged data.
+        match serde_json::from_str(&self.body) {
+            Ok(value) => value,
+            Err(_) => panic!("response body is not valid JSON"),
+        }
     }
 }
 
