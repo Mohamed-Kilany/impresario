@@ -151,22 +151,25 @@ Release packaging: `.github/workflows/release.yml` builds the Windows, macOS
 and Linux host binaries itself from the release commit (`windows` job on
 `windows-latest`, `macos` on `macos-15`, `linux` on `ubuntu-24.04`). The host
 build jobs upload raw host binaries only (`impresario-windows-x64`,
-`impresario-macos-universal-bin`, `impresario-linux-x64-bin`); Android
-APKs/hook AAR remain same-SHA CI artifacts and Apple products come from the
-same-run Apple Xcode call. Each installer job stages the complete home-layout
-payload from the same-run host binaries, same-SHA CI Android APKs/hook AAR,
-same-run unsigned Apple products and TV stubs, then builds **both** its native
-installer and its full-payload generic archive (`impresario-windows-x64.zip`,
-`impresario-macos-universal.zip`, `impresario-linux-x64.zip`; I-258). The
-generic archives carry the OS CLI + connector, all Android/Apple agents, TV
-stubs, fixtures and SDKs; Windows adds `install.cmd`
-(`packaging/windows/install-from-archive.cmd`) and macOS/Linux add `install.sh`
-(`packaging/unix/install-from-archive.sh`), each running `impresario install
---from <archive-root>` so the non-root flow copies the complete payload into
-`$IMPRESARIO_HOME`. `packaging/windows/impresario.iss` (Inno Setup 6) and the
-`windows-installer` job stage the payload from the same-run Windows build, the
-same-SHA CI Android APKs/hook AAR and the same-run unsigned Apple products,
-import Apple products through `impresario apple products import` (`tvos`/`ios`),
+`impresario-macos-universal-bin`, `impresario-linux-x64-bin`). The `android`
+packaging job downloads the same-SHA CI APKs/hook AAR and uploads completed
+`impresario-android-agent-zip` and `impresario-android-hook-zip` artifacts;
+the reusable Apple Xcode call (`apple`) builds the same-run unsigned Apple
+products. The `windows-installer`, `macos-installer` and `linux-installer` jobs
+declare `needs` on their host build, `apple` and `android` (PR #143) and stage
+their complete home-layout payload from those completed artifacts plus TV stubs
+from the checkout, so agents are never built concurrently with the installers.
+Each installer job then builds **both** its native installer and its full-payload
+generic archive (`impresario-windows-x64.zip`, `impresario-macos-universal.zip`,
+`impresario-linux-x64.zip`; I-258). The generic archives carry the OS CLI +
+connector, all Android/Apple agents, TV stubs, fixtures and SDKs; Windows adds
+`install.cmd` (`packaging/windows/install-from-archive.cmd`) and macOS/Linux add
+`install.sh` (`packaging/unix/install-from-archive.sh`), each running
+`impresario install --from <archive-root>` so the non-root flow copies the
+complete payload into `$IMPRESARIO_HOME`. `packaging/windows/impresario.iss`
+(Inno Setup 6) and the `windows-installer` job stage the payload from the
+completed Windows build, Android agent/hook zips and Apple products, import
+Apple products through `impresario apple products import` (`tvos`/`ios`),
 package the TV stubs with `fixtures/tv-stub/build.ps1`, and
 build/checksum/upload `impresario-setup-windows-x64.exe`. The installer
 extracts to `%USERPROFILE%\.impresario`, runs `impresario install --port 55555
@@ -193,12 +196,12 @@ in 42s versus the previous 10m22s Windows release artifact build on PRs.
 `ci_workflow.rs` also passed locally (2 tests).
 
 Native macOS/Linux packaging (I-256): `release.yml` adds `macos-installer`
-(`macos-15`, needs the macOS universal build and same-run Apple artifact) and
-`linux-installer` (`ubuntu-24.04`, needs the Linux build and same-run Apple
-artifact). Both download the same-SHA CI Android APKs/hook AAR and stage the
-home-layout payload with `packaging/unix/stage-payload.sh` (Apple products
-imported through `impresario apple products import`; webOS/Tizen TV stubs built
-with `impresario package`). `packaging/macos/build-pkg.sh` builds the unsigned
+(`macos-15`) and `linux-installer` (`ubuntu-24.04`). Both declare `needs` on
+the macOS/Linux host build, the `apple` job and the `android` packaging job
+(PR #143), download the completed host binaries, Android agent/hook zips and
+Apple products, and stage the home-layout payload with
+`packaging/unix/stage-payload.sh` (Apple products imported through `impresario
+apple products import`; webOS/Tizen TV stubs built with `impresario package`). `packaging/macos/build-pkg.sh` builds the unsigned
 universal `impresario-setup-macos-universal.pkg` with `pkgbuild` (payload under
 `/usr/local/lib/impresario/payload`, `/usr/local/bin` wrappers, and
 `/Applications/Impresario Console.app`); `packaging/linux/build-deb.sh` builds
@@ -253,13 +256,70 @@ behavior change. Commit `6be357e` then passed PR CI run `51790465502` (all jobs:
 build on every PR motivated the I-257 gate change. The macOS/Linux packaging
 scripts pass `bash -n` locally and `tests/ci_workflow.rs` (2 passed) pins the
 new jobs/artifacts plus the archive `install.sh`/`install.cmd` `--from`
-flow. `crates/impresario-master/tests/web_cli.rs` no longer includes HTTP
-response bodies in `HttpResponse::json` or malformed-response panic messages
-(the web wizard tests assert account responses contain no tokens), fixing
-CodeQL alert #42 (`rust/cleartext-logging`); local `--test web_cli` passed 3/3.
-No clean-VM installer execution, Gatekeeper/desktop-menu acceptance, taskbar
-pinning or logon-autostart live validation was performed, so `T2-R4` remains
-deferred.
+flow.
+
+PR #142 merged into `master` as `af09d93` on 2026-12-25 after PR CI run
+`51798079195` at head `7475e7f` passed all jobs and `all checks`; master CI
+`51798773710` at `af09d93` and post-merge CodeQL `51798773743` passed.
+`crates/impresario-master/tests/web_cli.rs` no longer includes HTTP response
+bodies or malformed-response status/error text in `HttpResponse::json` or
+malformed-response panic messages (the web wizard tests assert account
+responses contain no tokens), fixing CodeQL alert #42
+(`rust/cleartext-logging`); local `--test web_cli` passed 3/3. The same
+post-merge CodeQL analysis opened alerts #43 (`rust/cleartext-logging` in
+`tests/web_cli.rs`) and #44-#46 (`rust/log-injection` in
+`tests/web_service_cli.rs`) on response/assertion diagnostics. PR #143
+(`fix/release-agent-deps-codeql`, commit `3356119`, merged as `d9d7bc9` on
+2026-12-25) replaced those panic/assertion messages with constants, added the
+installer `needs`/artifact dependency flow above, and updated
+`tests/ci_workflow.rs` pins and I-258. PR #143 local hints passed
+`cargo fmt --all -- --check`, `git diff --check`, `--test ci_workflow` (2/2),
+`--test web_cli` (3/3) and `--test web_service_cli` (3/3); PR CI run
+`51801598258` passed all checks after macOS runner-capacity retries, and
+upstream CI `51791867325` at `9d49cf2` had already cleared the earlier gate
+run. Master CI run `51805133624` at `d9d7bc9` passed all jobs and `all checks`
+on attempt 9 (earlier attempts were queued/cancelled for macOS arm64 runner
+capacity; the final `platform check (macos-15)` passed in 1m21s). Master CodeQL
+run `51805133581` at `d9d7bc9` passed actions, rust and javascript-typescript;
+alerts #42-#46 are all `fixed` with zero open CodeQL alerts. No clean-VM installer
+execution, Gatekeeper/desktop-menu acceptance, taskbar pinning or
+logon-autostart live validation was performed, so `T2-R4` remains deferred.
+
+## Release `master-20261225` (2026-12-25)
+
+Release run `51806997205` at `d9d7bc9` (attempt 4) passed all 13 jobs and
+uploaded the `impresario-release` artifact. It was downloaded to
+`target/release-validation/51806997205-release.zip` (733,399,871 bytes) and
+extracted to `target/release-validation/51806997205/` (13 assets plus
+`SHA256SUMS.txt`). Local validation with `validate_release.py` (not a repo
+script) matched all 13 SHA-256 checksums; the Windows/macOS/Linux full-payload
+zips each contain the 20 required payload entries with PE, ELF64 x86_64 and
+arm64+x86_64 fat Mach-O host binaries; the Android APK zip, Android hook AAR,
+122-file Apple archive, hook zips and VSIX 1.0.0 are valid; the macOS `.pkg`
+and Linux `.deb` payload listings include the CLI, connector and all agents;
+the Windows `.exe` is a plausible PE (>10 MiB) checked as a file only; and the
+extracted Windows CLI/connector ran `--version` (`impresario 1.0.0`,
+`impresario-connector 1.0.0`) as a local hint. Two validator failures were
+recorded: the `.deb` and `.pkg` payloads omit `README.md` and `INSTALL.txt`
+because the workflow copied/wrote them after building the installers; the
+Windows installer had the same staging order (its embedded payload was not
+extracted). No clean-VM installer execution is claimed (`T2-R4`).
+
+The prerelease
+[`master-20261225`](https://github.com/Mohamed-Kilany/impresario/releases/tag/master-20261225)
+("Master build 2026-12-25 (d9d7bc9)", tag target `d9d7bc9`) was published from
+the same validated `impresario-release` bundle with a manual `workflow_dispatch`
+publisher (`PENDING_PUBLISH_RUN`), replacing the draft's partial uploads: all
+14 assets uploaded, GitHub asset SHA-256 digests matched every
+`SHA256SUMS.txt` entry, and the release was published (prerelease, 14 assets).
+The previous prerelease
+[`master-20261221`](https://github.com/Mohamed-Kilany/impresario/releases/tag/master-20261221)
+("Master build 2026-12-21 (e2fdac6)") remains published and unmodified.
+Installer docs staging was fixed for the next build by PR #144 (staging
+`README.md`/`INSTALL.txt` before all three installer builds and rejecting
+missing docs in `build-pkg.sh`/`build-deb.sh`), which is not part of
+`master-20261225`; `PENDING_WARNING_PR` records the warning-cleanup PR
+evidence.
 
 ## Live device revalidation and Apple profile renewal (2026-12-24)
 
@@ -1082,9 +1142,10 @@ The previous prereleases `master-20261213` (release run `49116815296` at
 older `master-20261125` (release run `45591832048` at `4012e98`) and
 `master-20261215` (release run `49547239042` at `2613e64`, which carried only
 the Windows/macOS CLIs, Android APKs, unsigned Apple products and four
-checksums) were all removed with their tags. The current prerelease
+checksums) were all removed with their tags. The earlier prerelease
 [`master-20261221`](https://github.com/Mohamed-Kilany/impresario/releases/tag/master-20261221)
-("Master build 2026-12-21 (e2fdac6)", tag target `e2fdac6`) was published from
+("Master build 2026-12-21 (e2fdac6)", tag target `e2fdac6`) remains published
+alongside `master-20261225` and was published from
 release run `50772728970` (all jobs passed, including the reusable Apple Xcode
 workflow). The Windows, Android and VS Code assets are the same-SHA CI
 artifacts from run `50770821200`; macOS/Linux and the source SDK archives were

@@ -234,9 +234,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-25)
 
-- **TUI removal, persistent web console, native installers and PR CI gate
-  cleanup (2026-12-25, I-255/I-256/I-257/I-258, CI green run `51791867325`,
-  release run `51793681279`):** removed the TUI sources,
+- **TUI removal, persistent web console, native installers, PR CI gate cleanup
+  and release `master-20261225` (2026-12-25, PR #142/#143, I-255/I-256/I-257/I-258,
+  master CI green run `51805133624`, release run `51806997205`):**
+  removed the TUI sources,
   snapshots, PTY test and `ratatui`/`crossterm`/`portable-pty` dependencies;
   bare `impresario` now always prints the script-safe plain dashboard and
   `--no-tui`/`--plain` remain compatibility no-ops. Existing CLI commands,
@@ -257,13 +258,16 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   installed-home fallbacks for connector/Android APKs/Apple product sets
   (`current` then `tvos`/`ios`; explicit `IMPRESARIO_APPLE_PRODUCTS` strict).
   `packaging/windows/impresario.iss` plus release `windows-installer` job
-  builds `impresario-setup-windows-x64.exe` from the same-run Windows build,
-  same-SHA CI Android APKs/hook and same-run unsigned Apple products/TV stubs;
-  autostart task is unchecked, shortcuts run `web-service open`, uninstall
-  stops the service and removes the web autostart hook. Release `macos-installer`
-  and `linux-installer` jobs
-  stage the same payload through `packaging/unix/stage-payload.sh` and build
-  unsigned `impresario-setup-macos-universal.pkg` (`packaging/macos/build-pkg.sh`:
+  builds `impresario-setup-windows-x64.exe`; the installer jobs
+  (`windows-installer`, `macos-installer`, `linux-installer`) declare `needs`
+  on their host build, `apple` and `android` (PR #143) and consume completed
+  host binaries, `impresario-android-agent-zip`/`impresario-android-hook-zip`
+  and Apple product artifacts, so agents are never built concurrently with the
+  installers. Autostart task is unchecked, shortcuts run `web-service open`,
+  uninstall stops the service and removes the web autostart hook. Release
+  `macos-installer` and `linux-installer` jobs stage the same payload through
+  `packaging/unix/stage-payload.sh` and build unsigned
+  `impresario-setup-macos-universal.pkg` (`packaging/macos/build-pkg.sh`:
   payload under `/usr/local/lib/impresario/payload`, `/usr/local/bin` wrappers,
   `/Applications/Impresario Console.app`) and
   `impresario-setup-linux-x64.deb` (`packaging/linux/build-deb.sh`: payload
@@ -291,23 +295,36 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   PR CI run `51791867325` at `9d49cf2` passed all jobs and `all checks`
   (platform check Windows 2m50s, macOS 2m59s; manual Windows artifact skipped),
   and `6be357e` passed run `51790465502` (all jobs, including the prior 10m22s
-  Windows release build). Manual release workflow run `51793681279` at
-  `9d49cf2` completed green after the user reran the cancelled Apple job (all
-  jobs including Windows/Linux/macOS installers and `Bundle release assets`);
-  downloaded native installers under `target/release-validation/51793681279/`
-  were inspected (`dpkg-deb -c`, macOS pkg `Payload` listing; Windows staging
-  required all payload files) and confirmed CLI + connector + all agents; the
-  audit found that run's generic zips still had only host binaries, fixed by
-  I-258 (follow-up release run evidence in `docs/STATUS.md`). Local hints only
-  (Windows) and CI is the gate; `tests/web_cli.rs` no longer prints response
-  bodies in panic diagnostics (CodeQL alert #42 fix; local 3/3 passed). No
-  clean-VM installer execution,
-  Gatekeeper/desktop-menu, taskbar pinning or logon-autostart live validation
-  is claimed (`T2-R4` deferred). Docs updated across `docs/CLI.md`,
-  `docs/WEB.md`, `README.md`, `IMPRESARIO.md`, `docs/CONFIG.md`,
-  `docs/THIRD_PARTY.md`, `docs/DEVICES.md`, `docs/SCHEDULING.md`,
-  `docs/PROBES.md`, `docs/MCP.md`, `docs/STATUS.md` and `docs/DECISIONS.md`
-  (I-255/I-256/I-257/I-258).
+  Windows release build). PR #142 merged into `master` as `af09d93` on
+  2026-12-25 after PR CI run `51798079195` at `7475e7f` passed all jobs and
+  `all checks`; master CI `51798773710` at `af09d93` and Android/source artifacts
+  passed. PR #143 (`3356119`, merged as `d9d7bc9`) added the installer
+  `needs`/artifact dependency flow and fixed CodeQL alerts #43-#46; PR CI run
+  `51801598258` passed all checks, master CI run `51805133624` at `d9d7bc9`
+  passed all jobs and `all checks` on attempt 9 after macOS runner-capacity
+  retries, and master CodeQL run `51805133581` passed all three languages with
+  alerts #42-#46 `fixed` (zero open CodeQL alerts). Local hints only (Windows)
+  and CI is the gate; `tests/web_cli.rs` and `tests/web_service_cli.rs` use
+  constant panic/assertion messages with no response-body/status interpolation
+  (CodeQL #42-#46; local `web_cli` 3/3, `web_service_cli` 3/3, `ci_workflow`
+  2/2). Release run `51806997205` at `d9d7bc9` passed all 13 jobs on attempt 4;
+  its `impresario-release` artifact (`target/release-validation/51806997205-release.zip`,
+  733,399,871 bytes) was extracted to `target/release-validation/51806997205/`
+  and `validate_release.py` matched all 13 checksums and verified the three
+  full-payload zips, Android/AAR, 122-file Apple archive, hook zips, VSIX 1.0.0,
+  Linux/macOS payload listings and Windows installer PE/size, with 2
+  documentation-only failures: the `.pkg` and `.deb` payloads (and the same
+  staging order for the `.exe`) lacked `README.md`/`INSTALL.txt`; the Windows
+  CLI/connector ran `1.0.0`. `master-20261225` was published as a prerelease
+  from that artifact with the previous `master-20261221` kept published; the
+  installer docs staging was fixed for the next build in PR #144 (not part of
+  this release). WARNING_PR_EVIDENCE_PLACEHOLDER
+  No clean-VM installer execution, Gatekeeper/desktop-menu, taskbar pinning or
+  logon-autostart live validation is claimed (`T2-R4` deferred). Docs updated
+  across `docs/CLI.md`, `docs/WEB.md`, `README.md`, `IMPRESARIO.md`,
+  `docs/CONFIG.md`, `docs/THIRD_PARTY.md`, `docs/DEVICES.md`,
+  `docs/SCHEDULING.md`, `docs/PROBES.md`, `docs/MCP.md`, `docs/STATUS.md` and
+  `docs/DECISIONS.md` (I-255/I-256/I-257/I-258).
 - **Live device revalidation and Apple profile renewal (2026-12-24, master CI
   `51412319009` at `af8f06f`, no local build):** devices network returned;
   iPhone `192.168.93.21` is unavailable (ping failed), while Apple TV, Tizen,
@@ -1047,26 +1064,39 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `49536255230` and Apple Xcode `49536255321` passed at `3eb46d4`; master CI
   `49541061424` and CodeQL `49541061506` passed at `afef856`. The post-fatal
   session hang remains a separate residual defect.
-- **Release:** prerelease `master-20261221` ("Master build 2026-12-21
-  (e2fdac6)") was published from release run `50772728970` at `e2fdac6`
-  (all jobs passed, including the reusable Apple Xcode workflow) and
-  supersedes `master-20261215`, removed with its tag on 2026-12-21. It
-  carries `impresario-windows-x64.zip`, `impresario-macos-universal.zip`,
-  `impresario-linux-x64.zip`, `impresario-android-agent.zip`,
-  `impresario-android-hook.zip`, `impresario-apple-unsigned.zip`,
-  `impresario-1.0.0.vsix`, `impresario-flutter-sdk.zip`,
-  `impresario-web-hook.zip`, `impresario-apple-hook.zip` and
-  `SHA256SUMS.txt` (10 checksum entries). The Windows/Android/VSIX assets are
-  the same-SHA CI artifacts from run `50770821200`; the macOS/Linux binaries
-  and source SDK archives came from the release checkout. The bundle was
-  downloaded to `target/release-bundle/master-20261221/`, every checksum
-  verified, the Windows CLI ran as `impresario 1.0.0`, the Linux binaries are
-  ELF64 x86_64, both macOS binaries are arm64 + x86_64 fat Mach-O, the Android
-  hook AAR contains `classes.jar`, the Apple archive contains both
-  `build-ios/` and `build-tvos/` products, the VSIX is `impresario` 1.0.0 and
-  the published assets were downloaded back from the release and re-verified.
+- **Release:** prerelease `master-20261225` ("Master build 2026-12-25
+  (d9d7bc9)") was published from release run `51806997205` (attempt 4, all 13
+  jobs green) at `d9d7bc9`; the previous prerelease `master-20261221`
+  ("Master build 2026-12-21 (e2fdac6)", tag `e2fdac6`) remains published and
+  was not removed or modified. It
+  carries `impresario-windows-x64.zip`, `impresario-setup-windows-x64.exe`,
+  `impresario-macos-universal.zip`, `impresario-setup-macos-universal.pkg`,
+  `impresario-linux-x64.zip`, `impresario-setup-linux-x64.deb`,
+  `impresario-android-agent.zip`, `impresario-android-hook.zip`,
+  `impresario-apple-unsigned.zip`, `impresario-1.0.0.vsix`,
+  `impresario-flutter-sdk.zip`, `impresario-web-hook.zip`,
+  `impresario-apple-hook.zip` and `SHA256SUMS.txt` (13 checksum entries). The
+  Windows/Android/VSIX assets are the same-SHA CI artifacts from master run
+  `51805133624` at `d9d7bc9`; the macOS/Linux binaries, native installers and
+  Apple products were built by the release run, and the source SDK archives
+  came from the same checkout. The bundle was downloaded to
+  `target/release-validation/51806997205-release.zip` and extracted to
+  `target/release-validation/51806997205/`; all 13 checksums matched, all three
+  full-payload zips carry the 20 required entries (host CLI + connector, three
+  Android APKs and hook AAR, both Apple product sets, TV stubs, fixtures, SDKs,
+  README/INSTALL), binaries are PE, ELF64 x86_64 and arm64+x86_64 fat Mach-O,
+  Android APK/AAR, 122-file Apple archive, hook archives and VSIX 1.0.0 are
+  valid, and the Windows CLI/connector ran `1.0.0`. Known gap for this build:
+  the macOS `.pkg` and Linux `.deb` payloads omit `README.md`/`INSTALL.txt`
+  (2 validator errors, documentation only; the same staging order affected the
+  Windows `.exe` staged payload, whose PE/size were checked but payload was not
+  extracted); fixed for the next build in PR #144. The published assets were
+  uploaded from the same validated `impresario-release` bundle via a temporary
+  manual publisher workflow and all 13 GitHub asset SHA-256 digests matched
+  `SHA256SUMS.txt` (small local uploads ~100 KB/s had made direct uploads
+  impractical). RELEASE_PUBLISH_PLACEHOLDER
   Nothing was rebuilt outside CI. No new physical-device acceptance is claimed
-  for this build; the 2026-12-21 validation passes used the CI `ba4f5c7`
+  for this build; earlier 2026-12-21 validation passes used the CI `ba4f5c7`
   Windows/Android artifacts and the PR #126 CI Windows artifact (`0047253`),
   plus the earlier `d46b3c0` TV pass.
 - **Release artifacts (2026-12-21):** `.github/workflows/release.yml` now
@@ -1113,8 +1143,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   the post-merge master CodeQL run `49998694241` opened alert #41
   (`js/unvalidated-dynamic-method-call` in `mock-server.mjs`); PR #88
   (`5a263cf`) replaced the map dispatch with literal scenario branches, master
-  CI `50003548743` and CodeQL `50003548554` passed, and alert #41 is `fixed`
-  (open CodeQL alerts: 0). Dependabot's only open alert is rsa #31. The
+  CI `50003548743` and CodeQL `50003548554` passed, and alert #41 is `fixed`.
+  On 2026-12-25 PR #142 (`af09d93`) cleared alert #42; the post-merge CodeQL
+  analysis then opened #43-#46 in test panic/assertion diagnostics
+  (`tests/web_cli.rs`, `tests/web_service_cli.rs`), PR #143 (`d9d7bc9`) fixed
+  them with constant messages, and master CodeQL run `51805133581` passed all
+  three languages with #42-#46 `fixed` (open CodeQL alerts: 0). Dependabot's
+  only open alert is rsa #31. The
   production npm audit is clean and the full editor `--audit-level=high` gate
   passes; SEC-R1 is triaged (2 allowlisted entries in `.cargo/audit.toml`);
   SEC-R2 is done;
