@@ -93,7 +93,7 @@ unrun checks stay `unverifiable`/not claimed.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
 
-## TUI removal, persistent web console service and one-click installer (2026-12-25, I-255)
+## TUI removal, persistent web console service and native installers (2026-12-25, I-255/I-256)
 
 The terminal UI was removed completely: `crates/impresario-master/src/tui/`
 (`app.rs`, `render.rs`, `mod.rs`, `snapshots.rs` and the 11 snapshots),
@@ -147,7 +147,7 @@ from `$IMPRESARIO_HOME/bin`, Android APKs from `$IMPRESARIO_HOME/agents/android`
 after the workspace checkout, and Apple product sets from `current` then
 `tvos`/`ios` (explicit `IMPRESARIO_APPLE_PRODUCTS` stays strict).
 
-Release packaging: `packaging/windows/impresario.iss` (Inno Setup 6) and a new
+Release packaging: `packaging/windows/impresario.iss` (Inno Setup 6) and the
 `windows-installer` job in `.github/workflows/release.yml` stage the payload
 from the same-SHA CI Windows forms and Android APKs/hook AAR, import the
 same-run unsigned Apple products through `impresario apple products import`
@@ -157,27 +157,48 @@ extracts to `%USERPROFILE%\.impresario`, runs `impresario install --port 55555
 --no-launchers [--autostart]`, creates Start Menu and optional desktop
 shortcuts that invoke `web-service open`, leaves the autostart task unchecked
 by default, and uninstalls by stopping the service and removing the
-web-service autostart hook; the `.exe` is included in the release bundle and
-`SHA256SUMS.txt`. Windows taskbar pinning is left to the OS UI.
+web-service autostart hook.
 
-Local Windows hints (not acceptance; CI is the authoritative gate):
-`cargo fmt --all -- --check`, `node --check
-crates/impresario-master/src/web/assets/app.js` and `git diff --check` passed;
-`cargo test -p impresario-master --test web_service_cli --locked --offline
---jobs 1 -- --test-threads=1` (3 passed: detached service
-start/health/idempotency/stop, install payload preserving config/keys with
-honest placeholder Apple warnings, bare CLI and legacy flags),
-`--test web_cli` (3 passed, including `/api/workspaces`, `/api/doctor` and the
-schema/action assertions), `--test config_doc` (1 passed), `--test ci_workflow`
-(2 passed), `--lib web_service::tests` (8 passed) and `cargo test -p
-impresario-clients --lib
-apple_products_prefer_current_then_installed_platform_set --locked --offline
---jobs 1` (1 passed), plus scoped `cargo clippy -p impresario-master -p
-impresario-clients --all-targets --locked --offline --jobs 1 -- -D warnings`
-passed. The full workspace test suite, release workflow, Inno Setup
-compilation and the Windows installer build were not run locally. No clean-VM
-installer execution, taskbar pinning or logon-autostart live validation was
-performed, so `T2-R4` remains deferred.
+Native macOS/Linux packaging (I-256): `release.yml` adds `macos-installer`
+(`macos-15`, needs the macOS universal build and same-run Apple artifact) and
+`linux-installer` (`ubuntu-24.04`, needs the Linux build and same-run Apple
+artifact). Both download the same-SHA CI Android APKs/hook AAR and stage the
+home-layout payload with `packaging/unix/stage-payload.sh` (Apple products
+imported through `impresario apple products import`; webOS/Tizen TV stubs built
+with `impresario package`). `packaging/macos/build-pkg.sh` builds the unsigned
+universal `impresario-setup-macos-universal.pkg` with `pkgbuild` (payload under
+`/usr/local/lib/impresario/payload`, `/usr/local/bin` wrappers, and
+`/Applications/Impresario Console.app`); `packaging/linux/build-deb.sh` builds
+the unsigned amd64 `impresario-setup-linux-x64.deb` with `dpkg-deb` (payload
+under `/usr/lib/impresario/payload`, `/usr/bin/impresario`,
+`impresario-connector`, `impresario-console`, and
+`/usr/share/applications/impresario-console.desktop`). Each packaged console
+launcher runs `impresario install --from <system payload> --no-launchers
+--no-start` on first launch or version change, records
+`$IMPRESARIO_HOME/.package-version`, then runs `web-service restart --open`;
+later launches call `web-service open`. Logon autostart stays explicit-only via
+`web-service autostart enable`. The macOS/Linux binary zips also include
+`install.sh` (`packaging/unix/install-from-archive.sh`) for a non-root per-user
+install. The `.exe`, `.pkg` and `.deb` are all included in the release bundle
+and `SHA256SUMS.txt`. The packages are unsigned/not notarized; Windows taskbar
+pinning, macOS Gatekeeper/Launchpad and Linux desktop-menu behavior are left
+to the OS UI/desktop.
+
+Local hints (not acceptance; CI is the authoritative gate): earlier Windows
+runs of `cargo fmt --all -- --check`, `node --check
+crates/impresario-master/src/web/assets/app.js`, `git diff --check`,
+`--test web_service_cli` (3 passed), `--test web_cli` (3 passed), `--test
+config_doc` (1 passed), `--lib web_service::tests` (8 passed), the clients
+Apple-product fallback test and scoped clippy passed. PR #142's first Linux
+clippy run failed only on a new Rust 1.101 `clippy::unnecessary_lazy_evaluations`
+lint in `crates/impresario-master/src/inspector/api.rs` (`map_or_else(||
+pb::Direction::Unspecified, direction_to_proto)`), changed to `map_or` with no
+behavior change. The macOS/Linux packaging scripts pass `bash -n` locally and
+`tests/ci_workflow.rs` (2 passed) pins the new jobs/artifacts, but neither the
+release workflow nor `pkgbuild`/`dpkg-deb` package builds, Inno compilation,
+nor any installer execution ran locally. No clean-VM installer execution,
+Gatekeeper/desktop-menu acceptance, taskbar pinning or logon-autostart live
+validation was performed, so `T2-R4` remains deferred.
 
 ## Live device revalidation and Apple profile renewal (2026-12-24)
 

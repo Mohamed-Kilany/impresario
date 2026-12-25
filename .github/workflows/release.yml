@@ -93,22 +93,33 @@ jobs:
           artifacts` GitHub workflow. They are unsigned/adhoc-signed; they are
           not notarized by Apple.
 
-          Install
-          -------
+          Quick per-user install
+          ----------------------
 
             1. Unzip this archive.
-            2. Move both binaries to a directory on PATH, for example:
+            2. Run:
+
+                 ./install.sh
+
+               This copies the binaries into ~/.impresario/bin, adds it to
+               PATH, starts the persistent web console on port 55555 (or the
+               next free port) and installs the console launcher.
+
+          Or install manually
+          -------------------
+
+            1. Move both binaries to a directory on PATH, for example:
 
                  mkdir -p ~/.local/bin
                  mv impresario impresario-connector ~/.local/bin/
                  chmod +x ~/.local/bin/impresario ~/.local/bin/impresario-connector
 
-            3. If macOS quarantined the download:
+            2. If macOS quarantined the download:
 
                  xattr -d com.apple.quarantine ~/.local/bin/impresario
                  xattr -d com.apple.quarantine ~/.local/bin/impresario-connector
 
-            4. Verify:
+            3. Verify:
 
                  impresario --version
                  impresario doctor
@@ -133,6 +144,8 @@ jobs:
 
           Full commands and limitations: docs/DEVICES.md section 3.3.
           EOF
+          cp packaging/unix/install-from-archive.sh dist/install.sh
+          chmod +x dist/install.sh
           (cd dist && zip -q -r ../impresario-macos-universal.zip .)
           shasum -a 256 impresario-macos-universal.zip | tee impresario-macos-universal.zip.sha256
 
@@ -182,17 +195,28 @@ jobs:
           Built from the master branch by the `Release artifacts` GitHub workflow
           on Ubuntu 24.04 (x86_64; glibc 2.39 or newer).
 
-          Install
-          -------
+          Quick per-user install
+          ----------------------
 
             1. Unzip this archive.
-            2. Move both binaries to a directory on PATH, for example:
+            2. Run:
+
+                 ./install.sh
+
+               This copies the binaries into ~/.impresario/bin, adds it to
+               PATH, starts the persistent web console on port 55555 (or the
+               next free port) and installs the console launcher.
+
+          Or install manually
+          -------------------
+
+            1. Move both binaries to a directory on PATH, for example:
 
                  mkdir -p ~/.local/bin
                  mv impresario impresario-connector ~/.local/bin/
                  chmod +x ~/.local/bin/impresario ~/.local/bin/impresario-connector
 
-            3. Verify:
+            2. Verify:
 
                  impresario --version
                  impresario doctor
@@ -201,6 +225,8 @@ jobs:
           web targets, so keep them together. Install Chrome/Chromium or run
           `impresario tools install chromium` for web runs.
           EOF
+          cp packaging/unix/install-from-archive.sh dist/install.sh
+          chmod +x dist/install.sh
           (cd dist && zip -q -r ../impresario-linux-x64.zip .)
           sha256sum impresario-linux-x64.zip | tee impresario-linux-x64.zip.sha256
 
@@ -422,6 +448,133 @@ jobs:
           path: |
             dist/impresario-setup-windows-x64.exe
             dist/impresario-setup-windows-x64.exe.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  macos-installer:
+    name: macOS installer (unsigned pkg)
+    needs: [macos, apple]
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the macOS universal build
+        uses: actions/download-artifact@v4
+        with:
+          name: impresario-macos-universal
+          path: macos-artifact
+
+      - name: Download the same-run unsigned Apple products
+        uses: actions/download-artifact@v4
+        with:
+          name: impresario-apple-unsigned
+          path: apple
+
+      - name: Download the same-SHA CI Android builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_id=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" \
+            --commit "$GITHUB_SHA" --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$run_id"
+          echo "CI run: $run_id"
+          gh run download "$run_id" -n impresario-android-agent -D android
+          gh run download "$run_id" -n impresario-android-hook -D android-hook
+
+      - name: Stage the home-layout payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf stage payload
+          mkdir -p stage/host
+          unzip -q macos-artifact/impresario-macos-universal.zip -d stage/host
+          chmod +x stage/host/impresario stage/host/impresario-connector
+          bash packaging/unix/stage-payload.sh macos \
+            "$PWD/stage/host/impresario" \
+            "$PWD/stage/host/impresario-connector" \
+            "$PWD/payload" "$PWD/android" "$PWD/android-hook" "$PWD/apple"
+
+      - name: Build the installer package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)
+          version=${version:-1.0.0}
+          bash packaging/macos/build-pkg.sh "$PWD/payload" "$version" "$PWD/dist"
+          test -f dist/impresario-setup-macos-universal.pkg
+          ls -lh dist
+
+      - name: Upload macOS installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-macos-installer
+          path: |
+            dist/impresario-setup-macos-universal.pkg
+            dist/impresario-setup-macos-universal.pkg.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  linux-installer:
+    name: Linux installer (unsigned deb)
+    needs: [linux, apple]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the Linux build
+        uses: actions/download-artifact@v4
+        with:
+          name: impresario-linux-x64-zip
+          path: linux-artifact
+
+      - name: Download the same-run unsigned Apple products
+        uses: actions/download-artifact@v4
+        with:
+          name: impresario-apple-unsigned
+          path: apple
+
+      - name: Download the same-SHA CI Android builds
+        run: |
+          set -euo pipefail
+          run_id=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" \
+            --commit "$GITHUB_SHA" --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$run_id"
+          echo "CI run: $run_id"
+          gh run download "$run_id" -n impresario-android-agent -D android
+          gh run download "$run_id" -n impresario-android-hook -D android-hook
+
+      - name: Stage the home-layout payload
+        run: |
+          set -euo pipefail
+          rm -rf stage payload
+          mkdir -p stage/host
+          unzip -q linux-artifact/impresario-linux-x64.zip -d stage/host
+          chmod +x stage/host/impresario stage/host/impresario-connector
+          bash packaging/unix/stage-payload.sh linux \
+            "$PWD/stage/host/impresario" \
+            "$PWD/stage/host/impresario-connector" \
+            "$PWD/payload" "$PWD/android" "$PWD/android-hook" "$PWD/apple"
+
+      - name: Build the installer package
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)
+          version=${version:-1.0.0}
+          bash packaging/linux/build-deb.sh "$PWD/payload" "$version" "$PWD/dist"
+          test -f dist/impresario-setup-linux-x64.deb
+          ls -lh dist
+
+      - name: Upload Linux installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-linux-installer
+          path: |
+            dist/impresario-setup-linux-x64.deb
+            dist/impresario-setup-linux-x64.deb.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -697,7 +850,17 @@ jobs:
 
   release:
     name: Bundle release assets
-    needs: [macos, linux, windows, windows-installer, android, vscode, sdks, apple-package]
+    needs:
+      - macos
+      - linux
+      - windows
+      - windows-installer
+      - macos-installer
+      - linux-installer
+      - android
+      - vscode
+      - sdks
+      - apple-package
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -713,7 +876,9 @@ jobs:
           cp artifacts/impresario-windows-x64-zip/impresario-windows-x64.zip release/
           cp artifacts/impresario-windows-installer/impresario-setup-windows-x64.exe release/
           cp artifacts/impresario-macos-universal/impresario-macos-universal.zip release/
+          cp artifacts/impresario-macos-installer/impresario-setup-macos-universal.pkg release/
           cp artifacts/impresario-linux-x64-zip/impresario-linux-x64.zip release/
+          cp artifacts/impresario-linux-installer/impresario-setup-linux-x64.deb release/
           cp artifacts/impresario-android-agent-zip/impresario-android-agent.zip release/
           cp artifacts/impresario-android-hook-zip/impresario-android-hook.zip release/
           cp artifacts/impresario-apple-unsigned-zip/impresario-apple-unsigned.zip release/
@@ -724,7 +889,9 @@ jobs:
           test -f release/impresario-windows-x64.zip
           test -f release/impresario-setup-windows-x64.exe
           test -f release/impresario-macos-universal.zip
+          test -f release/impresario-setup-macos-universal.pkg
           test -f release/impresario-linux-x64.zip
+          test -f release/impresario-setup-linux-x64.deb
           test -f release/impresario-android-agent.zip
           test -f release/impresario-android-hook.zip
           test -f release/impresario-apple-unsigned.zip
@@ -732,7 +899,7 @@ jobs:
           test -f release/impresario-web-hook.zip
           test -f release/impresario-apple-hook.zip
           ls release/*.vsix
-          (cd release && sha256sum -- *.zip *.vsix *.exe | tee SHA256SUMS.txt)
+          (cd release && sha256sum -- *.zip *.vsix *.exe *.pkg *.deb | tee SHA256SUMS.txt)
           ls -lh release
 
       - name: Upload the release bundle

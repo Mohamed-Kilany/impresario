@@ -32,7 +32,7 @@ local builds).
 
 | ID | Remaining item | Source | Device-feasible now | Status |
 |---|---|---|---|---|
-| T2-R4 | Clean-VM "one archive, no adb/Xcode/ares/sdb/tizen on PATH" acceptance (including the `impresario-setup-windows-x64.exe` installer, opt-in logon autostart and taskbar/start-menu access; I-255) | TASK-2 Definition of done 1 | No (needs clean VM) | deferred |
+| T2-R4 | Clean-VM "one archive, no adb/Xcode/ares/sdb/tizen on PATH" acceptance (including the native installers `impresario-setup-windows-x64.exe`, `impresario-setup-macos-universal.pkg`, `impresario-setup-linux-x64.deb`, `install.sh`, opt-in logon autostart and taskbar/start-menu/Applications access; I-255/I-256) | TASK-2 Definition of done 1 | No (needs clean VM) | deferred |
 
 Completed TASK-2 partial IDs (evidence in `docs/STATUS.md`/`docs/DECISIONS.md`):
 - **T2-R1** (2026-11-26, I-215): TUI add/edit/remove forms for devices, apps and config; derived/typed rows remain file-only. The TUI was removed in I-255; the web console provides the equivalent editors.

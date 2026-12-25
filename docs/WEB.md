@@ -44,8 +44,11 @@ the `/api/meta` health check, logs to `service/web.log`, and never installs
 logon autostart unless `--autostart` or `web-service autostart enable` is
 explicitly requested. `impresario install` integrates the unpacked agents/stubs
 payload under `$IMPRESARIO_HOME`, updates PATH, creates launchers and starts
-this service. See `docs/CLI.md` for the full service, installer and payload
-reference.
+this service. The release installers (Windows `.exe`, macOS `.pkg`, Linux
+`.deb`) and the archive `install.sh` all use this same install flow, starting
+the service on port 55555 (falling back when busy) and creating launchers that
+call `web-service open`. See `docs/CLI.md` for the full service, installer and
+payload reference.
 
 ## Interface
 

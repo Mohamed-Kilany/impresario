@@ -785,32 +785,62 @@ overrides, the checkout `agents/android`, then `$IMPRESARIO_HOME/agents/android`
 Apple products use an explicit `IMPRESARIO_APPLE_PRODUCTS` name strictly, or
 try `current` then the installed `tvos`/`ios` set for that platform.
 
-### One-click Windows installer
+### Native installers (Windows, macOS and Linux)
 
-`.github/workflows/release.yml` builds `impresario-setup-windows-x64.exe` in
-the `windows-installer` job using Inno Setup 6 and
-`packaging/windows/impresario.iss`:
+`.github/workflows/release.yml` builds one unsigned native installer per host
+platform from the same-run/same-SHA host binaries, Android agent APKs/hook AAR
+and unsigned Apple products:
 
-1. It downloads the same-SHA CI Windows host binaries, Android agent APKs and
-   hook AAR, and the same-run unsigned Apple products.
-2. It stages the home-layout payload above: Apple product sets are imported
-   through the product binary's `apple products import` command so bundle
-   validation and runner icon stamping match the CLI; TV stubs are packaged
-   with `fixtures/tv-stub/build.ps1`.
-3. The installer extracts under `%USERPROFILE%\.impresario`, runs
-   `impresario install --port 55555 --no-launchers [--autostart]`, and creates
-   Start Menu shortcuts plus an optional desktop shortcut that call
-   `impresario web-service open`. The autostart task is **unchecked**; only an
-   explicit check passes `--autostart`. Uninstall stops the web service and
-   removes the web-service autostart hook.
+- **Windows `impresario-setup-windows-x64.exe`** (`windows-installer` job,
+  Inno Setup 6, `packaging/windows/impresario.iss`): the installer extracts
+  under `%USERPROFILE%\.impresario`, runs `impresario install --port 55555
+  --no-launchers [--autostart]`, and creates Start Menu shortcuts plus an
+  optional desktop shortcut that call `impresario web-service open`. The
+  autostart task is **unchecked**; only an explicit check passes
+  `--autostart`. Uninstall stops the web service and removes the web-service
+  autostart hook.
+- **macOS `impresario-setup-macos-universal.pkg`** (`macos-installer` job,
+  `packaging/macos/build-pkg.sh`): the unsigned universal package installs the
+  home-layout payload under `/usr/local/lib/impresario/payload`, CLI wrappers
+  in `/usr/local/bin`, and `/Applications/Impresario Console.app`. On first
+  launch (or after a version change) the app runs `impresario install --from
+  /usr/local/lib/impresario/payload --no-launchers --no-start`, records its
+  version stamp, then starts the service with `web-service restart --open`;
+  later launches call `web-service open`. Logon autostart stays opt-in through
+  `web-service autostart enable`.
+- **Linux `impresario-setup-linux-x64.deb`** (`linux-installer` job,
+  `packaging/linux/build-deb.sh`): the unsigned amd64 package (built on Ubuntu
+  24.04, `libc6 >= 2.39`) installs the payload under
+  `/usr/lib/impresario/payload`, wrappers `/usr/bin/impresario`,
+  `/usr/bin/impresario-connector` and `/usr/bin/impresario-console`, and an
+  application-menu entry `/usr/share/applications/impresario-console.desktop`.
+  The console launcher performs the same per-user `impresario install --from
+  /usr/lib/impresario/payload --no-launchers --no-start` first-run/upgrade
+  integration and opens the persistent service; logon autostart stays opt-in
+  through `web-service autostart enable`.
 
-Windows cannot be asked to pin a taskbar button silently; the Start Menu and
-optional desktop shortcut are created and the user can pin the console from
-the OS UI. Linux installs get an applications/desktop `.desktop` launcher and
-macOS installs an `Applications/Impresario Console.app` wrapper around
-`web-service open`. No native macOS/Linux package or signed Windows binary is
-claimed, and a clean-VM execution of the installer is still deferred (`T2-R4`);
-the CI job builds and checks the artifact but does not claim a clean-VM install.
+The payload for all three packages is the home-layout tree above. The
+`windows-installer` job stages it in PowerShell and packages TV stubs with
+`fixtures/tv-stub/build.ps1`; the macOS/Linux installers share
+`packaging/unix/stage-payload.sh`, which imports Apple product sets through the
+product binary's `apple products import` command and builds both TV stubs with
+`impresario package`. Each job uploads its installer and `.sha256`; the release
+bundle includes `.exe`, `.pkg` and `.deb` and `SHA256SUMS.txt` checksums all
+three. The macOS/Linux binary zip archives also include `install.sh`
+(`packaging/unix/install-from-archive.sh`) for a per-user install without root:
+`./install.sh` copies the archive binaries into `~/.impresario/bin` and runs
+`impresario install`.
+
+All three packages are unsigned (macOS is not notarized; the binaries are
+ad-hoc signed) and the `.pkg`/`.deb` first-run launchers are the only place the
+per-user `~/.impresario` integration happens; the OS may require "Open" or an
+allow action for unsigned downloads. On Windows the Start Menu and optional
+desktop shortcut are created and the user can pin the console from the taskbar
+UI; macOS exposes `Impresario Console.app` in Applications/Launchpad and Linux
+exposes it in the applications menu, with `install.sh` creating the per-user
+`.desktop` and desktop launchers. A clean-VM execution of the installers is
+still deferred (`T2-R4`); CI builds and checks the artifacts but does not claim
+a clean-VM install, macOS Gatekeeper/Launchpad or Linux desktop-menu acceptance.
 
 ## Element inspector
 
@@ -880,8 +910,8 @@ The CLI and web surface are covered by hardware-free automated tests:
   `interrupted`, and a detached submission releases the caller's stdout pipes
   (Windows regression test). `tests/tests_cli.rs` and `tests/profile_cli.rs`
   cover the test explorer and profiles.
-- `tests/ci_workflow.rs` pins the release installer job, payload staging,
-  upload and release bundle checks.
+- `tests/ci_workflow.rs` pins the Windows/macOS/Linux installer jobs, payload
+  staging, uploads and release bundle checks.
 - Historical live runs (pre-I-255 CLI/job evidence, hardware details in
   `docs/STATUS.md`): detached four-device run `20261021-080459-ec51` passed 4
   devices / 4 plays / 6 acts / 189 steps (local Chrome, Android phone, Android
@@ -892,10 +922,11 @@ The CLI and web surface are covered by hardware-free automated tests:
 
 ## Manual checklist: web console, service and installer
 
-No clean-VM installer run was performed for this change; the installer artifact
-and `impresario install` payload path are covered by CI build and automated
-tests only. Run this checklist on a clean Windows host before claiming
-one-click acceptance. Legend: `[x]` performed, `[ ]` still to verify.
+No clean-VM installer run was performed for this change; the installer
+artifacts and `impresario install` payload path are covered by CI build and
+automated tests only. Run this checklist on clean Windows, macOS and Linux
+hosts before claiming one-click acceptance. Legend: `[x]` performed, `[ ]`
+still to verify.
 
 - [ ] Double-click `impresario-setup-windows-x64.exe`. It extracts under
       `%USERPROFILE%\.impresario`, updates the user PATH, creates the Start
@@ -904,6 +935,16 @@ one-click acceptance. Legend: `[x]` performed, `[ ]` still to verify.
 - [ ] After install, `impresario --version` resolves in a new shell, the web
       console answers on `http://127.0.0.1:55555/` (or the next free port),
       and the Start Menu shortcut opens it.
+- [ ] Install `impresario-setup-macos-universal.pkg` on macOS, open
+      `Impresario Console.app` from Applications, and verify the first launch
+      integrates `~/.impresario` (payload, PATH line, launchers), starts the
+      web console, and later launches reuse it. The package is unsigned, so
+      verify the documented Gatekeeper allow step.
+- [ ] Install `impresario-setup-linux-x64.deb` on Ubuntu 24.04 or newer, open
+      Impresario Console from the applications menu, and verify the same
+      first-run integration and service; verify `apt remove`/`dpkg -r` leaves
+      `~/.impresario` user data intact. Also verify `./install.sh` from the
+      macOS/Linux binary zip archives.
 - [ ] Re-run the installer with the autostart task checked; verify a single
       web-service Startup `.cmd` exists and `impresario web-service autostart
       status --json` reports it. Uninstall removes the hook and stops the

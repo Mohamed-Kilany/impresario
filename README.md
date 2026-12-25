@@ -60,11 +60,15 @@ target* (or next to it) instead of shelling out taps from the host.
   55575), writes state under `~/.impresario/service/web.json` and installs
   logon autostart only on explicit consent. `impresario install` integrates an
   unpacked master/connector/agents/stubs payload under `~/.impresario`, updates
-  PATH, creates launchers and starts the service; the Windows release also
-  ships `impresario-setup-windows-x64.exe` (Inno Setup, per-user, opt-in
-  autostart). Its assets are compiled into the binary and mutations spawn the
-  CLI, so validation and redaction stay single-sourced. See `docs/WEB.md` and
-  `docs/CLI.md`.
+  PATH, creates launchers and starts the service; releases also ship unsigned
+  native installers for all three hosts: `impresario-setup-windows-x64.exe`
+  (Inno Setup, per-user, opt-in autostart), `impresario-setup-macos-universal.pkg`
+  (unsigned universal package with `Impresario Console.app`) and
+  `impresario-setup-linux-x64.deb` (unsigned amd64 package with an application
+  menu entry). The macOS/Linux installers run the per-user `impresario install`
+  flow on first launch, and the binary zips include `install.sh`. Its assets
+  are compiled into the binary and mutations spawn the CLI, so validation and
+  redaction stay single-sourced. See `docs/WEB.md` and `docs/CLI.md`.
 - **Background jobs and resident runner.** `run --detach` hands work to a
   per-user daemon; `jobs`, `attach`, `logs`, `stop`, `rm`, `report` and `wait`
   work from any shell; device leases prevent concurrent jobs on one device;
@@ -130,13 +134,28 @@ target* (or next to it) instead of shelling out taps from the host.
 
 ### 1. Install the CLI
 
-Windows release bundles include `impresario-setup-windows-x64.exe` (built by
-the `Release artifacts` workflow with Inno Setup). Double-clicking it installs
-the master, connector, Android/tvOS/iOS agents, TV/web stubs and launchers under
-`%USERPROFILE%\.impresario`, adds `bin\` to the user PATH, starts the persistent
-web console on port 55555 (falling back when busy), and offers an **unchecked**
-logon-autostart task; see `docs/CLI.md` for the installer and `web-service`
-reference. From a checkout:
+Release bundles include unsigned native installers for every desktop host:
+
+- **Windows:** `impresario-setup-windows-x64.exe` (built by the `Release
+  artifacts` workflow with Inno Setup). Double-clicking it installs the master,
+  connector, Android/tvOS/iOS agents, TV/web stubs and launchers under
+  `%USERPROFILE%\.impresario`, adds `bin\` to the user PATH, starts the
+  persistent web console on port 55555 (falling back when busy), and offers an
+  **unchecked** logon-autostart task.
+- **macOS:** `impresario-setup-macos-universal.pkg` (unsigned universal
+  package). It installs the payload under `/usr/local/lib/impresario` and
+  `Impresario Console.app` in Applications; the first launch of the app
+  performs the per-user install under `~/.impresario` and opens the persistent
+  console.
+- **Linux:** `impresario-setup-linux-x64.deb` (unsigned amd64 package built on
+  Ubuntu 24.04, glibc 2.39+). It provides `impresario`, an application-menu
+  entry and the same first-launch per-user integration and persistent console.
+
+The macOS/Linux binary zips include `./install.sh` for a non-root per-user
+install; every platform's launchers call `impresario web-service open`, and
+logon autostart is only installed after explicit consent (`--autostart`,
+`web-service autostart enable` or the Windows installer checkbox). See
+`docs/CLI.md` for the installers and `web-service` reference. From a checkout:
 
 ```sh
 cargo install --path crates/impresario-master --locked

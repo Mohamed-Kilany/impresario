@@ -198,7 +198,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-255). Track open non-inspector work by ID in
+  (current last id is I-256). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -230,8 +230,8 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-25)
 
-- **TUI removal, persistent web console and one-click Windows installer
-  (2026-12-25, I-255, local hints green/CI pending):** removed the TUI sources,
+- **TUI removal, persistent web console and native installers
+  (2026-12-25, I-255/I-256, local hints green/CI pending):** removed the TUI sources,
   snapshots, PTY test and `ratatui`/`crossterm`/`portable-pty` dependencies;
   bare `impresario` now always prints the script-safe plain dashboard and
   `--no-tui`/`--plain` remain compatibility no-ops. Existing CLI commands,
@@ -255,13 +255,26 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   builds `impresario-setup-windows-x64.exe` from same-SHA CI binaries/APKs/hook
   and same-run unsigned Apple products/TV stubs; autostart task is unchecked,
   shortcuts run `web-service open`, uninstall stops the service and removes the
-  web autostart hook, and the `.exe` is included in the release bundle and
-  `SHA256SUMS.txt`. Local hints only (Windows) and CI is the gate; no clean-VM
-  installer, taskbar pinning or logon-autostart live validation is claimed
-  (`T2-R4` deferred). Docs updated across `docs/CLI.md`, `docs/WEB.md`,
-  `README.md`, `IMPRESARIO.md`, `docs/CONFIG.md`, `docs/THIRD_PARTY.md`,
-  `docs/DEVICES.md`, `docs/SCHEDULING.md`, `docs/PROBES.md`, `docs/MCP.md`,
-  `docs/STATUS.md` and `docs/DECISIONS.md` (I-255).
+  web autostart hook. Release `macos-installer` and `linux-installer` jobs
+  stage the same payload through `packaging/unix/stage-payload.sh` and build
+  unsigned `impresario-setup-macos-universal.pkg` (`packaging/macos/build-pkg.sh`:
+  payload under `/usr/local/lib/impresario/payload`, `/usr/local/bin` wrappers,
+  `/Applications/Impresario Console.app`) and
+  `impresario-setup-linux-x64.deb` (`packaging/linux/build-deb.sh`: payload
+  under `/usr/lib/impresario/payload`, `/usr/bin` wrappers and
+  `impresario-console`, application-menu `.desktop`); each console launcher
+  runs the per-user `impresario install --from ... --no-launchers --no-start`
+  on first launch/version change (stamp `$IMPRESARIO_HOME/.package-version`),
+  then `web-service restart --open`, and later `web-service open`; autostart
+  stays opt-in. The macOS/Linux binary zips include `install.sh`
+  (`packaging/unix/install-from-archive.sh`). All three installers are in the
+  release bundle and `SHA256SUMS.txt`. Local hints only (Windows) and CI is
+  the gate; no clean-VM installer, Gatekeeper/desktop-menu, taskbar pinning or
+  logon-autostart live validation is claimed (`T2-R4` deferred). Docs updated
+  across `docs/CLI.md`, `docs/WEB.md`, `README.md`, `IMPRESARIO.md`,
+  `docs/CONFIG.md`, `docs/THIRD_PARTY.md`, `docs/DEVICES.md`,
+  `docs/SCHEDULING.md`, `docs/PROBES.md`, `docs/MCP.md`, `docs/STATUS.md` and
+  `docs/DECISIONS.md` (I-255/I-256).
 - **Live device revalidation and Apple profile renewal (2026-12-24, master CI
   `51412319009` at `af8f06f`, no local build):** devices network returned;
   iPhone `192.168.93.21` is unavailable (ping failed), while Apple TV, Tizen,

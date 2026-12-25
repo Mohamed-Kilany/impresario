@@ -222,6 +222,8 @@ fn release_workflow_packages_every_distributable_artifact() {
         "linux",
         "windows",
         "windows-installer",
+        "macos-installer",
+        "linux-installer",
         "android",
         "vscode",
         "sdks",
@@ -257,12 +259,77 @@ fn release_workflow_packages_every_distributable_artifact() {
         &["impresario-windows-installer"],
     );
 
+    let macos_installer = job(&doc, "macos-installer");
+    assert_runs_on(macos_installer, "macos-15");
+    assert_runs(
+        "macos-installer",
+        macos_installer,
+        &[
+            "impresario-macos-universal",
+            "impresario-android-agent",
+            "impresario-android-hook",
+            "packaging/unix/stage-payload.sh",
+            "packaging/macos/build-pkg.sh",
+            "impresario-setup-macos-universal.pkg",
+        ],
+    );
+    assert_downloads(
+        "macos-installer",
+        macos_installer,
+        &["impresario-apple-unsigned"],
+    );
+    assert_uploads(
+        "macos-installer",
+        macos_installer,
+        &["impresario-macos-installer"],
+    );
+
+    let linux_installer = job(&doc, "linux-installer");
+    assert_runs_on(linux_installer, "ubuntu-24.04");
+    assert_runs(
+        "linux-installer",
+        linux_installer,
+        &[
+            "impresario-linux-x64",
+            "impresario-android-agent",
+            "impresario-android-hook",
+            "packaging/unix/stage-payload.sh",
+            "packaging/linux/build-deb.sh",
+            "impresario-setup-linux-x64.deb",
+        ],
+    );
+    assert_downloads(
+        "linux-installer",
+        linux_installer,
+        &["impresario-apple-unsigned"],
+    );
+    assert_uploads(
+        "linux-installer",
+        linux_installer,
+        &["impresario-linux-installer"],
+    );
+
+    let macos = job(&doc, "macos");
+    assert_runs_on(macos, "macos-15");
+    assert_runs(
+        "macos",
+        macos,
+        &[
+            "impresario-macos-universal.zip",
+            "packaging/unix/install-from-archive.sh",
+        ],
+    );
+
     let linux = job(&doc, "linux");
     assert_runs_on(linux, "ubuntu-24.04");
     assert_runs(
         "linux",
         linux,
-        &["cargo build --locked --release", "impresario-linux-x64.zip"],
+        &[
+            "cargo build --locked --release",
+            "impresario-linux-x64.zip",
+            "packaging/unix/install-from-archive.sh",
+        ],
     );
 
     let android = job(&doc, "android");
@@ -324,6 +391,8 @@ fn release_workflow_packages_every_distributable_artifact() {
         "linux",
         "windows",
         "windows-installer",
+        "macos-installer",
+        "linux-installer",
         "android",
         "vscode",
         "sdks",
@@ -339,7 +408,9 @@ fn release_workflow_packages_every_distributable_artifact() {
         "impresario-windows-x64.zip",
         "impresario-setup-windows-x64.exe",
         "impresario-macos-universal.zip",
+        "impresario-setup-macos-universal.pkg",
         "impresario-linux-x64.zip",
+        "impresario-setup-linux-x64.deb",
         "impresario-android-agent.zip",
         "impresario-android-hook.zip",
         "impresario-apple-unsigned.zip",
