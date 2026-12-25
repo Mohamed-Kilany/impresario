@@ -1,10 +1,10 @@
 //! Embedded web console (`impresario web`, decision I-192).
 //!
-//! The console is a **client of the same CLI**, like the TUI. Reads reuse the
-//! shared library functions or the CLI's JSON output; every mutation spawns
-//! the current executable with the same workspace/config/device flags the TUI
-//! uses. Validation, exit codes, redaction, device locks and resident locks
-//! therefore stay single-sourced.
+//! The console is a **client of the same CLI**. Reads reuse the shared library
+//! functions or the CLI's JSON output; every mutation spawns the current
+//! executable with the same workspace/config/device flags. Validation, exit
+//! codes, redaction, device locks and resident locks therefore stay
+//! single-sourced.
 //!
 //! Transport is a small, hand-written HTTP/1.1 server over
 //! [`std::net::TcpListener`] with one thread per connection and a hard
@@ -456,7 +456,7 @@ pub(crate) fn run_cli(state: &WebState, args: &[String]) -> Result<CliOutput, St
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
-        const CREATE_NO_WINDOW: u32 = 0x0800_000;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
     let output = command

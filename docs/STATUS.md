@@ -1,7 +1,7 @@
 # Status
 
 Current development status and dated verification records. Last updated
-2026-12-24.
+2026-12-25.
 
 `AGENTS.md` "Current state"/"Next" is the short operational summary;
 `INSPECTOR.md` is the Element Inspector single source of truth;
@@ -92,6 +92,174 @@ unrun checks stay `unverifiable`/not claimed.
   closed; the Rust advisory audit and full editor npm audit run in CI.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
+
+## TUI removal, persistent web console service, native installers and PR CI gate (2026-12-25, I-255/I-256/I-257)
+
+The terminal UI was removed completely: `crates/impresario-master/src/tui/`
+(`app.rs`, `render.rs`, `mod.rs`, `snapshots.rs` and the 11 snapshots),
+`tests/tui_pty.rs`, the TUI-only helpers in `jobs_cmd.rs`/`definitions.rs`, and
+the `ratatui`, `crossterm` and dev-only `portable-pty` dependencies. A bare
+`impresario` now always prints the script-safe plain dashboard (never reads
+stdin, exits 0) and points to `impresario web`; `--no-tui` and `--plain` stay
+accepted global compatibility flags, and the old `ui.theme`/`ui.history_size`
+settings remain accepted. Existing CLI commands, flags, JSON shapes, HTTP
+endpoints and the curated action allowlist were not removed or changed.
+
+Interactive parity moved into the embedded web console: `#/workspaces` lists
+active/remembered workspaces, switches/reuses existing `workspace_use`/
+`workspace_add`/`workspace_remove` actions and creates a skeleton through
+`workspace_new`; `#/doctor` renders the existing `/api/doctor` JSON report
+(platform status/rung/found/needed/fixes, tools and config/device errors);
+`#/start` offers the skeleton form when the active workspace has no config or
+DSL files; run/job artifacts add an "Open in new tab" Blob URL action. The
+embedded console remains embedded/CSP-safe and every mutation still spawns
+the CLI child.
+
+Added `impresario web-service start|stop|restart|status [--json]|logs
+[--lines N]|open|autostart enable|disable|status`. `start` runs the existing
+`impresario web` server in a detached child (`CREATE_NO_WINDOW` with an
+explicit Win32 handle-inheritance list on Windows so a piped caller's
+stdout/stderr is not kept open by the detached server, `setsid` on Unix),
+prefers port **55555** and falls back through
+`55555..=55575` when the default port is busy, records
+`$IMPRESARIO_HOME/service/web.json` only after `/api/meta` answers as
+`impresario`, writes child output to `service/web.log`, is idempotent when the
+recorded process is healthy and clears stale state. An explicit busy
+non-default port fails with exit 3 and `--port 0` asks the OS for a free port.
+`open` opens the recorded URL or starts the service when it is not running, so
+desktop launchers work. Logon autostart is never installed implicitly:
+`web-service autostart enable` (or `install --autostart` / the installer's
+unchecked task) writes a per-user hook (Windows Startup `.cmd`, macOS
+LaunchAgent `com.impresario.web.plist`, Linux `systemd --user` unit with
+`default.target.wants` symlink or XDG `.desktop` fallback) separate from the
+resident runner hooks; `disable` removes them.
+
+Added `impresario install [--from DIR] [--port 55555] [--autostart]
+[--no-start] [--no-launchers] [--json]`: copies a home-layout payload (`bin`,
+`agents`, `fixtures`, `sdk`, `hooks`, `apple/products/*`) under
+`$IMPRESARIO_HOME`, ensures the running binary is in `bin/` (same-path safe),
+seeds `stub-tests` without overwriting user files, updates the user PATH,
+reports missing components honestly (including unusable Apple product sets),
+starts the service unless `--no-start`, creates launchers unless
+`--no-launchers` and installs autostart only with `--autostart`; a failed
+service start exits 3. Installed-home runtime fallbacks resolve the connector
+from `$IMPRESARIO_HOME/bin`, Android APKs from `$IMPRESARIO_HOME/agents/android`
+after the workspace checkout, and Apple product sets from `current` then
+`tvos`/`ios` (explicit `IMPRESARIO_APPLE_PRODUCTS` stays strict).
+
+Release packaging: `.github/workflows/release.yml` builds the Windows, macOS
+and Linux host binaries itself from the release commit (`windows` job on
+`windows-latest`, `macos` on `macos-15`, `linux` on `ubuntu-24.04`). The host
+build jobs upload raw host binaries only (`impresario-windows-x64`,
+`impresario-macos-universal-bin`, `impresario-linux-x64-bin`); Android
+APKs/hook AAR remain same-SHA CI artifacts and Apple products come from the
+same-run Apple Xcode call. Each installer job stages the complete home-layout
+payload from the same-run host binaries, same-SHA CI Android APKs/hook AAR,
+same-run unsigned Apple products and TV stubs, then builds **both** its native
+installer and its full-payload generic archive (`impresario-windows-x64.zip`,
+`impresario-macos-universal.zip`, `impresario-linux-x64.zip`; I-258). The
+generic archives carry the OS CLI + connector, all Android/Apple agents, TV
+stubs, fixtures and SDKs; Windows adds `install.cmd`
+(`packaging/windows/install-from-archive.cmd`) and macOS/Linux add `install.sh`
+(`packaging/unix/install-from-archive.sh`), each running `impresario install
+--from <archive-root>` so the non-root flow copies the complete payload into
+`$IMPRESARIO_HOME`. `packaging/windows/impresario.iss` (Inno Setup 6) and the
+`windows-installer` job stage the payload from the same-run Windows build, the
+same-SHA CI Android APKs/hook AAR and the same-run unsigned Apple products,
+import Apple products through `impresario apple products import` (`tvos`/`ios`),
+package the TV stubs with `fixtures/tv-stub/build.ps1`, and
+build/checksum/upload `impresario-setup-windows-x64.exe`. The installer
+extracts to `%USERPROFILE%\.impresario`, runs `impresario install --port 55555
+--no-launchers [--autostart]`, creates Start Menu and optional desktop
+shortcuts that invoke `web-service open`, leaves the autostart task unchecked
+by default, and uninstalls by stopping the service and removing the
+web-service autostart hook.
+
+PR CI gate (I-257): `ci.yml` no longer runs the `windows (release build)`
+artifact job on pull requests/pushes. The gate instead has a `platform-check`
+matrix (`windows-latest` and `macos-15`) running `cargo check --locked -p
+impresario-master -p impresario-connector` to type-check platform-specific
+`cfg(windows)`/`cfg(target_os = "macos")` Rust code without release artifacts.
+The Windows release build is now the opt-in `windows-artifact` job, triggered
+only by `workflow_dispatch` with the new `build_windows_artifact=true` input
+(default false) for temporary debugging/device-validation artifacts named
+`impresario-windows-x64`; `gate` does not depend on it. `tests/ci_workflow.rs`
+pins the matrix, the manual dispatch condition, gate exclusion and the release
+workflow's same-run Windows artifact download. Commit `9d49cf2` passed PR CI
+run `51791867325` (all jobs and `all checks`, including `platform check
+(windows-latest)` 2m50s and `platform check (macos-15)` 2m59s; `windows
+(release artifact, manual dispatch)` skipped as intended), while `clippy` ran
+in 42s versus the previous 10m22s Windows release artifact build on PRs.
+`ci_workflow.rs` also passed locally (2 tests).
+
+Native macOS/Linux packaging (I-256): `release.yml` adds `macos-installer`
+(`macos-15`, needs the macOS universal build and same-run Apple artifact) and
+`linux-installer` (`ubuntu-24.04`, needs the Linux build and same-run Apple
+artifact). Both download the same-SHA CI Android APKs/hook AAR and stage the
+home-layout payload with `packaging/unix/stage-payload.sh` (Apple products
+imported through `impresario apple products import`; webOS/Tizen TV stubs built
+with `impresario package`). `packaging/macos/build-pkg.sh` builds the unsigned
+universal `impresario-setup-macos-universal.pkg` with `pkgbuild` (payload under
+`/usr/local/lib/impresario/payload`, `/usr/local/bin` wrappers, and
+`/Applications/Impresario Console.app`); `packaging/linux/build-deb.sh` builds
+the unsigned amd64 `impresario-setup-linux-x64.deb` with `dpkg-deb` (payload
+under `/usr/lib/impresario/payload`, `/usr/bin/impresario`,
+`impresario-connector`, `impresario-console`, and
+`/usr/share/applications/impresario-console.desktop`). Each packaged console
+launcher runs `impresario install --from <system payload> --no-launchers
+--no-start` on first launch or version change, records
+`$IMPRESARIO_HOME/.package-version`, then runs `web-service restart --open`;
+later launches call `web-service open`. Logon autostart stays explicit-only via
+`web-service autostart enable`. Each installer job also builds the generic
+full-payload zip from the same staged payload (`install.sh` on macOS/Linux,
+`install.cmd` on Windows, running `impresario install --from <archive-root>`).
+The `.exe`, `.pkg`, `.deb` and all three full-payload zips are included in the
+release bundle and `SHA256SUMS.txt`. The packages are unsigned/not notarized;
+Windows taskbar pinning, macOS Gatekeeper/Launchpad and Linux desktop-menu
+behavior are left to the OS UI/desktop.
+
+Manual release workflow evidence (2026-12-25): run `51793681279` at `9d49cf2`
+completed green after the user reran the cancelled Apple job; all jobs passed
+including `Windows installer (Inno Setup)` 1m43s, `Linux installer (unsigned
+deb)` 1m09s, `macOS installer (unsigned pkg)` 1m15s and `Bundle release
+assets`. Downloaded artifacts under `target/release-validation/51793681279/`:
+`windows/impresario-setup-windows-x64.exe` 74,419,248 bytes,
+`linux/impresario-setup-linux-x64.deb` 82,457,248 bytes,
+`macos/impresario-setup-macos-universal.pkg` 135,415,563 bytes. `dpkg-deb -c`
+and extraction/listing of the macOS pkg `Payload` (Windows bsdtar) showed each
+native installer carries `payload/bin/impresario` and
+`payload/bin/impresario-connector`, all three Android APKs and
+`impresario-hook-debug.aar`, tvOS/iOS `host.app`/`runner.app`/`stub.app`
+products, `stub.ipk`/`stub.wgt`, `sdk/web/impresario-hook.js`,
+`sdk/apple/ImpresarioHook.swift` and `fixtures/web`; the Windows staging step
+required all those files before Inno Setup compiled successfully. The audit
+found that run's generic zips still carried only host CLI/connector, so I-258
+moved full-payload archive creation into the installer jobs; the follow-up
+release run verifies the new archives.
+
+Local hints (not acceptance; CI is the authoritative gate): earlier Windows
+runs of `cargo fmt --all -- --check`, `node --check
+crates/impresario-master/src/web/assets/app.js`, `git diff --check`,
+`--test web_service_cli` (3 passed), `--test web_cli` (3 passed), `--test
+config_doc` (1 passed), `--lib web_service::tests` (8 passed), the clients
+Apple-product fallback test and scoped clippy passed. PR #142's first Linux
+clippy run failed only on a new Rust 1.101 `clippy::unnecessary_lazy_evaluations`
+lint in `crates/impresario-master/src/inspector/api.rs` (`map_or_else(||
+pb::Direction::Unspecified, direction_to_proto)`), changed to `map_or` with no
+behavior change. Commit `6be357e` then passed PR CI run `51790465502` (all jobs:
+`rustfmt`, `clippy`, `cargo test` 4m34s, `windows (release build)` 10m22s,
+`android`, `apple`, `editor`, `flutter`, `inspector UI`, `proto`, `workflows`,
+`all checks`, Dependency review, Rust advisories); the 10m22s Windows artifact
+build on every PR motivated the I-257 gate change. The macOS/Linux packaging
+scripts pass `bash -n` locally and `tests/ci_workflow.rs` (2 passed) pins the
+new jobs/artifacts plus the archive `install.sh`/`install.cmd` `--from`
+flow. `crates/impresario-master/tests/web_cli.rs` no longer includes HTTP
+response bodies in `HttpResponse::json` or malformed-response panic messages
+(the web wizard tests assert account responses contain no tokens), fixing
+CodeQL alert #42 (`rust/cleartext-logging`); local `--test web_cli` passed 3/3.
+No clean-VM installer execution, Gatekeeper/desktop-menu acceptance, taskbar
+pinning or logon-autostart live validation was performed, so `T2-R4` remains
+deferred.
 
 ## Live device revalidation and Apple profile renewal (2026-12-24)
 

@@ -10,7 +10,8 @@ Code under GPL/LGPL may be studied for protocol facts but never copied.
 
 Status vocabulary: `candidate` (under evaluation in a phase-0 spike), `chosen`
 (decided, `I-nn` cites it), `rejected` (with the reason), `reference` (read for
-facts only).
+facts only). The former TUI dependencies (`ratatui`, `crossterm` and the
+dev-only `portable-pty` test harness) were removed with the TUI (I-255).
 
 ## Dependencies
 
@@ -20,12 +21,9 @@ facts only).
 | `chrono` | 0.4.46 | MIT OR Apache-2.0 | resident schedule arithmetic and host-local timestamps | chosen — I-169; bumped in #62 |
 | `chrono-tz` | 0.10.4 | MIT OR Apache-2.0 | deterministic DST tests for schedules (dev-dependency only) | chosen — I-169 |
 | `toml_edit` | 0.25.17 | MIT OR Apache-2.0 | recorded fallback if `yaml-edit` rots | chosen as fallback — I-91 |
-| `ratatui` | 0.30.2 | MIT | TUI (snapshot-testable via `TestBackend`) | chosen, shipped — I-92/I-125 |
-| `crossterm` | 0.29.0 | MIT | terminal I/O backend | chosen, shipped — I-92/I-125 |
 | `clap` | 4.6.7 | MIT OR Apache-2.0 | CLI parsing | chosen — I-92 |
 | `clap_complete` | 4.6.11 | MIT OR Apache-2.0 | `impresario completions` for bash/zsh/fish/powershell/elvish | chosen, shipped — I-92/I-125 |
 | `interprocess` | 2.4.6 | 0BSD OR Apache-2.0 | daemon IPC (named pipe / Unix socket, no TCP fallback) | chosen, shipped — I-92/I-126 |
-| `portable-pty` | 0.9.0 | MIT | ConPTY/PTY-based acceptance tests (dev-dependency only) | chosen, shipped — I-92/I-128 |
 | `getrandom` | 0.4.3 | MIT OR Apache-2.0 | daemon socket token (OS CSPRNG) | chosen — I-126 |
 | `libc` | 0.2.190 | MIT OR Apache-2.0 | Unix pid liveness and daemon `setsid` (Unix-only dependency) | chosen — I-126 |
 | `keyring` | 4.2.0 | MIT OR Apache-2.0 | secrets: webOS Developer Mode passphrase keyed by device name, Tizen PKCS#12 passwords, resident webhook bearer tokens (Windows Credential Manager, macOS Keychain, Linux Secret Service) | chosen, shipped — I-99/I-141/I-160/I-171 |

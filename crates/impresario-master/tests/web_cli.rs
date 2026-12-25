@@ -1,6 +1,6 @@
 //! `impresario web` end-to-end: the real binary on an ephemeral loopback port
 //! serves the embedded console, reads the workspace through the same library
-//! functions as the TUI, and executes curated actions by spawning itself.
+//! functions as the CLI, and executes curated actions by spawning itself.
 //! Hardware-free: the probe reaches a `MockAgent`.
 
 mod common;
@@ -60,8 +60,10 @@ struct HttpResponse {
 
 impl HttpResponse {
     fn json(&self) -> Value {
+        // Do not include the response body in panic output: several read
+        // models are asserted not to leak tokens or account data.
         serde_json::from_str(&self.body)
-            .unwrap_or_else(|error| panic!("body is not JSON ({error}): {}", self.body))
+            .unwrap_or_else(|error| panic!("body is not JSON ({error}); status {}", self.status))
     }
 }
 
@@ -94,7 +96,7 @@ fn request(
     stream.read_to_string(&mut response).expect("read response");
     let (head, body) = response
         .split_once("\r\n\r\n")
-        .unwrap_or_else(|| panic!("malformed response: {response}"));
+        .unwrap_or_else(|| panic!("malformed response ({} bytes)", response.len()));
     let status = head
         .lines()
         .next()
@@ -177,6 +179,31 @@ fn console_serves_reads_and_runs_curated_actions() {
     let overview = get(port, "/api/overview").json();
     assert_eq!(overview["ok"], json!(true));
     assert_eq!(overview["data"]["counts"]["plays"], json!(1));
+    let workspaces = get(port, "/api/workspaces").json();
+    assert_eq!(workspaces["ok"], json!(true));
+    assert_eq!(
+        workspaces["data"]["active"],
+        json!(temp.path().display().to_string())
+    );
+    assert!(workspaces["data"]["workspaces"]
+        .as_array()
+        .is_some_and(|entries| entries
+            .iter()
+            .any(|entry| { entry["active"] == json!(true) && entry["exists"] == json!(true) })));
+    // The Doctor screen reads the same structured report as `doctor --json`.
+    let doctor = get(port, "/api/doctor").json();
+    assert_eq!(doctor["ok"], json!(true));
+    assert!(doctor["data"]["report"]["platforms"]
+        .as_array()
+        .is_some_and(|platforms| platforms
+            .iter()
+            .any(|platform| platform["platform"] == json!("web"))));
+    assert!(doctor["data"]["report"]["tools"].is_array());
+    assert!(script.body.contains("async function screenWorkspaces()"));
+    assert!(script.body.contains("async function screenDoctor()"));
+    assert!(script.body.contains("getJSON('/api/doctor')"));
+    assert!(script.body.contains("workspace_new"));
+    assert!(script.body.contains("Open in new tab"));
     let docs = get(port, "/api/docs/web").json();
     assert_eq!(docs["data"]["slug"], json!("web"));
     assert!(docs["data"]["text"]
@@ -359,6 +386,10 @@ fn console_wizards_expose_read_models_and_safe_actions() {
         "account_logout",
         "tizen_profile_add",
         "tizen_profile_remove",
+        "workspace_add",
+        "workspace_use",
+        "workspace_new",
+        "workspace_remove",
     ] {
         assert!(
             actions.iter().any(|action| action["name"] == json!(name)),

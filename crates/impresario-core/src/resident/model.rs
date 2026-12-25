@@ -1,8 +1,9 @@
 //! Configuration model for the resident runner (TASK.md section 8).
 //!
 //! The same types are used by the workspace `impresario.config`, the global
-//! `config.yaml` sections and by the CLI/TUI editors. Validation is kept in
-//! this module so every front end reports the same problem for the same YAML.
+//! `config.yaml` sections and by the CLI and web console editors. Validation is
+//! kept in this module so every front end reports the same problem for the
+//! same YAML.
 
 use std::collections::{BTreeMap, BTreeSet};
 

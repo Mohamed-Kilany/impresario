@@ -1,29 +1,33 @@
-# CLI and TUI
+# CLI and web console
 
-`impresario` is one binary with two front ends:
-
-- a scriptable, non-interactive CLI for CI and humans who want flags;
-- a full-screen TUI that is a **client of that same CLI**. Every command it
-  runs is a real `impresario` subprocess, so exit codes, diagnostics, redaction
-  and reporters have exactly one implementation (I-125).
+`impresario` is one binary with scriptable CLI commands and an embedded web
+console. The interactive terminal UI was removed (I-255): interactive work
+happens in the browser console (`impresario web` and the persistent
+`impresario web-service`), whose mutations still spawn the same CLI
+subprocesses. Exit codes, diagnostics, redaction and reporters therefore have
+one implementation.
 
 Run `impresario <command> --help` for the generated flag reference. This page
-documents the workflows, the job model and the interactive keys.
+documents the workflows, the job model, the web console/service and the
+installer.
 
 ## Starting
 
 ```text
-impresario                 # TUI when stdin and stdout are terminals, else the plain dashboard
-impresario --no-tui        # plain dashboard, never the TUI
-impresario --plain         # scriptable output, never the TUI
-impresario doctor          # non-interactive diagnosis
+impresario                    # plain, script-safe dashboard (never reads stdin)
+impresario --no-tui           # accepted for compatibility; same plain dashboard
+impresario --plain            # accepted for compatibility; same plain dashboard
+impresario doctor             # non-interactive diagnosis
+impresario web                # foreground web console (127.0.0.1:7810)
+impresario web-service start  # persistent background console (port 55555)
+impresario install --help     # integrate an unpacked payload into ~/.impresario
 ```
 
-The TUI starts only when **all** of these are true: stdin and stdout are
-terminals, `CI` is unset/empty/`0`/`false`, and neither `--no-tui` nor
-`--plain` was passed. Otherwise `impresario` prints the workspace summary and
-the next commands, then exits 0 without reading stdin. A missing required
-value is a usage error (exit 2), never a prompt in a non-interactive session.
+The bare command never starts an interactive terminal UI and never reads stdin.
+It prints the workspace summary and next commands, then exits 0. `--no-tui`
+and `--plain` remain accepted as compatibility no-ops so scripts and wrappers
+keep working. A missing required value is a usage error (exit 2), never a
+prompt in a non-interactive session.
 
 On a normal `impresario` start (no subcommand) the binary also makes the
 `impresario` name convenient from a fresh shell: it copies the current
@@ -133,7 +137,7 @@ records the status and keeps the run green. Executor-supplied verdicts are
 recomputed by the master. See `docs/PROBES.md` for the DSL, evidence sources,
 fallback rungs and the in-app SDK contract.
 
-`--dry-run` (also `/plan` in the TUI) resolves the plan without touching a
+`--dry-run` resolves the plan without touching a
 device and prints the act × device matrix, parameter bindings (secrets masked)
 and every skipped act with its reason (platform filter, unsupported action,
 selection).
@@ -223,7 +227,7 @@ attached or detached.
   writes the same record and logs as a detached one. Ctrl-C cancels the run
   (exit 130); a second Ctrl-C exits immediately. The job is never silently
   left in `running`.
-- **Detached** (`run --detach`, and every `/run` in the TUI): the job is
+- **Detached** (`run --detach`, `impresario web` run actions and other clients): the job is
   submitted to a small per-user daemon over a local socket (`interprocess`;
   named pipe on Windows, Unix socket elsewhere). The CLI prints the id,
   `attach:` and `logs:` lines and exits 0 immediately.
@@ -270,8 +274,8 @@ per-device reporters are unchanged.
 ## Schedules, watchers and the resident runner
 
 The resident runner is a per-user background process, so closing the CLI or the
-TUI never stops scheduled work. It is a client of the installed executable and
-does not shell out to platform tools.
+browser never stops scheduled work. It is a client of the installed executable
+and does not shell out to platform tools.
 
 ```powershell
 impresario service install        # logon autostart for this user only
@@ -355,8 +359,8 @@ release it between iterations; each iteration is a normal job labelled
 `watcher <name>`. `--lease no-gap` (or `lease: no_gap` in YAML) holds the lease
 for the watcher lifetime instead, releasing it on stop, pause, disable or a
 switch back to `gap`; it cannot be combined with `priority: low`, and
-`watch list`, `watch status`, `service status`, the MCP watcher list and the TUI
-Resident screen show the mode. The layered config is re-read each active
+`watch list`, `watch status`, `service status`, the MCP watcher list and the web
+console Resident screen show the mode. The layered config is re-read each active
 iteration, so `pacing`, `run`, `device_health.backoff` and `on_failure.notify`
 edits apply without a restart (a `lease` change applies on the next iteration).
 A `priority: low` watcher waits between iterations while another live job is
@@ -418,10 +422,10 @@ suffix. Each watcher's `retention` limits also cover its normal run reports in
 `report_output`, using the per-workspace index described in
 `docs/SCHEDULING.md`. The resident MCP tools
 (`service_status`, `schedules_list|add|remove|run_now`,
-`watchers_list|start|stop|dumps`) expose the same state to agents, and the TUI
-**Resident** screen shows the same joined view read-only (refresh every two
-seconds; `j`/`k` scroll, `g`/`G` jump). No-gap lifetime leases (D-39) are shown
-in every watcher view (see `docs/STATUS.md` gap 21 and `docs/SCHEDULING.md`).
+`watchers_list|start|stop|dumps`) expose the same state to agents, and the web
+console **Resident** screen shows and edits the same joined view. No-gap
+lifetime leases (D-39) are shown in every watcher view (see `docs/STATUS.md`
+gap 21 and `docs/SCHEDULING.md`).
 
 ## Packaging and signing
 
@@ -650,7 +654,7 @@ edits use `yaml-edit` 0.3.6 (I-243).
 `impresario tests` lists scenes, theatres, plays, acts, stages, tags,
 platforms, parameters, files and references. It accepts the same `--play`,
 `--act`, `--tag`, `--exclude-tag` and `--platform` filters; `--json` is the
-stable machine shape consumed by the TUI. Stage rows report the effective
+stable machine shape consumed by the web console. Stage rows report the effective
 audience: the stage `Audience:` first, then the theatre default, and all seven
 platforms when neither restricts the stage.
 
@@ -671,212 +675,17 @@ impresario tests rename act Pass Passes --dry-run
 `--dry-run`, and refuses collisions. `open` uses `$VISUAL`, then `$EDITOR`,
 then `code` (the same helper as `config edit`).
 
-## TUI
+## Web console, persistent service and installer
 
-### Landing, menu and keys
-
-With no arguments, `impresario` opens on a landing screen, not directly in a
-workspace. The colorful five-row `IMPRESARIO` wordmark sits above the
-remembered-workspace list. The current workspace is first and marked
-`current`; a remembered path that no longer exists is marked `missing`.
-The details panel shows the selected path, whether its config exists and
-whether it is the active workspace. The workspace menu shows the test, device,
-app and run counts. Below the workspace rows are `Add current workspace`,
-`Doctor` and `Quit`.
-
-| Key | Action |
-|---|---|
-| Up/Down, `j`/`k` | Move |
-| `Enter` | Open the selected workspace or menu row |
-| `Esc` | Back one level (overlay/completion/filter first) |
-| `Tab` | Focus the prompt on a workspace screen |
-| `?` or F1 | Help overlay (keys, slash commands, examples) |
-| Ctrl-Q, or Ctrl-C twice within 1.2 s | Quit (terminal restored) |
-| Ctrl-Z | Suspend (Unix); terminal is restored and re-entered |
-
-On the landing screen: `a` adds the current workspace, `d` runs doctor and `q`
-quits. `Enter` on a missing workspace reports it in the status line instead of
-trying to enter it. Entering a workspace opens the workspace menu:
-`Overview`, `Runs`, `Resident`, `Tests`, `Coverage`, `Probe`, `Groups`, `Devices`,
-`Apps`, `Config`, `Doctor`, `Switch workspace` and `Quit`. `Esc` from menu content
-returns to the landing screen; `Esc` from the menu prompt returns to menu
-content. `/menu`, `/workspaces` and `/landing` jump directly.
-
-The first-run welcome overlay appears after the first workspace is entered,
-not on the landing screen. The Overview/Home screen shows the workspace,
-config, devices and apps paths; device/app, scene/theatre/play and run counts;
-and active/recent jobs. The global home appears in the first-run overlay. The TUI
-deliberately does not probe device reachability or run `doctor` in the
-background: use `/doctor` or `impresario device check` when live state
-matters. In-app completion notices appear when a followed job reaches a
-terminal state.
-
-Prompt editing: history with Up/Down, Ctrl-R reverse search, Tab completion
-(device/app/play/act/stage/tag names and slash-command flags), Shift-Tab for
-the previous completion, Ctrl-A/E/U/K/W, Alt+Enter or Ctrl-J for a newline,
-and bracketed paste. History is `~/.impresario/history` (permission 0600 on
-Unix, capped by `ui.history_size`).
-
-### Screens and the run view
-
-**Run view** (from the menu, `/runs`, `/jobs`, `/run` or `/attach` which
-submit/follow a job): left pane = jobs, right pane = the followed
-job's device → play → act → stage → step tree, current command and rolling log.
-The detail pane shows status, duration, devices, plays, message and the
-failure screenshot path. Probe steps show the redacted `probe`, `reason` and
-`observed.*` evidence as indented lines under the step; `unverifiable` has its
-own `?` marker instead of looking like a running step.
-
-| Key (content focus) | Action |
-|---|---|
-| `j`/`k`, Up/Down, `g`/`G` | Move / first / last |
-| `Enter` | Follow the selected job (or open the selected test/file) |
-| `b` or `d` | Send the followed job to the background (clears the follow view) |
-| `x` or `s` | Stop the selected job at the next command boundary |
-| `f` | Pause/resume the log tail |
-| `t` | Cycle the device filter (`Tab` focuses the prompt) |
-| `/` | Filter the run list (Enter applies, Esc cancels) |
-| `r` / `F` | Rerun the selection / rerun failed acts from its report |
-| `o` / `p` | Open the report / the failure screenshot |
-| `X` or Delete | Remove a finished job's state and logs |
-| `?` | Help overlay |
-
-**Tests screen** (menu → Tests, or `/tests`): `j`/`k` move, `g`/`G` first/last, Space marks,
-`Enter` opens the file in the editor, `r` runs the selected/marked play or act
-(detached), `d` prints the dry-run matrix for the selection. `Tab` returns to
-the prompt.
-
-**Coverage screen** (menu → Coverage, or `/coverage`): a read-only matrix of
-theatre stage implementations × platforms derived from `impresario tests
---json`, not a separate command. Each stage row unions the platforms of all
-theatres implementing that stage and shows the implementation and theatre
-counts; the seven columns are `andr` (android), `atv` (androidtv), `web`,
-`wos` (webos), `tiz` (tizen), `ios` and `tvos`. Configured devices whose
-platform has no implementation are listed under `missing for:`, using the
-config spelling (`webOS`, `tizenOS`, `iOS`, `tvOS`). `j`/`k` scroll, `g`/`G`
-jump to the top/bottom, and `r` reloads from disk; entering the screen also
-refreshes. ASCII mode uses `*` for covered and `-` for missing columns.
-
-**Probe screen** (menu → Probe, or `/probe`): the read-only plan-time probe
-matrix for the configured devices, built from `impresario_core::probe::support`
-(the same matrix the planner and `docs/PARITY.md` use). Each device row shows
-whether `showing`, `player` and `drm` claims can be reached, the strongest
-evidence class among reachable sources, the property and DRM-provider counts,
-and one line per evidence source with its class and, when unavailable, the
-reason. It does not start a live session or touch a device: use `impresario
-run --dry-run` for the plan and `impresario probe` (hardware-gated) for live
-signals. `j`/`k` scroll, `g`/`G` jump to the top/bottom, and `r` reloads the
-device list and matrix; entering the screen also refreshes.
-
-**Groups screen** (menu → Groups, or `/groups`): the effective actor groups
-from both device layers, with the winning layer, members, expanded
-devices/platforms and any unknown-actor or cycle error. `j`/`k` move, `a` adds
-a workspace group, `Enter`/`e` edits the selected group's members, `x`/`Delete`
-removes it after confirmation, and `r` reloads from disk; entering the screen
-also refreshes. The add form uses `Tab` to switch between name and members.
-Every mutation runs the matching `impresario group add|set|remove` child
-process, so validation and comment-preserving YAML edits have one
-implementation. Group names cannot be renamed in place (see above).
-
-**Devices/Apps/Config screens** (menu → the section, or `/devices`, `/apps`,
-`/config`): `j`/`k` move, `g`/`G` jump, `a` adds, `Enter`/`e` edits, `x` or
-`Delete` removes after confirmation (`Enter`/`y`; `Esc`/`n` cancels), `o` opens
-the owning file in `$VISUAL`/`$EDITOR`, and `r` reloads from disk. Add forms
-target the workspace layer; edit and remove target the selected row's winning
-layer. Every save runs the matching validated child command (`device
-add|edit|remove`, `app add|edit|remove`, `config set|unset`) with the same
-`--workspace`/`--global` scope, so validation and comment-preserving YAML edits
-have one implementation; a rejected command leaves the form open and reports
-the child's error in the status line.
-
-The Devices form edits name (add only), type, IP and port, which is the whole
-persisted device record; device `edit` rebuilds the definition exactly like the
-CLI. The port is the Android/Android TV ADB port and stays blank when the
-implicit `5555` applies. The Apps form edits name (add only), description, comma-separated
-`platform=value` lists for platforms, packages and launch activities,
-`key=value` launch params, and a Space-toggled clear-data flag. The Config
-screen shows each effective setting, its value and winning layer: `Enter`/`e`
-opens a value form for a schema setting, `x` confirms an unset, and `a` adds a
-key. Add writes the workspace layer unless the key is global-only; edit and
-unset target the winning layer (a built-in default is written to the
-workspace), and global-only keys always use `--global`.
-Derived `typed` rows (`project`, `plays_dir`, `config.path`) and keys unknown
-to the settings schema are file-only: `Enter`/`o` opens the file and `x` says
-to edit it there. Names and keys are locked while editing.
-
-### Slash commands
-
-| Command | Effect |
-|---|---|
-| `/run [flags]` | Submit a detached job; `/run --dry-run` prints the plan instead |
-| `/jobs`, `/runs` | Open the runs screen (same store as `impresario jobs`) |
-| `/menu` | Open the workspace menu |
-| `/workspaces`, `/landing` | Return to the landing/workspace picker |
-| `/devices`, `/apps`, `/config` | Open those screens |
-| `/tests [args]` | Open the explorer; with args runs `impresario tests ...` |
-| `/coverage` | Open the theatre stage × platform coverage matrix |
-| `/probe` | Open the plan-time probe support matrix |
-| `/groups` | Open the actor groups screen |
-| `/open <path>` | Open a file/directory with the OS handler |
-| `/doctor [--json]` | Run `impresario doctor` and print the result |
-| `/fmt [args]`, `/validate [args]` | Run the matching CLI command |
-| `/plan [flags]` | Run `impresario run --dry-run` |
-| `/attach <id>` | Follow a job inside the TUI (does not spawn a terminal) |
-| `/logs <id>`, `/report <id>`, `/stop <id>`, `/rm <id>` | Run the matching CLI command |
-| `/profile [args]` | Run `impresario profile ...` |
-| `/history`, `/clear` | Show prompt history, clear the activity panel |
-| `/home` | Open the Overview screen |
-| `/help`, `/?` | Help overlay |
-| `/quit`, `/q` | Quit (same as Ctrl-Q) |
-
-A plain line without `/` is run as a CLI command (`run --tag smoke` is the
-same as `/run --tag smoke`). `wait`, `lsp`, `mcp`, `mock-agent` and `daemon`
-are deliberately refused in the TUI with a pointer to a terminal; they block
-or own stdio. An unknown slash command reports the error in the activity line
-instead of doing nothing.
-
-`/run` always adds `--detach` (unless `--dry-run`), so every TUI run survives
-the TUI. The TUI spawns the CLI with `--workspace`, `--config`,
-`--devices-config`, `--no-tui --plain --no-color` and captures its output into
-the activity line; on Windows the child is created with `CREATE_NO_WINDOW`.
-
-### First run
-
-The landing screen always comes first. After a workspace without
-`impresario.config` is entered (for example the current directory listed as
-`current`), the TUI opens an overlay:
-
-```text
-Welcome to impresario
-No workspace config was found yet. Create the workspace skeleton now?
-  [y] create impresario.config, plays/, scenes/, theatres/ and an example play
-  [n] or Esc skip; you can create it later with:
-      impresario workspace new . --example
-```
-
-`y` runs `impresario workspace new <base> --example`; `n`/Esc only dismisses
-the overlay. The generated example includes one playable act (`Check: Sample`),
-so a fresh workspace immediately validates and can run against a mock. The
-first-run overlay is not shown again while that workspace remains open.
-
-### Persistence and crash safety
-
-- `~/.impresario/state.json`: last screen, selected job id, selected test,
-  last run tokens, log-follow flag, run filter and device filter.
-- `~/.impresario/history`: prompt history (load/save on each accepted line).
-- A panic hook and a `Drop` guard restore the alternate screen, bracketed
-  paste and cursor; `Ctrl-Z` leaves and re-enters the terminal deliberately.
-- The TUI never owns a job. Quitting, crashing or closing the terminal only
-  ends the viewer; the daemon and the detached jobs keep running, and
-  `/attach`, `impresario attach`, `jobs` and `report` still find them.
-
-## Web console
-
-`impresario web` serves the same workspace through an embedded browser console
-on a dedicated port. The console is a CLI client like the TUI: reads use the
-shared library functions or the CLI's JSON output, and mutations spawn the
-current executable, so validation, exit codes, redaction, device leases and
-resident locks are never reimplemented.
+`impresario web` serves the embedded browser console on a dedicated port. It is
+the interactive companion to the CLI: reads use shared library functions or
+the CLI's JSON output, and mutations spawn the current executable with the
+resolved workspace/config/devices paths. The console starts on a guided
+checklist and exposes Workspaces, Setup, Apple, Tizen, Doctor, Runs, Tests,
+Coverage, Probe, Groups, Devices, Apps, Config, Resident, Docs and API screens.
+Artifacts (logs, reports, screenshots and probe evidence) can be inspected in
+the page or opened in a new tab. The complete screen/API/security reference is
+`docs/WEB.md`.
 
 ```powershell
 impresario web                                  # http://127.0.0.1:7810/
@@ -886,28 +695,165 @@ impresario web --bind 0.0.0.0 --allow-remote    # trusted networks only
 ```
 
 The HTML, CSS, JavaScript and favicon are compiled into the binary; there is no
-npm, CDN or external font. The console starts with a guided checklist
-(workspace, validate, devices, preview, run, inspect), then exposes Runs,
-Tests, Coverage, Probe, Groups, Devices, Apps, Config, Resident, Docs and API
-screens. The API screen contains the live action schema, endpoint list and
-copyable `curl` examples for agents.
+npm, CDN or external font. The console defaults to loopback, requires
+`--allow-remote` for a non-loopback bind, checks `Host`/`Origin` and
+`Content-Type` on mutations, and accepts only the fixed action allowlist.
 
-Defaults and safety:
+### Persistent background web console
 
-- `127.0.0.1:7810`; a non-loopback `--bind` requires `--allow-remote` and is
-  trusted-network-only (no TLS, no authentication).
-- Reads require a loopback `Host` unless remote mode is explicitly enabled;
-  mutations require `Content-Type: application/json` and a matching
-  `Origin`/`Host` pair. The action names and parameters are a fixed allowlist;
-  values starting with `-` are rejected.
-- The console can switch the active workspace after `workspace use` or
-  `workspace new`; mutations serialize on one server-wide lock.
+`impresario web-service` manages one detached console on a stable port so a
+desktop launcher or the installed service can open it without keeping a
+terminal attached:
 
-The complete user flow, API envelope, action catalogue and security model are
-in `docs/WEB.md` (also served as `GET /api/docs/web` and
-`impresario://docs/web`). Mutating actions return the child's `exit_code`,
-`passed`, `stdout` and `stderr`; a run without `dry_run` is always detached and
-reports a `job_id`.
+```text
+impresario web-service start [--port 55555] [--bind 127.0.0.1] [--allow-remote] [--open]
+impresario web-service stop
+impresario web-service restart [--port 55555]
+impresario web-service status [--json]
+impresario web-service logs [--lines 40]
+impresario web-service open
+impresario web-service autostart enable [--port 55555]
+impresario web-service autostart disable
+impresario web-service autostart status [--json]
+```
+
+- The detached child runs the same embedded `impresario web` server with the
+  resolved `--workspace`, `--config` and `--devices-config` flags. State lives
+  in `$IMPRESARIO_HOME/service/web.json` and is written only after `/api/meta`
+  answers as Impresario; the child's output goes to `service/web.log`.
+- The preferred port is **55555**. When it is busy, `start` tries the next
+  free port in `55555..=55575` and records the actual URL; `--port 0` asks the
+  OS for any free port. An explicitly chosen non-default busy port fails with
+  exit 3 instead of silently moving. `start` is idempotent when the recorded
+  process is healthy, clears stale state, and `status` reports live health and
+  the autostart hook state.
+- `open` verifies the recorded service and opens its URL, or starts the service
+  on the preferred port first when it is not running. Desktop launchers invoke
+  `web-service open`.
+- Logon autostart is **never installed implicitly**. `autostart enable` (or
+  `install --autostart` / the installer's unchecked task) writes a separate
+  per-user hook: a Windows Startup `.cmd`, a macOS LaunchAgent
+  `com.impresario.web.plist`, or a Linux `systemd --user` unit with a
+  `default.target.wants` symlink (an XDG autostart `.desktop` entry when no
+  user systemd runtime is available). `autostart disable` removes them. These
+  filenames are separate from the resident scheduler's `impresario service`
+  hooks so enabling one does not clobber the other.
+
+### Installer and payload layout
+
+`impresario install` integrates an unpacked payload into the per-user
+`$IMPRESARIO_HOME` (normally `%USERPROFILE%\.impresario` or
+`~/.impresario`):
+
+```text
+impresario install [--from DIR] [--port 55555] [--autostart]
+                   [--no-start] [--no-launchers] [--json]
+```
+
+With `--from DIR`, the installer copies the payload's `bin/`, `agents/`,
+`fixtures/`, `sdk/`, `hooks/` and `apple/products/<name>/` trees into the
+home. It then ensures the running binary is installed under `bin/`, seeds the
+embedded `stub-tests/` suite without overwriting user files, updates the user
+`PATH` through the same registry/profile logic as first-run setup, verifies the
+installed inventory, starts the persistent web console unless `--no-start`,
+creates launcher entries unless `--no-launchers`, and installs the logon hook
+only when `--autostart` is passed. `--json` reports the home, workspace, copy
+count, PATH result, service state/error, autostart path, launchers, warnings
+and exit code. A missing or unusable payload component is reported as a warning
+(including a non-usable Apple product set), not hidden. `install` exits 3 when
+the requested web service cannot start.
+
+The payload is laid out like the home so runs can reuse it from any directory:
+
+```text
+bin/impresario(.exe), impresario-connector(.exe)
+agents/android/agent/build/outputs/apk/debug/agent-debug.apk
+agents/android/agent-instrumentation/build/outputs/apk/debug/agent-instrumentation-debug.apk
+agents/android/agent-target-stub/build/outputs/apk/debug/agent-target-stub-debug.apk
+agents/android/impresario-hook/build/outputs/aar/impresario-hook-debug.aar
+fixtures/tv-stub/build/stub.ipk, stub.wgt     # webOS and Tizen TV stubs
+fixtures/web/...                              # web fixture pages
+sdk/web/impresario-hook.js, sdk/apple/ImpresarioHook.swift
+apple/products/tvos/{host,runner,stub}.app    # imported unsigned product sets
+apple/products/ios/{host,runner,stub}.app
+```
+
+Runtime resolution is additive: the connector is found from
+`IMPRESARIO_CONNECTOR_BIN`, the executable's directory, then
+`$IMPRESARIO_HOME/bin`, then `PATH`; Android APKs come from the environment
+overrides, the checkout `agents/android`, then `$IMPRESARIO_HOME/agents/android`;
+Apple products use an explicit `IMPRESARIO_APPLE_PRODUCTS` name strictly, or
+try `current` then the installed `tvos`/`ios` set for that platform.
+
+### Native installers (Windows, macOS and Linux)
+
+`.github/workflows/release.yml` builds one unsigned native installer per host
+platform. The Windows, macOS and Linux host binaries are built in the same
+release workflow run from the same commit; Android agent APKs/hook AAR come
+from the same-SHA CI artifacts and the Apple products from the same-run
+unsigned Apple Xcode call:
+
+- **Windows `impresario-setup-windows-x64.exe`** (`windows-installer` job,
+  Inno Setup 6, `packaging/windows/impresario.iss`): built from the same-run
+  raw release Windows build (`windows` job on `windows-latest`, artifact
+  `impresario-windows-x64`); the same installer job also builds the full
+  `impresario-windows-x64.zip` archive. The installer extracts under
+  `%USERPROFILE%\.impresario`, runs `impresario install --port 55555
+  --no-launchers [--autostart]`, and creates Start Menu shortcuts plus an
+  optional desktop shortcut that call `impresario web-service open`. The
+  autostart task is **unchecked**; only an explicit check passes
+  `--autostart`. Uninstall stops the web service and removes the web-service
+  autostart hook.
+- **macOS `impresario-setup-macos-universal.pkg`** (`macos-installer` job,
+  `packaging/macos/build-pkg.sh`): the unsigned universal package installs the
+  home-layout payload under `/usr/local/lib/impresario/payload`, CLI wrappers
+  in `/usr/local/bin`, and `/Applications/Impresario Console.app`. On first
+  launch (or after a version change) the app runs `impresario install --from
+  /usr/local/lib/impresario/payload --no-launchers --no-start`, records its
+  version stamp, then starts the service with `web-service restart --open`;
+  later launches call `web-service open`. Logon autostart stays opt-in through
+  `web-service autostart enable`.
+- **Linux `impresario-setup-linux-x64.deb`** (`linux-installer` job,
+  `packaging/linux/build-deb.sh`): the unsigned amd64 package (built on Ubuntu
+  24.04, `libc6 >= 2.39`) installs the payload under
+  `/usr/lib/impresario/payload`, wrappers `/usr/bin/impresario`,
+  `/usr/bin/impresario-connector` and `/usr/bin/impresario-console`, and an
+  application-menu entry `/usr/share/applications/impresario-console.desktop`.
+  The console launcher performs the same per-user `impresario install --from
+  /usr/lib/impresario/payload --no-launchers --no-start` first-run/upgrade
+  integration and opens the persistent service; logon autostart stays opt-in
+  through `web-service autostart enable`.
+
+The payload for all three native packages is the same complete home-layout
+tree: host CLI and connector in `bin/`, the three Android agent APKs and hook
+AAR under `agents/android/`, unsigned tvOS/iOS Apple product sets under
+`apple/products/`, webOS/Tizen TV stubs under `fixtures/tv-stub/build/`, web
+fixtures and in-app SDK hooks. The `windows-installer` job stages it in
+PowerShell and packages TV stubs with `fixtures/tv-stub/build.ps1`; the
+macOS/Linux installers share `packaging/unix/stage-payload.sh`, which imports
+Apple product sets through the product binary's `apple products import`
+command and builds both TV stubs with `impresario package`. Each installer job
+also builds the OS generic archive from the same staged payload:
+`impresario-windows-x64.zip`, `impresario-macos-universal.zip` and
+`impresario-linux-x64.zip` contain the complete payload plus `install.cmd`
+(Windows, `packaging/windows/install-from-archive.cmd`) or `install.sh`
+(macOS/Linux, `packaging/unix/install-from-archive.sh`); both run
+`impresario install --from <archive-root>` so a non-root per-user install
+copies the CLI, connector and all agents into `$IMPRESARIO_HOME`. Each job
+uploads its native installer, generic archive and `.sha256` files; the release
+bundle includes the `.exe`/`.pkg`/`.deb`, all three full-payload zips and
+`SHA256SUMS.txt` checksums them all.
+
+All three packages are unsigned (macOS is not notarized; the binaries are
+ad-hoc signed) and the `.pkg`/`.deb` first-run launchers are the only place the
+per-user `~/.impresario` integration happens; the OS may require "Open" or an
+allow action for unsigned downloads. On Windows the Start Menu and optional
+desktop shortcut are created and the user can pin the console from the taskbar
+UI; macOS exposes `Impresario Console.app` in Applications/Launchpad and Linux
+exposes it in the applications menu, with `install.sh` creating the per-user
+`.desktop` and desktop launchers. A clean-VM execution of the installers is
+still deferred (`T2-R4`); CI builds and checks the artifacts but does not claim
+a clean-VM install, macOS Gatekeeper/Launchpad or Linux desktop-menu acceptance.
 
 ## Element inspector
 
@@ -959,157 +905,91 @@ Safety and limits:
 
 ## Acceptance tests
 
-The interactive surface is covered automatically on Windows:
+The CLI and web surface are covered by hardware-free automated tests:
 
-- `crates/impresario-master/tests/tui_pty.rs` drives the **real binary**
-  through ConPTY: landing → workspace menu → first-run scaffold (`Enter`, `y`
-  → files on disk → quit), landing → menu → slash completion + help overlay,
-  and run view (`MockAgent`, `b` detach → quit → `attach` → `report --json`).
-  The harness answers ConPTY's startup cursor query (`ESC[6n` with
-  `ESC[1;1R`), keeps the PTY master alive, resolves ANSI cursor
-  movement/erases in a small screen model and asserts visible text.
-- `crates/impresario-master/src/tui/snapshots.rs` renders eleven frames
-  through ratatui `TestBackend` + `insta`: landing wide/narrow, workspace
-  menu, home wide/narrow, tests explorer wide/narrow, help/filter overlay,
-  first-run overlay, followed run view and a small terminal (the "too small"
-  path).
+- `crates/impresario-master/tests/web_cli.rs` runs the **real binary** on
+  `--port 0` against a `MockAgent`: embedded assets, reads, curated mutations,
+  dry-run, structured probe JSON, security checks, setup wizards and
+  persistence of definition layers.
+- `crates/impresario-master/tests/web_service_cli.rs` starts the persistent
+  service on a temporary `IMPRESARIO_HOME` and ephemeral port, verifies
+  `service/web.json`, `/healthz` and `/api/meta`, idempotent `start`, status
+  JSON and clean `stop`; it also exercises `install --from` payload copy with
+  `--no-start --no-launchers --json` (user config/keys preserved, placeholder
+  Apple set warned honestly) and the compatibility no-op flags.
 - `tests/jobs_cli.rs` covers the daemon and leases: detach returns before the
   daemon exits, a second caller on a live lease follows `--on-busy
   wait|fail|queue`, a stopped job exits 130, recovery marks orphaned jobs
-  `interrupted`, and a detached submission releases the caller's stdout
-  pipes (Windows regression test).
-- Live acceptance: the detached four-device run
-  `20261021-080459-ec51` passed 4 devices / 4 plays / 6 acts / 189 steps
-  (local Chrome, Android phone, Android TV, LG webOS TV), was attached after
-  detaching and produced `report.json` with status `passed`. The LG-only
-  diagnosis run `20261021-080418-843e` passed 2/2; the connector fixture
-  suite passed 2/2 after `elements()` was fixed to include the collection
-  root. The earlier single-web run `20261021-073144-2763` (9/9) remains the
-  focused managed-Chromium check.
+  `interrupted`, and a detached submission releases the caller's stdout pipes
+  (Windows regression test). `tests/tests_cli.rs` and `tests/profile_cli.rs`
+  cover the test explorer and profiles.
+- `tests/ci_workflow.rs` pins the Windows/macOS/Linux installer jobs, payload
+  staging, uploads and release bundle checks. PR CI runs a `platform-check`
+  matrix (`cargo check --locked -p impresario-master -p impresario-connector`
+  on `windows-latest` and `macos-15`) instead of a Windows release artifact
+  build; dispatching `CI` with `build_windows_artifact=true` runs the manual
+  `windows-artifact` job to upload `impresario-windows-x64` for debugging or
+  device validation.
+- Historical live runs (pre-I-255 CLI/job evidence, hardware details in
+  `docs/STATUS.md`): detached four-device run `20261021-080459-ec51` passed 4
+  devices / 4 plays / 6 acts / 189 steps (local Chrome, Android phone, Android
+  TV, LG webOS TV); the LG-only diagnosis run `20261021-080418-843e` passed
+  2/2; the earlier single-web run `20261021-073144-2763` passed 9/9. These
+  runs exercised the same job store and report pipeline that `impresario
+  attach`/`report` and the web console read.
 
-## Manual checklist: the three Windows shells
+## Manual checklist: web console, service and installer
 
-Run this on a Windows machine with an interactive desktop. The TUI needs a
-real terminal; the non-TUI rows can also be run in CI. Record the shell and
-any visual difference (colours, box drawing, cursor) rather than assuming
-they match.
+No clean-VM installer run was performed for this change; the installer
+artifacts and `impresario install` payload path are covered by CI build and
+automated tests only. Run this checklist on clean Windows, macOS and Linux
+hosts before claiming one-click acceptance. Legend: `[x]` performed, `[ ]`
+still to verify.
 
-Legend: `[x]` = performed on this host; `[ ]` = still to do manually.
-
-### Common preparation (all shells)
-
-```powershell
-cargo build
-$env:IMPRESARIO_HOME = "$env:TEMP\impresario-shell-check"   # PowerShell
-# cmd: set IMPRESARIO_HOME=%TEMP%\impresario-shell-check
-impresario workspace new "$env:TEMP\impresario-shell-ws" --example
-impresario --workspace "$env:TEMP\impresario-shell-ws" validate
-```
-
-Expected: `workspace new` prints every created path; `validate` exits 0 with
-0 errors. `impresario --version` and `impresario --help` must fit the window
-and exit 0.
-
-### 1. Windows Terminal + PowerShell 7
-
-- [x] Start Windows Terminal, open a PowerShell tab, `cd` to the workspace.
-- [x] `impresario` starts on the landing screen with the colorful `IMPRESARIO`
-      wordmark and remembered workspaces; no shell prompt is left in the
-      scrollback.
-- [x] Enter opens the workspace menu; Esc returns to landing; `?`/F1 opens
-      help and Esc closes it.
-- [x] Type `/he`, see `/help` in the completion popup, press Tab, Enter; the
-      help overlay says `Help · Esc closes`.
-- [x] Ctrl-R, type `run`, Enter recalls the line; Up/Down walks history.
-- [x] `/run --dry-run` shows the matrix overlay; a real `/run` shows
-      `Run · running`, `b` detaches with `Detached ... continues in the
-      background`, and `/attach <id>` follows it again after completion.
-- [x] Resize the window while following a job: content reflows, no panic, no
-      duplicated frame. Ctrl-Q restores the original screen and the shell
-      prompt is usable.
-- [x] `impresario --no-tui` and `impresario --plain` print the plain
-      dashboard; `impresario --no-color` removes colour but keeps the layout.
-- [x] `impresario completions powershell | Out-String | Invoke-Expression` and
-      Tab-complete `impresario ru` → `run`.
-
-Expected: the same layout at 120×30 and at 80×24; box drawing is unbroken;
-the status area shows keys, the selected job and the last activity message.
-
-### 2. Windows PowerShell 5.1
-
-- [x] Start `powershell.exe` (not `pwsh`) from the Start menu or `Win+R`.
-- [x] Landing, workspace menu, help, `/he` + Tab, Ctrl-R, `/run`, `b`,
-      `/attach`, resize and quit were checked; the current landing/menu/no
-      colour frames were rerun in Windows Terminal, while the earlier
-      conhost pass verified the console host's cursor restoration.
-- [x] `--no-color` shows the landing and workspace menu monochrome with the
-      same box drawing, spacing and navigation. The session exited 0 and the
-      prompt was usable.
-- [x] `impresario --plain | more` and the JSON row below do not hang and exit
-      0.
-- [x] JSON caveat: on PowerShell 5.1 a parenthesised assignment is required
-      because `ConvertFrom-Json` emits the array as one pipeline object:
-      ```powershell
-      $jobs = impresario jobs --all --json | ConvertFrom-Json
-      $jobs | Select-Object -First 2 id,status
-      # or:
-      (impresario jobs --all --json | ConvertFrom-Json) |
-        Select-Object -First 2 id,status
-      ```
-      Verified with seven jobs; the two-row table printed ids and statuses.
-      The bare `... | ConvertFrom-Json | Select-Object id,status` form prints
-      a blank row on 5.1, so the checklist no longer uses it.
-- [x] Run `impresario` with stdin redirected (`echo. | impresario`): it
-      prints the plain dashboard, not the TUI, and does not read the pipe.
-
-Known conhost detail: if the window is narrower than 40 columns or shorter
-than 12 rows, the TUI prints `terminal too small` and asks to resize or use
-`--plain`. It must not draw a corrupted frame.
-
-### 3. cmd.exe (conhost or Windows Terminal tab)
-
-- [x] `cmd /k` (or a Command Prompt tab), `cd` to the workspace.
-- [x] `impresario` starts the landing screen; Enter opens the menu; `?` help,
-      `/he`+Tab completion, Ctrl-R, `/run --dry-run`, a real `/run`, `b`,
-      `/attach <id>`, resize and Ctrl-Q all behave as above.
-- [x] `set CI=1` then `impresario`: plain dashboard, exit 0, no TUI.
-- [x] `set CI=` then `impresario --plain`: plain dashboard, exit 0.
-- [x] `impresario run --dry-run` and `impresario jobs --json` work; JSON is
-      parseable (for example `impresario jobs --json > jobs.json`; also parsed
-      by PowerShell 5.1 above).
-- [x] `impresario completions cmd` exits 2 with the
-      PowerShell/bash/zsh/fish/elvish list, not a panic.
-
-Expected: command history, pasted multi-line text and box-drawing characters
-are intact; no “not a terminal” error when the TUI is expected.
-
-Screenshots and logs from the 2026-10-22 pass are under
-`%TEMP%\impresario-shell-run` on this host (`cmd-landing.png`, `cmd-menu.png`,
-`cmd-help2.png`, `cmd-run.png`, `cmd-attach.png`, `cmd-resize.png`,
-`ps51-new-landing.png`, `ps51-new-menu2.png`, `ps51-final.txt`,
-`ps51-quit-code.txt`); they are evidence, not repository fixtures.
-
-### Automated equivalents already green on this host
-
-The PTY suite exercises the real binary through ConPTY (the same console API
-behind Windows Terminal and conhost) for the landing → menu → first-run flow,
-completion/help, the run view and detach/close/reattach/report. Ctrl-R and
-Ctrl-Q are covered by unit tests and the manual rows; they are not sent through
-ConPTY because its input decoder follows the host code page.
-`cargo test --workspace` also covers the non-TUI paths, daemon leases and
-recovery. The three manual rows above were executed in addition, because they
-check the *shell host* (font, resize, scrollback, cursor restoration), not
-just the application protocol.
+- [ ] Double-click `impresario-setup-windows-x64.exe`. It extracts under
+      `%USERPROFILE%\.impresario`, updates the user PATH, creates the Start
+      Menu shortcut and optional desktop shortcut, and leaves the autostart
+      checkbox unchecked by default.
+- [ ] After install, `impresario --version` resolves in a new shell, the web
+      console answers on `http://127.0.0.1:55555/` (or the next free port),
+      and the Start Menu shortcut opens it.
+- [ ] Install `impresario-setup-macos-universal.pkg` on macOS, open
+      `Impresario Console.app` from Applications, and verify the first launch
+      integrates `~/.impresario` (payload, PATH line, launchers), starts the
+      web console, and later launches reuse it. The package is unsigned, so
+      verify the documented Gatekeeper allow step.
+- [ ] Install `impresario-setup-linux-x64.deb` on Ubuntu 24.04 or newer, open
+      Impresario Console from the applications menu, and verify the same
+      first-run integration and service; verify `apt remove`/`dpkg -r` leaves
+      `~/.impresario` user data intact. Also verify `./install.sh` from the
+      macOS/Linux full-payload zip archives and `install.cmd` from the Windows
+      zip (all agents must land under `~/.impresario`).
+- [ ] Re-run the installer with the autostart task checked; verify a single
+      web-service Startup `.cmd` exists and `impresario web-service autostart
+      status --json` reports it. Uninstall removes the hook and stops the
+      service while user workspaces/config/keys remain.
+- [ ] Occupy 55555 with another process and run `impresario web-service start`;
+      verify it selects the next free port and `web-service status --json`
+      reports it; `web-service open` opens the recorded URL.
+- [ ] In the console, switch/create workspaces in Workspaces, run Doctor, save a
+      test edit, detach/preview a run, open a log/report/artifact, and use the
+      Setup/Apple/Tizen read models without entering secrets in the browser.
+- [ ] `impresario`, `impresario --no-tui` and `impresario --plain` print the
+      plain dashboard, exit 0 and do not read stdin, including with redirected
+      stdin and `CI=1`.
+- [ ] `impresario --help` lists `web`, `web-service` and `install`; existing
+      CLI commands and `--json` shapes remain unchanged.
 
 ## Troubleshooting
 
 | Symptom | Cause / fix |
 |---|---|
-| `impresario` prints the plain dashboard instead of the TUI | stdin/stdout is redirected, `CI` is set, or `--no-tui`/`--plain` is active. Run it in a real terminal and unset `CI`. |
-| TUI shows `terminal too small` | Resize to at least 40×12 (the TUI prints the requirement). |
+| `impresario` prints the plain dashboard | Expected: the bare command is always script-safe and never starts an interactive terminal UI. Use `impresario web` for the browser console. |
+| `web-service start` says the preferred port is busy | An explicit non-default port fails with exit 3; omit `--port` to use 55555 with fallback through 55575, or pass `--port 0` for an ephemeral port. |
+| The persistent console is not answering | Check `impresario web-service status --json` and `impresario web-service logs`; stale state is cleared by the next `start`. |
+| `install` warns about a missing agent or Apple product set | The payload is incomplete or the Apple bundles are placeholders; run `impresario install --from <unpacked payload>` again or import the product set with `impresario apple products import`. |
 | `run --detach` prints a job id but no job appears | Check `impresario jobs --all` and `~/.impresario/jobs/<id>/console.log`; the daemon may have failed to start (exit 3 with the reason). |
 | `attach` says `unknown job` | The id belongs to another `IMPRESARIO_HOME`; jobs are per home. |
 | A job stays `queued` | Another job owns one of its device leases; `jobs` prints the position, `--on-busy fail` refuses instead. |
 | `job is running; wait for it before reading the report` | `impresario wait <id>` or `attach <id>` first. |
-| ConPTY test hangs with a blank screen | The harness must answer `ESC[6n` with `ESC[1;1R` **and** keep the PTY master alive; dropping it closes the output pipe (see `tests/tui_pty.rs`). |
 | A fixed local port is taken | Connector and agent listeners are allocated dynamically per run, so another service holding `50051` or `50062` does not collide with Impresario. |

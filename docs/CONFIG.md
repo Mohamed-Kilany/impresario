@@ -76,8 +76,8 @@ Unknown keys are errors (`IMP-CFG-001`) and invalid values use the same
 | `inspector.run_conflict` | global + workspace | one of: readonly, exclusive, block_run | `readonly` | Enforced when a run needs a device the inspector is attached to: `readonly` keeps the inspector attached without input, `exclusive` detaches it, `block_run` refuses the run (exit 3). |
 | `workspace` | global | path | (unset) | Workspace the CLI uses when no flag, environment variable or marker applies. |
 | `workspaces` | global | list of paths | (unset) | Workspaces remembered by `impresario workspace add`. |
-| `ui.theme` | global + workspace | string | `auto` | TUI color theme (`auto`, `dark`, `light` or a theme name). |
-| `ui.history_size` | global + workspace | integer 100..=100000 | `1000` | Number of interactive prompt entries kept. |
+| `ui.theme` | global + workspace | string | `auto` | Legacy UI color theme (`auto`, `dark`, `light` or a theme name); accepted for compatibility. |
+| `ui.history_size` | global + workspace | integer 100..=100000 | `1000` | Legacy interactive prompt history size; accepted for compatibility. |
 <!-- END GENERATED CONFIG -->
 
 ## Resident sections

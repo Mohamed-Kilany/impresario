@@ -4,7 +4,7 @@
 //! JSON): scenes and their pieces, theatres and stages, plays and acts, with
 //! tags, parameters, examples, platform applicability, file/line locations
 //! and stage usage. `new`, `show`, `where`, `open`, `grep` and `rename` edit
-//! and navigate the same files without a TUI.
+//! and navigate the same files from the CLI or the web console explorer.
 //!
 //! `rename` is deliberately conservative: it changes identifier-boundary
 //! occurrences, parses every changed file and reloads the workspace; if any
@@ -237,7 +237,7 @@ fn stage_json(theatre: &TheatreFile, stage: &StageDecl) -> Value {
         .collect();
     // Report the effective audience: stage restriction first, then the
     // theatre default, and all seven platforms when neither restricts it.
-    // The TUI coverage matrix relies on this resolved list.
+    // The web console coverage matrix relies on this resolved list.
     let platforms: Vec<&str> = theatre
         .stage_audience(stage)
         .iter()

@@ -59,13 +59,13 @@ pub struct Cli {
     /// Disable colored diagnostics.
     #[arg(long, global = true)]
     pub no_color: bool,
-    /// Never start the interactive TUI; print the plain dashboard instead.
+    /// Accepted for compatibility; the plain dashboard is always used.
     #[arg(long, global = true)]
     pub no_tui: bool,
-    /// Plain, scriptable output (also disables the TUI).
+    /// Plain, scriptable output (accepted for compatibility; always plain).
     #[arg(long, global = true)]
     pub plain: bool,
-    /// Command to run; with no command, start the interactive TUI on a TTY.
+    /// Command to run; with no command, print the script-safe dashboard.
     #[command(subcommand)]
     pub command: Option<Command>,
 }
@@ -200,10 +200,16 @@ pub enum Command {
     /// Serve the embedded browser console on a dedicated loopback port
     /// (decision I-192).
     ///
-    /// The console is a client of the same CLI as the TUI: reads reuse the
-    /// shared library functions or the CLI's JSON output, and every mutation
-    /// spawns `impresario` itself. All assets are compiled into the binary.
+    /// The console is a client of the same CLI: reads reuse the shared library
+    /// functions or the CLI's JSON output, and every mutation spawns
+    /// `impresario` itself. All assets are compiled into the binary.
     Web(crate::web::WebArgs),
+    /// Manage the persistent background web console (start, stop, status,
+    /// logs, open and opt-in logon autostart).
+    WebService(crate::web_service::WebServiceArgs),
+    /// Install an unpacked payload into `~/.impresario` and integrate it:
+    /// PATH, launchers, Apple product sets and the persistent web console.
+    Install(crate::install::InstallArgs),
     /// Serve the element inspector Web UI on a dedicated loopback port.
     ///
     /// The inspector attaches to one configured device through the additive
@@ -626,6 +632,12 @@ pub fn run_with(argv: &[String]) -> i32 {
         Command::Lsp => cmd_lsp(&base, &config_path, &devices_path),
         Command::Mcp => cmd_mcp(&home, &base, &config_path, &devices_path),
         Command::Web(args) => crate::web::run(home, base, config_path, devices_path, args),
+        Command::WebService(args) => {
+            crate::web_service::run(args, &home, &base, &config_path, &devices_path)
+        }
+        Command::Install(args) => {
+            crate::install::run_install(args, &home, &base, &config_path, &devices_path)
+        }
         Command::Inspector(args) => {
             crate::inspector::run(home, base, config_path, devices_path, args)
         }
@@ -2455,37 +2467,17 @@ fn diagnostics_detail(diagnostics: &Diagnostics) -> String {
         .join("\n")
 }
 
-/// No subcommand: enter the TUI on a real terminal, otherwise print a plain
-/// dashboard. This path never prompts and never waits for input.
+/// No subcommand: print a plain, script-safe dashboard. This path never
+/// prompts and never waits for input. The interactive UI is the embedded web
+/// console (`impresario web`, I-255); `--no-tui` and `--plain` stay accepted so
+/// existing scripts and wrappers keep working unchanged.
 fn cmd_home(home: &Home, base: &Path, config_path: &Path, devices_path: &Path, cli: &Cli) -> i32 {
-    use std::io::IsTerminal as _;
-
-    let tty = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
-    let ci = std::env::var("CI").is_ok_and(|value| {
-        !value.is_empty() && value != "0" && !value.eq_ignore_ascii_case("false")
-    });
-    let color = !cli.no_color
-        && std::env::var_os("NO_COLOR").is_none()
-        && std::env::var("TERM").map_or(true, |term| !term.eq_ignore_ascii_case("dumb"));
-    if tty && !ci && !cli.no_tui && !cli.plain {
-        let context = crate::tui::Context::new(
-            home.clone(),
-            base.to_path_buf(),
-            config_path.to_path_buf(),
-            devices_path.to_path_buf(),
-            color,
-        );
-        return crate::tui::run(context);
-    }
-
     let reason = if cli.no_tui {
         "--no-tui"
     } else if cli.plain {
         "--plain"
-    } else if ci {
-        "CI is set"
     } else {
-        "stdin or stdout is not a terminal"
+        "use `impresario web` for the console"
     };
     let jobs = crate::jobs::JobStore::new(home).list();
     let devices = config::load_devices(devices_path)
@@ -2509,6 +2501,7 @@ fn cmd_home(home: &Home, base: &Path, config_path: &Path, devices_path: &Path, c
     println!("  apps        {apps} configured");
     println!("  jobs        {active} active, {} total", jobs.len());
     println!("  ui          plain output ({reason})");
+    println!("  console     impresario web");
     if !jobs.is_empty() {
         println!();
         println!("recent jobs");

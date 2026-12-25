@@ -1,6 +1,6 @@
 # Remaining tasks
 
-Last audited: 2026-12-23. Sources: `TASK.md`, `TASK-1.md`, `TASK-2.md`,
+Last audited: 2026-12-25. Sources: `TASK.md`, `TASK-1.md`, `TASK-2.md`,
 `TASK-3.md`, `INSPECTOR.md`, `docs/STATUS.md`, `docs/DECISIONS.md`.
 
 This file tracks **open non-inspector work** by ID. Inspector design, backlog
@@ -32,10 +32,10 @@ local builds).
 
 | ID | Remaining item | Source | Device-feasible now | Status |
 |---|---|---|---|---|
-| T2-R4 | Clean-VM "one archive, no adb/Xcode/ares/sdb/tizen on PATH" acceptance | TASK-2 Definition of done 1 | No (needs clean VM) | deferred |
+| T2-R4 | Clean-VM "one archive, no adb/Xcode/ares/sdb/tizen on PATH" acceptance (including the native installers `impresario-setup-windows-x64.exe`, `impresario-setup-macos-universal.pkg`, `impresario-setup-linux-x64.deb`, `install.sh`, opt-in logon autostart and taskbar/start-menu/Applications access; I-255/I-256) | TASK-2 Definition of done 1 | No (needs clean VM) | deferred |
 
 Completed TASK-2 partial IDs (evidence in `docs/STATUS.md`/`docs/DECISIONS.md`):
-- **T2-R1** (2026-11-26, I-215): TUI add/edit/remove forms for devices, apps and config; derived/typed rows remain file-only.
+- **T2-R1** (2026-11-26, I-215): TUI add/edit/remove forms for devices, apps and config; derived/typed rows remain file-only. The TUI was removed in I-255; the web console provides the equivalent editors.
 - **T2-R2** (2026-11-27, I-216): wizard post-IP webOS passphrase save/replace and Tizen profile list/create/import/keep; browser/keychain success paths not CI-tested.
 - **T2-R3** (2026-11-27, I-217; hardware-accepted 2026-12-01 on `android-phone` and LG webOS): `app check/install/uninstall --device` shortcuts; signature verification reported unsupported as designed.
 - **T2-R5** (2026-12-08): Tizen prepare sends `0 was_kill` before `0 debug`; hardware re-validated 11/11 (`20261208-083542-f176`).

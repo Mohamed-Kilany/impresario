@@ -474,7 +474,8 @@ fn find_in_path(name: &str) -> Option<PathBuf> {
 }
 
 /// The connector binary: `$IMPRESARIO_CONNECTOR_BIN`, else a sibling of the
-/// current executable, else `PATH`.
+/// current executable, else the installed `$IMPRESARIO_HOME/bin` copy, else
+/// `PATH`.
 #[must_use]
 pub fn connector_binary() -> Option<PathBuf> {
     if let Ok(path) = std::env::var("IMPRESARIO_CONNECTOR_BIN") {
@@ -483,15 +484,19 @@ pub fn connector_binary() -> Option<PathBuf> {
             return Some(path);
         }
     }
+    let name = format!("impresario-connector{}", std::env::consts::EXE_SUFFIX);
     if let Ok(current) = std::env::current_exe() {
         if let Some(dir) = current.parent() {
-            let candidate = dir.join(format!(
-                "impresario-connector{}",
-                std::env::consts::EXE_SUFFIX
-            ));
+            let candidate = dir.join(&name);
             if candidate.is_file() {
                 return Some(candidate);
             }
+        }
+    }
+    if let Ok(home) = Home::resolve() {
+        let candidate = home.bin_dir().join(&name);
+        if candidate.is_file() {
+            return Some(candidate);
         }
     }
     find_in_path("impresario-connector")
@@ -1059,8 +1064,16 @@ impl DeviceTransport for AdbTransport {
 
 /// Local agent APKs: env overrides first, then the Gradle debug outputs of
 /// the `:agent` app (the instrumentation target), the `:agent-instrumentation`
-/// test APK and the `:agent-target-stub` app under test.
+/// test APK and the `:agent-target-stub` app under test. The installed layout
+/// under `$IMPRESARIO_HOME/agents/android` is searched after the workspace
+/// checkout so an installer payload works from any directory.
 fn resolve_android_apks() -> Vec<(String, PathBuf)> {
+    let roots = [
+        Some(PathBuf::from("agents/android")),
+        Home::resolve()
+            .ok()
+            .map(|home| home.agents_dir().join("android")),
+    ];
     let mut apks = Vec::new();
     for (label, env_key, module) in [
         ("agent", "IMPRESARIO_ANDROID_AGENT_APK", "agent"),
@@ -1078,12 +1091,15 @@ fn resolve_android_apks() -> Vec<(String, PathBuf)> {
             }
             continue;
         }
-        let candidate = PathBuf::from("agents/android")
-            .join(module)
-            .join("build/outputs/apk/debug")
-            .join(format!("{module}-debug.apk"));
-        if candidate.is_file() {
-            apks.push((label.to_string(), candidate));
+        for root in roots.iter().flatten() {
+            let candidate = root
+                .join(module)
+                .join("build/outputs/apk/debug")
+                .join(format!("{module}-debug.apk"));
+            if candidate.is_file() {
+                apks.push((label.to_string(), candidate));
+                break;
+            }
         }
     }
     apks
@@ -1285,7 +1301,7 @@ impl AppleTransport {
         }
 
         let signing_name = apple_env("IMPRESARIO_APPLE_SIGNING", "default");
-        let product_name = apple_env("IMPRESARIO_APPLE_PRODUCTS", "current");
+        let product_names = apple_product_candidates(device.platform);
         let mut warnings = Vec::new();
         let mut details = Vec::new();
 
@@ -1315,19 +1331,25 @@ impl AppleTransport {
                 None
             }
         };
-        let products = match ProductSet::load(&paths.product_set_dir(&product_name)) {
-            Ok(set) => {
-                details.push(format!("products: {}", set.root().display()));
-                Some(set)
+        let mut products = None;
+        let mut product_errors = Vec::new();
+        for product_name in &product_names {
+            match ProductSet::load(&paths.product_set_dir(product_name)) {
+                Ok(set) => {
+                    details.push(format!("products: {}", set.root().display()));
+                    products = Some(set);
+                    break;
+                }
+                Err(error) => product_errors.push(format!("'{product_name}': {error}")),
             }
-            Err(error) => {
-                warnings.push(format!(
-                    "product set '{product_name}' is not usable: {error}; run `impresario apple \
-                     products import <Debug-appletvos> --name {product_name}`"
-                ));
-                None
-            }
-        };
+        }
+        if products.is_none() {
+            warnings.push(format!(
+                "product sets {} are not usable: {}; run `impresario apple products import <Debug-appletvos> --name current` or use the installed product set",
+                product_names.join(", "),
+                product_errors.join("; ")
+            ));
+        }
         if let (Some(signing), Some(products)) = (&signing, &products) {
             for (bundle_id, required) in apple_probe_bundle_ids(products) {
                 let materials = match signing.require(&bundle_id) {
@@ -1531,21 +1553,20 @@ impl DeviceTransport for AppleTransport {
                 device.platform.as_str()
             ))
         })?;
-        let product_name = apple_env("IMPRESARIO_APPLE_PRODUCTS", "current");
-        let products =
-            ProductSet::load(&paths.product_set_dir(&product_name)).map_err(|error| {
-                TransportError::DeviceUnavailable(format!(
-                    "Apple product set '{}' is not usable: {error}; run \
-                     `impresario apple products import <Debug-{}> --name {}`",
-                    product_name,
-                    if device.platform == Platform::Ios {
-                        "iphoneos"
-                    } else {
-                        "appletvos"
-                    },
-                    product_name
-                ))
-            })?;
+        let product_names = apple_product_candidates(device.platform);
+        let (_, products) = load_apple_products(&paths, device.platform).map_err(|error| {
+            TransportError::DeviceUnavailable(format!(
+                "Apple product sets {} are not usable: {error}; run \
+                 `impresario apple products import <Debug-{}> --name current` or install \
+                 the bundled product set",
+                product_names.join(", "),
+                if device.platform == Platform::Ios {
+                    "iphoneos"
+                } else {
+                    "appletvos"
+                }
+            ))
+        })?;
         let ddi = match std::env::var_os("IMPRESARIO_APPLE_DDI") {
             Some(dir) if !dir.is_empty() => {
                 let dir = PathBuf::from(dir);
@@ -1717,6 +1738,44 @@ fn apple_env(key: &str, default: &str) -> String {
         .unwrap_or_else(|| default.to_string())
 }
 
+/// Product set names to try for an Apple platform. Explicit
+/// `IMPRESARIO_APPLE_PRODUCTS` keeps strict single-name behaviour; otherwise
+/// the historical `current` set wins and the installer's `tvos`/`ios` sets are
+/// additive fallbacks.
+fn apple_product_candidates(platform: Platform) -> Vec<String> {
+    apple_product_candidates_from(platform, std::env::var("IMPRESARIO_APPLE_PRODUCTS").ok())
+}
+
+fn apple_product_candidates_from(platform: Platform, explicit: Option<String>) -> Vec<String> {
+    if let Some(value) = explicit {
+        let trimmed = value.trim();
+        if !trimmed.is_empty() {
+            return vec![trimmed.to_string()];
+        }
+    }
+    let specific = if platform == Platform::Ios {
+        "ios"
+    } else {
+        "tvos"
+    };
+    vec!["current".to_string(), specific.to_string()]
+}
+
+fn load_apple_products(
+    paths: &ApplePaths,
+    platform: Platform,
+) -> Result<(String, ProductSet), String> {
+    let names = apple_product_candidates(platform);
+    let mut errors = Vec::new();
+    for name in &names {
+        match ProductSet::load(&paths.product_set_dir(name)) {
+            Ok(set) => return Ok((name.clone(), set)),
+            Err(error) => errors.push(format!("'{name}': {error}")),
+        }
+    }
+    Err(errors.join("; "))
+}
+
 fn apple_start_timeout() -> Duration {
     std::env::var("IMPRESARIO_APPLE_START_TIMEOUT_SECS")
         .ok()
@@ -1728,6 +1787,27 @@ fn apple_start_timeout() -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apple_products_prefer_current_then_installed_platform_set() {
+        assert_eq!(
+            apple_product_candidates_from(Platform::Tvos, None),
+            vec!["current".to_string(), "tvos".to_string()]
+        );
+        assert_eq!(
+            apple_product_candidates_from(Platform::Ios, None),
+            vec!["current".to_string(), "ios".to_string()]
+        );
+        assert_eq!(
+            apple_product_candidates_from(Platform::Ios, Some("  ".to_string())),
+            vec!["current".to_string(), "ios".to_string()]
+        );
+        // An explicit name stays strict and never falls back to the installed sets.
+        assert_eq!(
+            apple_product_candidates_from(Platform::Tvos, Some("pinned".to_string())),
+            vec!["pinned".to_string()]
+        );
+    }
 
     #[test]
     fn endpoint_loopback_detection() {

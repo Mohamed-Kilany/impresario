@@ -64,9 +64,7 @@ clap_complete = "=4.6.12"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "ansi"] }
 
-# TUI and local background jobs (S-5).
-ratatui = "=0.30.2"
-crossterm = "=0.29.0"
+# Local background jobs and IPC (S-5).
 interprocess = "=2.4.11"
 getrandom = "=0.4.4"
 libc = "=0.2.191"

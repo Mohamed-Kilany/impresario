@@ -1,4 +1,4 @@
-//! Read-only resident status shared by the TUI and the MCP server.
+//! Read-only resident status shared by the web console and the MCP server.
 //!
 //! The resident runner persists runtime counters in `service/state.json` and
 //! the schedule/watcher definitions in the layered configuration. Both
@@ -51,7 +51,7 @@ pub struct WatcherStatus {
     pub name: String,
     pub enabled: bool,
     pub paused: bool,
-    /// Device lease mode (`gap` or `no_gap`), so STATUS/TUI cannot hide a
+    /// Device lease mode (`gap` or `no_gap`), so status clients cannot hide a
     /// no-gap watcher that may starve other runs (D-39).
     pub lease: String,
     pub iterations: u64,

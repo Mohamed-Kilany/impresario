@@ -1,5 +1,5 @@
 //! Test explorer and test-file operations (TASK-2 3.4) against a real
-//! workspace. The explorer must expose the same tree the TUI shows, and every
+//! workspace. The explorer must expose the same tree the web console shows, and every
 //! file operation must either fail loudly or leave the workspace parseable.
 
 mod common;

@@ -1,7 +1,7 @@
 //! Read endpoints and routing for the embedded console.
 //!
 //! Reads never mutate workspace state. They either call the same library
-//! functions the TUI uses or run the CLI with a read-only subcommand and
+//! functions as the CLI or run the CLI with a read-only subcommand and
 //! `--json`; no action is dispatched from a GET.
 
 use std::collections::{BTreeMap, BTreeSet};

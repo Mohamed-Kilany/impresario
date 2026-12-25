@@ -269,8 +269,9 @@ impl JobStore {
     /// Replace `job.json`; failures are reported, never ignored.
     ///
     /// The record is written to a unique temporary file and renamed into place:
-    /// `jobs`, `wait` and the TUI poll `job.json` while the daemon updates it,
-    /// and an in-place rewrite would let them observe a truncated record.
+    /// `jobs`, `wait` and the web console poll `job.json` while the daemon
+    /// updates it, and an in-place rewrite would let them observe a truncated
+    /// record.
     pub fn write_record(&self, record: &JobRecord) -> Result<(), String> {
         let dir = self.dir(&record.id);
         std::fs::create_dir_all(&dir)

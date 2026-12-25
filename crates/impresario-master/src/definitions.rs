@@ -312,7 +312,7 @@ pub fn run_group(command: &GroupCommand, home: &Home, workspace_path: &Path) -> 
     }
 }
 
-/// One effective group row shared by `group list` and the TUI Groups screen.
+/// One effective group row shared by `group list` and the web console Groups screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DefinitionSource {
     Global,
@@ -429,95 +429,6 @@ pub(crate) fn group_rows(home: &Home, workspace_path: &Path) -> Result<Vec<Group
         });
     }
     Ok(rows)
-}
-
-/// One effective device definition plus the layer that won.
-#[derive(Debug, Clone)]
-pub(crate) struct DeviceEntry {
-    pub source: DefinitionSource,
-    pub device: DeviceConfig,
-}
-
-/// One effective app definition plus the layer that won.
-#[derive(Debug, Clone)]
-pub(crate) struct AppEntry {
-    pub source: DefinitionSource,
-    pub app: AppConfig,
-}
-
-/// Read both device layers and merge them by name (workspace wins). The TUI
-/// device form edits the winning layer, so a global-only device is editable
-/// instead of being mistaken for a missing one.
-pub(crate) fn device_entries(
-    home: &Home,
-    workspace_path: &Path,
-) -> Result<Vec<DeviceEntry>, String> {
-    let mut merged: Vec<DeviceEntry> = Vec::new();
-    if let Some(layer) = read_devices_layer(&home.devices_path())? {
-        merge_device_entries(&mut merged, layer, DefinitionSource::Global);
-    }
-    if let Some(layer) = read_devices_layer(workspace_path)? {
-        merge_device_entries(&mut merged, layer, DefinitionSource::Workspace);
-    }
-    Ok(merged)
-}
-
-fn merge_device_entries(
-    merged: &mut Vec<DeviceEntry>,
-    layer: DevicesConfig,
-    source: DefinitionSource,
-) {
-    for device in layer.devices {
-        let entry = DeviceEntry { source, device };
-        match merged
-            .iter_mut()
-            .find(|existing| existing.device.name == entry.device.name)
-        {
-            Some(existing) => *existing = entry,
-            None => merged.push(entry),
-        }
-    }
-}
-
-/// Read both apps layers and merge them by name (workspace wins).
-pub(crate) fn app_entries(home: &Home, workspace_path: &Path) -> Result<Vec<AppEntry>, String> {
-    let mut merged: Vec<AppEntry> = Vec::new();
-    if let Some(layer) = read_apps_layer(&home.apps_path())? {
-        merge_app_entries(&mut merged, layer, DefinitionSource::Global);
-    }
-    if let Some(layer) = read_apps_layer(workspace_path)? {
-        merge_app_entries(&mut merged, layer, DefinitionSource::Workspace);
-    }
-    Ok(merged)
-}
-
-fn merge_app_entries(merged: &mut Vec<AppEntry>, layer: AppsConfig, source: DefinitionSource) {
-    for app in layer.apps {
-        let entry = AppEntry { source, app };
-        match merged
-            .iter_mut()
-            .find(|existing| existing.app.name == entry.app.name)
-        {
-            Some(existing) => *existing = entry,
-            None => merged.push(entry),
-        }
-    }
-}
-
-fn read_apps_layer(path: &Path) -> Result<Option<AppsConfig>, String> {
-    let source = match std::fs::read_to_string(path) {
-        Ok(source) => source,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("cannot read {}: {error}", path.display())),
-    };
-    if source.trim().is_empty() {
-        return Ok(None);
-    }
-    let outcome = apps::parse_apps(&source, path);
-    match outcome.config {
-        Some(config) => Ok(Some(config)),
-        None => Err(render_diagnostics(&outcome.diagnostics)),
-    }
 }
 
 fn normalize_members(members: &[String]) -> Result<Vec<String>, String> {

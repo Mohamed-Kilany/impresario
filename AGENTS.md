@@ -14,9 +14,13 @@ the end of every task; do not append indefinitely.**
 - **CI is the only Rust gate.** Full local cargo builds/tests were stopped after
   host instability; see `docs/STATUS.md` "Known gaps and risks" item 7. Do not
   call a local build or test an acceptance. Reproduce the CI commands only when
-  useful and treat scoped local results as hints. CI also produces the Windows
-  CLI artifact and is the source of binaries used for device validation.
-- **Device validation uses CI artifacts**, not a local build:
+  useful and treat scoped local results as hints. PR CI runs a Windows+macOS
+  `cargo check` matrix (`platform-check`), not release builds; Windows release
+  binaries are built by `release.yml`, or on demand by dispatching `CI` with
+  `build_windows_artifact=true` for temporary debugging/device-validation
+  artifacts.
+- **Device validation uses CI artifacts**, not a local build: manually dispatch
+  `CI` with `build_windows_artifact=true` (or use a release workflow run) and
   `gh run download <run-id> -n impresario-windows-x64 -D target/device-setup/windows-<sha>`.
   Android agent validation must also use the run's `impresario-android-agent`
   APKs via `IMPRESARIO_ANDROID_AGENT_APK`,
@@ -156,10 +160,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 - `crates/impresario-core` — DSL scanner/parser/AST, config, validation, planner
   and the single source of truth for the platform support matrix. Update
   `docs/PARITY.md` when that matrix changes.
-- `crates/impresario-master` — the `impresario` binary: CLI/TUI, planner,
-  executor, reporters, LSP, MCP, web console, and the inspector server/API
-  (`src/inspector/`; SPA source in `spa/`, Vite-generated embedded assets in
-  `src/inspector/assets/`).
+- `crates/impresario-master` — the `impresario` binary: CLI, planner,
+  executor, reporters, LSP, MCP, embedded web console, persistent web
+  service/installer (`src/web_service.rs`, `src/install.rs`), and the inspector
+  server/API (`src/inspector/`; SPA source in `spa/`, Vite-generated embedded
+  assets in `src/inspector/assets/`).
 - `crates/impresario-locator`, `crates/impresario-inspector-core` — shared
   locator grammar/matcher/synthesis, snapshot conversion, pruning and scene
   resolution. `crates/impresario-core/src/scene_edit.rs` is the byte-preserving
@@ -197,7 +202,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-254). Track open non-inspector work by ID in
+  (current last id is I-258). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -227,8 +232,82 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-24)
+## Current state (last updated 2026-12-25)
 
+- **TUI removal, persistent web console, native installers and PR CI gate
+  cleanup (2026-12-25, I-255/I-256/I-257/I-258, CI green run `51791867325`,
+  release run `51793681279`):** removed the TUI sources,
+  snapshots, PTY test and `ratatui`/`crossterm`/`portable-pty` dependencies;
+  bare `impresario` now always prints the script-safe plain dashboard and
+  `--no-tui`/`--plain` remain compatibility no-ops. Existing CLI commands,
+  flags, JSON shapes, HTTP endpoints and action allowlist are unchanged. The
+  embedded console gained `#/workspaces` (list/add/use/remove/create skeleton),
+  `#/doctor` (existing `/api/doctor`), an empty-workspace skeleton form on
+  `#/start` and artifact "Open in new tab" support. Added `impresario
+  web-service start|stop|restart|status [--json]|logs|open|autostart
+  enable|disable|status`: detached existing `impresario web` server (Win32
+  handle-list-restricted spawn so piped callers are not held open on Windows),
+  state `$IMPRESARIO_HOME/service/web.json` after `/api/meta` health, log
+  `service/web.log`, preferred port 55555 with fallback 55556-55575,
+  idempotent when healthy, `open` starts if needed, and explicit-consent-only
+  per-user autostart hooks separate from the resident runner. Added `impresario
+  install --from DIR --port 55555 --autostart --no-start --no-launchers
+  --json` (home-layout payload copy preserving user config/keys, PATH,
+  stub-tests seeding, inventory warnings, launchers, service start) and
+  installed-home fallbacks for connector/Android APKs/Apple product sets
+  (`current` then `tvos`/`ios`; explicit `IMPRESARIO_APPLE_PRODUCTS` strict).
+  `packaging/windows/impresario.iss` plus release `windows-installer` job
+  builds `impresario-setup-windows-x64.exe` from the same-run Windows build,
+  same-SHA CI Android APKs/hook and same-run unsigned Apple products/TV stubs;
+  autostart task is unchecked, shortcuts run `web-service open`, uninstall
+  stops the service and removes the web autostart hook. Release `macos-installer`
+  and `linux-installer` jobs
+  stage the same payload through `packaging/unix/stage-payload.sh` and build
+  unsigned `impresario-setup-macos-universal.pkg` (`packaging/macos/build-pkg.sh`:
+  payload under `/usr/local/lib/impresario/payload`, `/usr/local/bin` wrappers,
+  `/Applications/Impresario Console.app`) and
+  `impresario-setup-linux-x64.deb` (`packaging/linux/build-deb.sh`: payload
+  under `/usr/lib/impresario/payload`, `/usr/bin` wrappers and
+  `impresario-console`, application-menu `.desktop`); each console launcher
+  runs the per-user `impresario install --from ... --no-launchers --no-start`
+  on first launch/version change (stamp `$IMPRESARIO_HOME/.package-version`),
+  then `web-service restart --open`, and later `web-service open`; autostart
+  stays opt-in. Every installer job stages one complete payload and builds both
+  its native installer and a full-payload generic zip (I-258): Windows
+  `impresario-windows-x64.zip` + `install.cmd`
+  (`packaging/windows/install-from-archive.cmd`), macOS/Linux zips +
+  `install.sh` (`packaging/unix/install-from-archive.sh`), all carrying the OS
+  CLI + connector, three Android APKs + hook AAR, tvOS/iOS Apple products,
+  webOS/Tizen stubs, fixtures and SDKs and running `impresario install --from
+  <archive-root>`. Host build jobs upload raw binaries (`impresario-windows-x64`,
+  `impresario-macos-universal-bin`, `impresario-linux-x64-bin`); the release
+  bundle and `SHA256SUMS.txt` include `.exe`/`.pkg`/`.deb` and all three
+  full-payload zips. PR CI no longer runs the Windows release-build artifact
+  job: a `platform-check` matrix on `windows-latest` and `macos-15` runs
+  `cargo check --locked -p impresario-master -p impresario-connector` for
+  platform-cfg compile coverage, and `workflow_dispatch` with
+  `build_windows_artifact=true` runs a manual `windows-artifact` job for
+  temporary debugging/device-validation artifacts (`impresario-windows-x64`).
+  PR CI run `51791867325` at `9d49cf2` passed all jobs and `all checks`
+  (platform check Windows 2m50s, macOS 2m59s; manual Windows artifact skipped),
+  and `6be357e` passed run `51790465502` (all jobs, including the prior 10m22s
+  Windows release build). Manual release workflow run `51793681279` at
+  `9d49cf2` completed green after the user reran the cancelled Apple job (all
+  jobs including Windows/Linux/macOS installers and `Bundle release assets`);
+  downloaded native installers under `target/release-validation/51793681279/`
+  were inspected (`dpkg-deb -c`, macOS pkg `Payload` listing; Windows staging
+  required all payload files) and confirmed CLI + connector + all agents; the
+  audit found that run's generic zips still had only host binaries, fixed by
+  I-258 (follow-up release run evidence in `docs/STATUS.md`). Local hints only
+  (Windows) and CI is the gate; `tests/web_cli.rs` no longer prints response
+  bodies in panic diagnostics (CodeQL alert #42 fix; local 3/3 passed). No
+  clean-VM installer execution,
+  Gatekeeper/desktop-menu, taskbar pinning or logon-autostart live validation
+  is claimed (`T2-R4` deferred). Docs updated across `docs/CLI.md`,
+  `docs/WEB.md`, `README.md`, `IMPRESARIO.md`, `docs/CONFIG.md`,
+  `docs/THIRD_PARTY.md`, `docs/DEVICES.md`, `docs/SCHEDULING.md`,
+  `docs/PROBES.md`, `docs/MCP.md`, `docs/STATUS.md` and `docs/DECISIONS.md`
+  (I-255/I-256/I-257/I-258).
 - **Live device revalidation and Apple profile renewal (2026-12-24, master CI
   `51412319009` at `af8f06f`, no local build):** devices network returned;
   iPhone `192.168.93.21` is unavailable (ping failed), while Apple TV, Tizen,

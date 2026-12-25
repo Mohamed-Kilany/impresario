@@ -2,9 +2,11 @@
 
 const ROUTES = [
   ['start', 'Start'],
+  ['workspaces', 'Workspaces'],
   ['onboarding', 'Setup'],
   ['apple', 'Apple'],
   ['tizen', 'Tizen'],
+  ['doctor', 'Doctor'],
   ['runs', 'Runs'],
   ['tests', 'Tests'],
   ['coverage', 'Coverage'],
@@ -80,6 +82,7 @@ applyTheme(storedTheme());
 
 const ICONS = {
   start: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 5.5v13l10-6.5-10-6.5Z"/></svg>',
+  workspaces: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M3 11h18"/></svg>',
   runs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>',
   tests: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v6l-5 8.5A2 2 0 0 0 6.7 21h10.6a2 2 0 0 0 1.7-3.5L14 9V3"/><path d="M7.5 15h9"/></svg>',
   coverage: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>',
@@ -94,6 +97,7 @@ const ICONS = {
   onboarding: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h13M4 12h9M4 18h11"/><circle cx="19" cy="6" r="2"/><path d="m17.5 16 1.5 1.5 3-3.5"/></svg>',
   apple: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l2 2M14 9l2 2"/></svg>',
   tizen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="9" r="5"/><path d="m9 13-1 8 4-2 4 2-1-8"/></svg>',
+  doctor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6v4h4v6a7 7 0 0 1-14 0V7h4V3Z"/><path d="M12 11v6M9 14h6"/></svg>',
 };
 
 function layerScope(source) {
@@ -501,7 +505,9 @@ async function screenStart() {
   runForm.addEventListener('submit', (event) => event.preventDefault());
 
   const nextSteps = h('div', { class: 'stack small' },
+    h('a', { href: '#/workspaces', text: 'Manage workspaces and create a skeleton →' }),
     h('a', { href: '#/onboarding', text: 'Set up devices, Apple and Tizen signing →' }),
+    h('a', { href: '#/doctor', text: 'Check platform tools and findings with Doctor →' }),
     h('a', { href: '#/tests', text: 'Edit tests and run one play →' }),
     h('a', { href: '#/probe', text: 'Probe a device and inspect evidence →' }),
     h('a', { href: '#/resident', text: 'Schedule unattended runs and watch for failures →' }),
@@ -515,7 +521,7 @@ async function screenStart() {
   main.appendChild(h('div', { class: 'grid two stretch' },
     h('section', { class: 'card' },
       h('h3', { text: 'First-run checklist' }),
-      h('p', { class: 'muted small', text: 'Every step calls the same CLI the TUI uses.' }),
+      h('p', { class: 'muted small', text: 'Every step calls the same CLI as the terminal.' }),
       checklist,
     ),
     h('section', { class: 'card' },
@@ -530,12 +536,140 @@ async function screenStart() {
       h('pre', { class: 'output', text: overview.validation.errors.join('\n') }),
     ));
   }
+  const workspaceEmpty = !overview.project
+    && overview.counts.scenes === 0
+    && overview.counts.theatres === 0
+    && overview.counts.plays === 0;
+  if (workspaceEmpty) {
+    const skeleton = workspaceSkeletonForm(async () => {
+      await loadMeta();
+      await loadWorkspaces();
+      await route();
+    });
+    main.appendChild(h('section', { class: 'card' },
+      h('h3', { text: 'Create the workspace skeleton' }),
+      h('p', { class: 'muted small', text: 'No workspace config was found yet. Create impresario.config, plays/, scenes/, theatres/ and an optional example play, or manage workspaces from the Workspaces screen.' }),
+      skeleton.form,
+      skeleton.output,
+    ));
+  }
   main.appendChild(h('div', { class: 'grid two stretch' },
     h('section', { class: 'card' }, h('h3', { text: 'Console' }), consolePanel,
       h('p', { class: 'console-hint', text: 'CLI output from the actions on this screen appears here.' })),
     h('section', { class: 'card' }, h('h3', { text: 'Next steps' }), nextSteps,
       h('p', { class: 'muted small', text: `Jobs: ${overview.jobs.running} running, ${overview.jobs.passed} passed, ${overview.jobs.failed} failed.` }),
       h('p', { class: 'muted small', text: overview.resident && overview.resident.running ? 'Resident runner is running.' : 'Resident runner is stopped.' }),
+    ),
+  ));
+}
+
+// ---------------------------------------------------------------------------
+// Workspaces
+// ---------------------------------------------------------------------------
+
+function workspaceSkeletonForm(onDone) {
+  const path = h('input', { placeholder: 'Absolute path (blank = current workspace)', autocomplete: 'off' });
+  const example = h('input', { type: 'checkbox', checked: true });
+  const force = h('input', { type: 'checkbox' });
+  const output = outputPanel();
+  const form = h('form', { class: 'row' },
+    field('Path', path, 'Default: the active workspace. Parent directories are created.'),
+    h('label', { class: 'row' }, example, h('span', { class: 'small', text: 'Include example scenes and play' })),
+    h('label', { class: 'row' }, force, h('span', { class: 'small', text: 'Overwrite existing files' })),
+    button('Create workspace', async (event) => {
+      event.preventDefault();
+      const body = { example: example.checked };
+      if (path.value.trim()) body.path = path.value.trim();
+      if (force.checked) body.force = true;
+      const data = await act('workspace_new', body, output).catch(() => null);
+      if (data && data.passed) {
+        toast('Workspace created', 'ok');
+        if (onDone) await onDone();
+        else {
+          await loadMeta();
+          await loadWorkspaces();
+          await route();
+        }
+      }
+    }, ''),
+  );
+  form.addEventListener('submit', (event) => event.preventDefault());
+  return { form, output };
+}
+
+async function screenWorkspaces() {
+  const main = $('#app');
+  const data = await getJSON('/api/workspaces');
+  const output = outputPanel();
+  const refresh = async () => {
+    await loadMeta();
+    await loadWorkspaces();
+    await route();
+  };
+  const table = h('table', {},
+    h('thead', {}, h('tr', {},
+      h('th', { text: 'Workspace' }), h('th', { text: 'Path' }), h('th', { text: 'Status' }), h('th', { text: '' }),
+    )),
+    h('tbody', {}),
+  );
+  const body = table.querySelector('tbody');
+  const entries = data.workspaces || [];
+  if (entries.length === 0) body.appendChild(h('tr', {}, h('td', { colspan: '4', class: 'empty', text: 'No workspaces recorded yet.' })));
+  for (const workspace of entries) {
+    body.appendChild(h('tr', {},
+      h('td', { text: workspace.name || workspace.path }),
+      h('td', { class: 'mono small wrap', text: workspace.path }),
+      h('td', { class: 'small' }, h('div', { class: 'row' },
+        workspace.active ? pill('active', 'ok') : pill('remembered', 'info'),
+        workspace.exists ? pill('exists', 'ok') : pill('missing', 'bad'),
+      )),
+      h('td', {}, h('div', { class: 'row' },
+        button('Use', async () => {
+          const result = await act('workspace_use', { path: workspace.path }, output).catch(() => null);
+          if (result && result.passed) await refresh();
+        }, 'ghost small', { disabled: workspace.active }),
+        button('Remove', async () => {
+          if (!confirm(`Forget workspace ${workspace.path}? Files on disk are kept.`)) return;
+          const result = await act('workspace_remove', { path: workspace.path }, output).catch(() => null);
+          if (result && result.passed) await refresh();
+        }, 'danger small', { disabled: workspace.active }),
+      )),
+    ));
+  }
+
+  const addPath = h('input', { placeholder: 'Absolute path (blank = active workspace)', autocomplete: 'off' });
+  const addForm = h('form', { class: 'row' },
+    field('Path', addPath),
+    button('Add workspace', async (event) => {
+      event.preventDefault();
+      const body = {};
+      if (addPath.value.trim()) body.path = addPath.value.trim();
+      const result = await act('workspace_add', body, output).catch(() => null);
+      if (result && result.passed) await refresh();
+    }, ''),
+  );
+  addForm.addEventListener('submit', (event) => event.preventDefault());
+
+  const skeleton = workspaceSkeletonForm(refresh);
+
+  main.appendChild(screenHead('Workspaces', 'Switch the active workspace, remember paths and create a skeleton', [
+    pill(`${entries.length} workspace(s)`, 'info'),
+  ]));
+  main.appendChild(h('section', { class: 'card' },
+    h('h3', { text: 'Remembered workspaces' }),
+    h('p', { class: 'muted small', text: `Active: ${data.active || ''}` }),
+    h('div', { class: 'table-wrap' }, table),
+    output,
+  ));
+  main.appendChild(h('div', { class: 'grid two stretch' },
+    h('section', { class: 'card' },
+      h('h3', { text: 'Add workspace' }),
+      addForm,
+    ),
+    h('section', { class: 'card' },
+      h('h3', { text: 'Create workspace skeleton' }),
+      skeleton.form,
+      skeleton.output,
     ),
   ));
 }
@@ -729,9 +863,23 @@ function renderArtifactList(target, artifacts, onOpen) {
 
 function renderArtifact(target, artifact) {
   const holder = h('div', { class: 'stack' });
+  const open = button('Open in new tab', () => {
+    let blob;
+    if (artifact.encoding === 'text') {
+      blob = new Blob([artifact.text || ''], { type: artifact.mime || 'text/plain;charset=utf-8' });
+    } else {
+      const binary = atob(artifact.text || '');
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+      blob = new Blob([bytes], { type: artifact.mime || 'application/octet-stream' });
+    }
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener');
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }, 'ghost small');
   holder.appendChild(h('div', { class: 'row between' },
     h('strong', { class: 'mono', text: artifact.name }),
-    h('span', { class: 'tiny muted', text: `${fmtBytes(artifact.size)} · ${artifact.encoding}` }),
+    h('div', { class: 'row' }, open, h('span', { class: 'tiny muted', text: `${fmtBytes(artifact.size)} · ${artifact.encoding}` })),
   ));
   if (artifact.encoding === 'text') {
     holder.appendChild(h('pre', { class: 'output', text: artifact.text }));
@@ -2685,14 +2833,103 @@ function showDialog(content) {
 }
 
 // ---------------------------------------------------------------------------
+// Doctor
+// ---------------------------------------------------------------------------
+
+async function screenDoctor() {
+  const main = $('#app');
+  const data = await getJSON('/api/doctor');
+  const report = data.report && typeof data.report === 'object' ? data.report : {};
+  const platforms = report.platforms || [];
+  const tools = report.tools || [];
+  const platformTable = h('table', {},
+    h('thead', {}, h('tr', {},
+      h('th', { text: 'Platform' }), h('th', { text: 'Status' }), h('th', { text: 'Rung' }),
+      h('th', { text: 'Found' }), h('th', { text: 'Needed' }), h('th', { text: 'Fixes' }),
+    )),
+    h('tbody', {}),
+  );
+  const platformBody = platformTable.querySelector('tbody');
+  for (const platform of platforms) {
+    const items = (values) => h('div', { class: 'stack small' },
+      ...(values || []).map((value) => h('span', { class: 'wrap', text: value })));
+    platformBody.appendChild(h('tr', {},
+      h('td', { class: 'mono small', text: platform.platform || '' }),
+      h('td', {}, pill(platform.status || 'unknown', statusKind(platform.status))),
+      h('td', { class: 'small wrap', text: platform.rung || '-' }),
+      h('td', {}, items(platform.found)),
+      h('td', {}, items(platform.needed)),
+      h('td', {}, items(platform.fixes)),
+    ));
+  }
+  if (platforms.length === 0) {
+    platformBody.appendChild(h('tr', {}, h('td', { colspan: '6', class: 'empty', text: 'No platform findings returned.' })));
+  }
+
+  const toolTable = h('table', {},
+    h('thead', {}, h('tr', {},
+      h('th', { text: 'Tool' }), h('th', { text: 'Status' }), h('th', { text: 'Detail' }), h('th', { text: 'Fix' }),
+    )),
+    h('tbody', {}),
+  );
+  const toolBody = toolTable.querySelector('tbody');
+  for (const tool of tools) {
+    toolBody.appendChild(h('tr', {},
+      h('td', { class: 'mono small', text: tool.name || '' }),
+      h('td', {}, pill(tool.status || 'unknown', statusKind(tool.status))),
+      h('td', { class: 'small wrap', text: tool.detail || '-' }),
+      h('td', { class: 'small wrap', text: tool.fix || '-' }),
+    ));
+  }
+  if (tools.length === 0) {
+    toolBody.appendChild(h('tr', {}, h('td', { colspan: '4', class: 'empty', text: 'No tool findings returned.' })));
+  }
+
+  const errors = [...(report.config_errors || []), ...(report.device_errors || [])];
+  main.appendChild(screenHead('Doctor', 'Platform readiness, tools and concrete fixes', [
+    pill(`exit ${data.exit_code}`, data.exit_code === 0 ? 'ok' : 'bad'),
+    pill(report.ok ? 'ready' : 'needs attention', report.ok ? 'ok' : 'warn'),
+    button('Re-run doctor', () => route(), 'ghost small'),
+  ]));
+  if (errors.length) {
+    main.appendChild(h('section', { class: 'card' },
+      h('h3', { text: 'Configuration errors' }),
+      h('pre', { class: 'output', text: errors.join('\n') }),
+    ));
+  }
+  if (!report.platforms && !report.tools && data.stdout) {
+    main.appendChild(h('section', { class: 'card' },
+      h('h3', { text: 'Doctor output' }),
+      h('pre', { class: 'output', text: data.stdout }),
+    ));
+  }
+  if (data.stderr) {
+    main.appendChild(h('section', { class: 'card' },
+      h('h3', { text: 'Diagnostics' }),
+      h('pre', { class: 'output', text: data.stderr }),
+    ));
+  }
+  main.appendChild(h('section', { class: 'card' },
+    h('h3', { text: 'Platforms' }),
+    h('div', { class: 'table-wrap' }, platformTable),
+  ));
+  main.appendChild(h('section', { class: 'card' },
+    h('h3', { text: 'Tools' }),
+    h('div', { class: 'table-wrap' }, toolTable),
+  ));
+}
+
+// ---------------------------------------------------------------------------
 // Router table
 // ---------------------------------------------------------------------------
 
 const SCREENS = {
   start: screenStart,
+  workspaces: screenWorkspaces,
   onboarding: screenOnboarding,
   apple: screenApple,
   tizen: screenTizen,
+  doctor: screenDoctor,
   runs: screenRuns,
   tests: screenTests,
   coverage: screenCoverage,

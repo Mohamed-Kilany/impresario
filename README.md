@@ -50,18 +50,33 @@ target* (or next to it) instead of shelling out taps from the host.
   `inspector_*`) and `impresario://` resources, speaking both the current
   stateless protocol revision and the legacy `initialize` handshake. See
   `docs/MCP.md`.
-- **TUI, background jobs, resident runner.** `impresario` starts a landing-first
-  TUI when both stdin and stdout are terminals (otherwise a plain dashboard).
-  `run --detach` hands work to a per-user daemon; `jobs`, `attach`, `logs`,
-  `stop`, `rm`, `report` and `wait` work from any shell; device leases prevent
-  concurrent jobs on one device; schedules, watchers, notifications and
-  profiles are managed by `service`, `schedule`, `watch` and `profile`. See
-  `docs/CLI.md` and `docs/SCHEDULING.md`.
-- **Embedded web console.** `impresario web` serves a guided browser console
-  on a dedicated loopback port with the same workspace, runs, tests, coverage,
-  probes, devices, apps, config, resident and docs screens. Its assets are
+- **Web console, persistent service, installer.** The interactive UI is the
+  embedded browser console (`impresario web`), with Workspaces, Setup, Apple,
+  Tizen, Doctor, Runs, Tests, Coverage, Probe, Groups, Devices, Apps, Config,
+  Resident, Docs and API screens. The bare `impresario` command is always the
+  script-safe plain dashboard (`--no-tui`/`--plain` remain accepted
+  compatibility flags). `impresario web-service` runs the console in a
+  detached background process on preferred port 55555 (falling back through
+  55575), writes state under `~/.impresario/service/web.json` and installs
+  logon autostart only on explicit consent. `impresario install` integrates an
+  unpacked master/connector/agents/stubs payload under `~/.impresario`, updates
+  PATH, creates launchers and starts the service; releases also ship unsigned
+  native installers for all three hosts: `impresario-setup-windows-x64.exe`
+  (Inno Setup, per-user, opt-in autostart), `impresario-setup-macos-universal.pkg`
+  (unsigned universal package with `Impresario Console.app`) and
+  `impresario-setup-linux-x64.deb` (unsigned amd64 package with an application
+  menu entry). The macOS/Linux installers run the per-user `impresario install`
+  flow on first launch, and every OS also ships a full-payload generic zip
+  (OS CLI + connector, all Android/Apple agents, TV stubs and SDKs) with
+  `install.sh` on macOS/Linux and `install.cmd` on Windows. Its assets are
   compiled into the binary and mutations spawn the CLI, so validation and
-  redaction stay single-sourced. See `docs/WEB.md`.
+  redaction stay single-sourced. See `docs/WEB.md` and `docs/CLI.md`.
+- **Background jobs and resident runner.** `run --detach` hands work to a
+  per-user daemon; `jobs`, `attach`, `logs`, `stop`, `rm`, `report` and `wait`
+  work from any shell; device leases prevent concurrent jobs on one device;
+  schedules, watchers, notifications and profiles are managed by `service`,
+  `schedule`, `watch` and `profile`. See `docs/CLI.md` and
+  `docs/SCHEDULING.md`.
 - **Reports you can file.** Console tree, JUnit XML, `report.json` and a
   self-contained HTML report (screenshots inlined). Secrets are redacted from
   every artifact and `unverifiable` results are carried through.
@@ -79,7 +94,7 @@ target* (or next to it) instead of shelling out taps from the host.
 | `crates/impresario-apple-auth` | Apple ID GrandSlam login/2FA, encrypted session store, remote anisette v3 state, developer teams/App IDs/profiles, App Store Connect API keys |
 | `crates/impresario-apple-device` | pure-Rust Apple pairing/RSD, DDI, signing, AFC/InstallationProxy install and direct-RSD XCUITest launch |
 | `crates/impresario-language` / `impresario-language-wasm` | shared editor service (diagnostics, completion, navigation, formatting, refactoring) and its WASM binding |
-| `crates/impresario-master` | the `impresario` binary: CLI/TUI, planner, executor, reporters, LSP, MCP, web console, inspector server; inspector SPA source in `spa/`, Vite-built assets in `src/inspector/assets/` |
+| `crates/impresario-master` | the `impresario` binary: CLI, embedded web console and persistent web service/installer, planner, executor, reporters, LSP, MCP, inspector server; inspector SPA source in `spa/`, Vite-built assets in `src/inspector/assets/` |
 | `agents/android` | Kotlin agents/drivers: `:agent`, `:agent-instrumentation`, `:agent-core`, `:driver-uiautomator`, `:agent-target-stub`, `:impresario-hook` |
 | `agents/apple` | Swift package: `AgentCore`/`ImpresarioWire`/`AgentService`, `ImpresarioHook`, plus Xcode-only host/stub/XCUITest targets built unsigned by `Apple Xcode` |
 | `sdk/flutter/impresario_flutter` | opt-in Flutter package: `Impresario.ensureSemantics()`, `ImpresarioTag`, loopback bridge, widget enrichment and example |
@@ -121,11 +136,44 @@ target* (or next to it) instead of shelling out taps from the host.
 
 ### 1. Install the CLI
 
+Release bundles include unsigned native installers for every desktop host:
+
+- **Windows:** `impresario-setup-windows-x64.exe` (built by the `Release
+  artifacts` workflow with Inno Setup). Double-clicking it installs the master,
+  connector, Android/tvOS/iOS agents, TV/web stubs and launchers under
+  `%USERPROFILE%\.impresario`, adds `bin\` to the user PATH, starts the
+  persistent web console on port 55555 (falling back when busy), and offers an
+  **unchecked** logon-autostart task.
+- **macOS:** `impresario-setup-macos-universal.pkg` (unsigned universal
+  package). It installs the payload under `/usr/local/lib/impresario` and
+  `Impresario Console.app` in Applications; the first launch of the app
+  performs the per-user install under `~/.impresario` and opens the persistent
+  console.
+- **Linux:** `impresario-setup-linux-x64.deb` (unsigned amd64 package built on
+  Ubuntu 24.04, glibc 2.39+). It provides `impresario`, an application-menu
+  entry and the same first-launch per-user integration and persistent console.
+
+The generic zips (`impresario-windows-x64.zip`,
+`impresario-macos-universal.zip`, `impresario-linux-x64.zip`) carry the same
+complete home-layout payload as the native installers — host CLI and connector,
+Android agent APKs/hook, tvOS/iOS Apple products, webOS/Tizen TV stubs,
+fixtures and SDKs. On macOS/Linux run `./install.sh`; on Windows run
+`install.cmd` (both call `impresario install --from` for a non-root per-user
+install). Every platform's launchers call `impresario web-service open`, and
+logon autostart is only installed after explicit consent (`--autostart`,
+`web-service autostart enable` or the Windows installer checkbox). See
+`docs/CLI.md` for the installers and `web-service` reference. From a checkout:
+
 ```sh
 cargo install --path crates/impresario-master --locked
 # needed for live web/webOS/Tizen CDP runs (not for dry runs):
 cargo install --path crates/impresario-connector --locked
 ```
+
+Unpacked archives and other platforms can integrate a home-layout payload with
+`impresario install --from <payload-dir>`; `impresario web` starts the embedded
+console in the foreground, or `impresario web-service start` runs it in the
+background.
 
 ### 2. Create and validate a workspace
 
@@ -279,8 +327,8 @@ cargo build --locked -p impresario-master -p impresario-connector --release
 | `docs/FLUTTER.md` | Flutter Layer A/B, package usage, widget enrichment, visual fallback and limits |
 | `docs/LSP.md` | language server features, settings, editor setup |
 | `docs/MCP.md` | MCP tools, resources, per-client wiring and security |
-| `docs/WEB.md` | embedded web console: guided flow, screens, JSON API, action catalogue, security model |
-| `docs/CLI.md` | CLI/TUI screens and keys, jobs/daemon, leases, profiles, resident runner, test explorer, acceptance checklist |
+| `docs/WEB.md` | embedded web console: guided flow, screens (including Workspaces and Doctor), JSON API, action catalogue, security model |
+| `docs/CLI.md` | CLI commands, web console/service and installer, jobs/daemon, leases, profiles, resident runner, test explorer, acceptance checklist |
 | `docs/CONFIG.md` | generated configuration keys and layered file precedence |
 | `docs/SCHEDULING.md` | schedules, watchers, notifications, resident delivery and limits |
 | `docs/SIGNING.md` | webOS IPK, Tizen WGT/profile signing and Apple signing runbook |

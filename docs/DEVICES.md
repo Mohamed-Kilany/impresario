@@ -81,10 +81,10 @@ impresario group remove screens --workspace
 `group` writes the global layer unless `--workspace` is given. Each edit
 preserves comments and ordering, then re-validates the merged layers, so a
 cross-layer reference cannot be broken by removing or replacing a group. In the
-TUI, the Groups screen (`/groups`) lists the effective groups with their
-winning layer and resolved devices; `a` adds, `Enter`/`e` edits members,
-`x`/Delete removes and `r` reloads. Renaming is not supported because it would
-need to rewrite references in both layers.
+web console (`#/groups`), the Groups screen lists the effective groups with
+their winning layer and resolved devices and can set/remove groups through the
+same validated CLI actions. Renaming is not supported because it would need to
+rewrite references in both layers.
 
 Transport, protocol ports, pairing, signing and credential references are
 derived during planning; the optional Android `port` is the one file-level

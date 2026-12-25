@@ -1,12 +1,13 @@
 # Web console
 
-`impresario web` serves a browser console on a dedicated port. It is the third
-front end of the same binary, next to the CLI and the TUI, and it follows the
-same rule: **the console is a client of the CLI**. Reads call the shared
-library functions or the CLI's JSON output; every mutation spawns the current
-`impresario` executable with the workspace, config and devices flags the TUI
-uses. Validation, exit codes, diagnostics, redaction, device leases and
-resident locks therefore have exactly one implementation (I-192).
+`impresario web` serves a browser console on a dedicated port. It is the
+interactive front end of the same binary alongside the scriptable CLI and it
+follows the same rule: **the console is a client of the CLI**. Reads call the
+shared library functions or the CLI's JSON output; every mutation spawns the
+current `impresario` executable with the resolved workspace, config and devices
+flags. Validation, exit codes, diagnostics, redaction, device leases and
+resident locks therefore have exactly one implementation (I-192). The former
+terminal UI was removed in I-255; its interactive screens live here.
 
 Everything the console needs — the single-page app, stylesheet, script and
 favicon — is compiled into the binary. There is no npm, no CDN, no external
@@ -35,6 +36,21 @@ remote mode has no TLS and no authentication (see **Security model**).
 
 `impresario web` exits with the usual codes: `2` for an invalid bind address or
 a missing `--allow-remote`, `3` when the port cannot be bound.
+
+For the installed desktop flow, `impresario web-service start` runs the same
+server in a detached child on preferred port **55555** (falling back through
+`55555..=55575` when busy), records `$IMPRESARIO_HOME/service/web.json` after
+the `/api/meta` health check, logs to `service/web.log`, and never installs
+logon autostart unless `--autostart` or `web-service autostart enable` is
+explicitly requested. `impresario install` integrates the unpacked agents/stubs
+payload under `$IMPRESARIO_HOME`, updates PATH, creates launchers and starts
+this service. The release installers (Windows `.exe`, macOS `.pkg`, Linux
+`.deb`) and the full-payload generic zip launchers (`install.cmd` on Windows,
+`install.sh` on macOS/Linux) all use this same install flow with the host CLI
+and connector plus every Android/Apple agent and TV stub, starting the service
+on port 55555 (falling back when busy) and creating launchers that call
+`web-service open`. See `docs/CLI.md` for the full service, installer and
+payload reference.
 
 ## Interface
 
@@ -114,11 +130,13 @@ secrets or session contents are returned or stored in action history.
 
 | Route | What it shows |
 |---|---|
-| `#/start` | First-run checklist, quick run, console output, next steps |
+| `#/start` | First-run checklist, workspace skeleton creation when empty, quick run, console output, next steps |
+| `#/workspaces` | Active and remembered workspaces, add/use/remove, create a skeleton with example scenes/play |
 | `#/onboarding` | Guided device setup: checklist, POST `device_discover`, add/edit with optional Android ADB port, webOS passphrase save/clear state, platform guides |
 | `#/apple` | Guided Apple setup: account status, pairings, signing sets, product sets, DDI builds, terminal handoffs and confirm-gated account logout |
 | `#/tizen` | Guided Tizen setup: imported Samsung signing profiles, expiry status, path-only PKCS#12 import and confirm-gated profile removal |
-| `#/runs` | Supervisor jobs and report directories, with log, events, report and artifacts |
+| `#/doctor` | Platform readiness, discovered tools, configuration/device errors and concrete fixes from `/api/doctor` |
+| `#/runs` | Supervisor jobs and report directories, with log, events, report and artifacts (including Open in new tab) |
 | `#/tests` | Scene/theatre/play tree, source editor, save + validate, grep, create file |
 | `#/coverage` | Stage coverage matrix and configured devices missing an implementation |
 | `#/probe` | Plan-time probe support per device and one live `showing`/`player`/`drm` probe with evidence |
@@ -141,9 +159,13 @@ Group, device and app rows show their source layer. Set, edit, rename and
 remove actions send that layer explicitly, so changing a global definition
 does not silently create a workspace shadow copy.
 
-The TUI's home/editor scope is the equivalent browse-and-edit surface. The web
-console adds the same browse, edit, validate, run and evidence loop through the
-browser, and both remain CLI clients with no duplicated validation.
+The Workspaces screen is the landing/workspace-switching surface: it lists the
+active and remembered paths, switches with `workspace_use`, remembers paths
+with `workspace_add`, removes non-active paths with `workspace_remove`, and
+creates a workspace skeleton with `workspace_new` (with example scenes and play
+by default). The Start screen offers the same skeleton form when the active
+workspace has no config or DSL files yet. Every screen remains a CLI client
+with no duplicated validation.
 
 ## Architecture
 
@@ -161,9 +183,11 @@ browser ──HTTP──> impresario web (this process)
   The HTTP layer never accepts a command string, and a value beginning with
   `-` is rejected so an action cannot smuggle an extra flag into the child
   process.
-- **Same environment as the TUI.** Children receive `--workspace`, `--config`,
+- **Same environment as the CLI.** Children receive `--workspace`, `--config`,
   `--devices-config`, `--no-tui`, `--plain`, `--no-color` and
-  `IMPRESARIO_NO_PATH_INSTALL=1`; on Windows they run with `CREATE_NO_WINDOW`.
+  `IMPRESARIO_NO_PATH_INSTALL=1`; `--no-tui`/`--plain` are accepted
+  compatibility flags (the plain CLI path is always used). On Windows children
+  run with `CREATE_NO_WINDOW`.
 - **Active workspace is mutable.** `workspace_use` and `workspace_new` switch
   the console's base only after the child exits 0. Relative paths in later
   requests resolve against the new base.
@@ -405,8 +429,8 @@ available. Both expose the same workspace and the same CLI-backed operations.
 - No live push channel: screens refresh on navigation or the Refresh button.
   Jobs are followed by re-reading the log and event files.
 - Action history is in memory and disappears with the process.
-- The web console does not replace the TUI's full keyboard workflow, the LSP,
-  or the MCP server; it is a browser view over the same CLI.
+- The web console is the interactive UI; it does not replace the LSP or the
+  MCP server and remains a browser view over the same CLI.
 - Hardware evidence still requires reachable devices. The console reports
   `unverifiable` exactly as the CLI does and never turns missing evidence into
   a pass.

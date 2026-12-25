@@ -306,7 +306,7 @@ pub const SETTINGS: &[SettingDef] = &[
         kind: Kind::Text { max: 40 },
         default: "auto",
         scope: Scope::Both,
-        doc: "TUI color theme (`auto`, `dark`, `light` or a theme name).",
+        doc: "Legacy UI color theme (`auto`, `dark`, `light` or a theme name); accepted for compatibility.",
     },
     SettingDef {
         key: "ui.history_size",
@@ -316,7 +316,7 @@ pub const SETTINGS: &[SettingDef] = &[
         },
         default: "1000",
         scope: Scope::Both,
-        doc: "Number of interactive prompt entries kept.",
+        doc: "Legacy interactive prompt history size; accepted for compatibility.",
     },
 ];
 

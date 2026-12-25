@@ -588,8 +588,8 @@ fn input_json(shared: &Shared, body: &Value) -> Result<Value, ApiError> {
             .and_then(Value::as_str)
             .map(parse_direction)
             .transpose()?
-            .map_or_else(
-                || pb::Direction::Unspecified,
+            .map_or(
+                pb::Direction::Unspecified,
                 impresario_clients::convert::direction_to_proto,
             )
     } else {
