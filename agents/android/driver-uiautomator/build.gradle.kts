@@ -34,7 +34,9 @@ dependencies {
             )
         }
     }
-    implementation("androidx.test.uiautomator:uiautomator:2.4.1")
+    // `api`: `UiDevice` appears in `UiAutomatorDriver`'s public constructor
+    // default argument, so consumers need it on their compile classpath.
+    api("androidx.test.uiautomator:uiautomator:2.4.1")
     // `SelectorStrategy` is a generated proto enum: its supertype
     // `com.google.protobuf.ProtocolMessageEnum` must be on this compile
     // classpath as well (agent-core keeps it `implementation`-scoped).

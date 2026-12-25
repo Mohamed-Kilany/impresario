@@ -65,16 +65,26 @@ impl ServerCertVerifier for NoServerNameVerification {
 }
 
 pub fn create_client_config(pairing_file: &PairingFile) -> Result<ClientConfig, IdeviceError> {
+    crate::ensure_default_crypto_provider();
+    let provider = rustls::crypto::CryptoProvider::get_default()
+        .expect("default rustls crypto provider was just installed")
+        .clone();
+
     let mut root_store = rustls::RootCertStore::empty();
     root_store.add(pairing_file.root_certificate.clone())?;
     let private_key = PrivateKeyDer::from_pem_slice(&pairing_file.host_private_key)?;
 
-    let mut config = ClientConfig::builder()
+    let mut config = ClientConfig::builder_with_provider(provider.clone())
+        .with_safe_default_protocol_versions()?
         .with_root_certificates(root_store.clone())
         .with_client_auth_cert(vec![pairing_file.host_certificate.clone()], private_key)
         .unwrap();
 
-    let inner = rustls::client::WebPkiServerVerifier::builder(Arc::new(root_store)).build()?;
+    let inner = rustls::client::WebPkiServerVerifier::builder_with_provider(
+        Arc::new(root_store),
+        provider,
+    )
+    .build()?;
     let verifier = Arc::new(NoServerNameVerification::new(inner));
     config.dangerous().set_certificate_verifier(verifier);
 

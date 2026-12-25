@@ -76,7 +76,7 @@ class CommandExecutor(
             Command.BodyCase.SYSTEM_CONTROL -> systemControl(command.systemControl)
             Command.BodyCase.CANCEL ->
                 throw AgentException.protocol("cancel commands are handled by the session runner")
-            Command.BodyCase.BODY_NOT_SET ->
+            null, Command.BodyCase.BODY_NOT_SET ->
                 throw AgentException.unsupportedAction("the command has no body")
         }
     }

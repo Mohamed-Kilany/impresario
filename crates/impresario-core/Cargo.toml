@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+authors.workspace = true
 
 [dependencies]
 serde.workspace = true
@@ -13,7 +14,6 @@ yaml-edit.workspace = true
 thiserror.workspace = true
 miette.workspace = true
 winnow.workspace = true
-regex.workspace = true
 unicode-width.workspace = true
 url.workspace = true
 chrono.workspace = true

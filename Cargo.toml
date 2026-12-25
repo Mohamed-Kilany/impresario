@@ -33,7 +33,6 @@ async-trait = "0.1.89"
 prost = "0.14.4"
 tonic = { version = "0.14.6", features = ["transport"] }
 tonic-prost = "0.14.6"
-prost-build = "0.14.4"
 tonic-prost-build = "0.14.6"
 protoc-bin-vendored = "3.3.0"
 
@@ -132,7 +131,6 @@ notify-debouncer-full = "0.8.0"
 
 # misc
 glob = "0.3.3"
-bytes = "1.12.1"
 tempfile = "3.27.0"
 
 # optional CDP backend

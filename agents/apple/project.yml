@@ -81,6 +81,11 @@ targets:
         CFBundleDisplayName: Impresario Agent
         UILaunchScreen: {}
         UIRequiredDeviceCapabilities: [arm64]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         # The XCUITest process binds the agent port; the host app shows the
         # permission prompt when XCTest launches it first (I-88).
         NSLocalNetworkUsageDescription: >-
@@ -209,6 +214,11 @@ targets:
         CFBundleDisplayName: Impresario Stub
         UILaunchScreen: {}
         UIRequiredDeviceCapabilities: [arm64]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         # The opt-in hook posts JSON to 127.0.0.1 (D-41); keep ATS enabled
         # for everything else and allow only local traffic.
         NSAppTransportSecurity:

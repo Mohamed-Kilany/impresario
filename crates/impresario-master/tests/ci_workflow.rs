@@ -48,6 +48,31 @@ fn assert_runs_on(value: &serde_yaml_ng::Value, expected: &str) {
     );
 }
 
+fn assert_staged_before(
+    job_name: &str,
+    value: &serde_yaml_ng::Value,
+    staged: &[&str],
+    packaged: &str,
+) {
+    let runs = run_commands(value);
+    let package_idx = runs
+        .iter()
+        .position(|run| run.contains(packaged))
+        .unwrap_or_else(|| panic!("{job_name} job does not run `{packaged}`: {runs:?}"));
+    let stage_idx = runs
+        .iter()
+        .position(|run| staged.iter().all(|needle| run.contains(*needle)));
+    let Some(stage_idx) = stage_idx else {
+        panic!(
+            "{job_name} job does not stage {staged:?} in a payload step before `{packaged}`: {runs:?}"
+        );
+    };
+    assert!(
+        stage_idx < package_idx,
+        "{job_name} job stages {staged:?} after `{packaged}`; installer payloads must contain them"
+    );
+}
+
 fn uploaded_artifacts(value: &serde_yaml_ng::Value) -> Vec<String> {
     value
         .get("steps")
@@ -402,6 +427,12 @@ fn release_workflow_packages_every_distributable_artifact() {
             "impresario-macos-universal-zip",
         ],
     );
+    assert_staged_before(
+        "macos-installer",
+        macos_installer,
+        &["README.md", "INSTALL.txt"],
+        "packaging/macos/build-pkg.sh",
+    );
 
     let linux_installer = job(&doc, "linux-installer");
     assert_runs_on(linux_installer, "ubuntu-24.04");
@@ -444,6 +475,37 @@ fn release_workflow_packages_every_distributable_artifact() {
         linux_installer,
         &["impresario-linux-installer", "impresario-linux-x64-zip"],
     );
+    assert_staged_before(
+        "linux-installer",
+        linux_installer,
+        &["README.md", "INSTALL.txt"],
+        "packaging/linux/build-deb.sh",
+    );
+
+    assert_staged_before(
+        "windows-installer",
+        installer,
+        &["README.md", "INSTALL.txt"],
+        "packaging/windows/impresario.iss",
+    );
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for (script, marker) in [
+        (
+            "packaging/macos/build-pkg.sh",
+            "build-pkg: payload is missing",
+        ),
+        (
+            "packaging/linux/build-deb.sh",
+            "build-deb: payload is missing",
+        ),
+    ] {
+        let text = std::fs::read_to_string(root.join(script))
+            .unwrap_or_else(|err| panic!("{script} exists: {err}"));
+        assert!(
+            text.contains("README.md") && text.contains("INSTALL.txt") && text.contains(marker),
+            "{script} must reject a payload missing README.md/INSTALL.txt before packaging"
+        );
+    }
 
     let macos = job(&doc, "macos");
     assert_runs_on(macos, "macos-15");
