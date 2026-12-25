@@ -1,4 +1,4 @@
-# AGENTS.md
+﻿# AGENTS.md
 
 Orientation for OpenCode sessions in this repo. Read `IMPRESARIO.md` for the
 short architecture tour, `README.md` for usage, `TASK.md` / `TASK-1..3.md` for
@@ -234,9 +234,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-25)
 
-- **TUI removal, persistent web console, native installers, PR CI gate cleanup
-  and release `master-20261225` (2026-12-25, PR #142/#143, I-255/I-256/I-257/I-258,
-  master CI green run `51805133624`, release run `51806997205`):**
+- **TUI removal, persistent web console, native installers, PR CI gate cleanup,
+  warning/doc-staging fixes and release `master-20261225` (2026-12-25,
+  PR #142/#143/#144, I-255/I-256/I-257/I-258/I-259/I-260, master CI green run
+  `51805133624` at `d9d7bc9`, PR #144 merged as `37fb439`, release run
+  `51822994587` attempt 2 at `37fb439`):**
   removed the TUI sources,
   snapshots, PTY test and `ratatui`/`crossterm`/`portable-pty` dependencies;
   bare `impresario` now always prints the script-safe plain dashboard and
@@ -307,18 +309,28 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   and CI is the gate; `tests/web_cli.rs` and `tests/web_service_cli.rs` use
   constant panic/assertion messages with no response-body/status interpolation
   (CodeQL #42-#46; local `web_cli` 3/3, `web_service_cli` 3/3, `ci_workflow`
-  2/2). Release run `51806997205` at `d9d7bc9` passed all 13 jobs on attempt 4;
-  its `impresario-release` artifact (`target/release-validation/51806997205-release.zip`,
-  733,399,871 bytes) was extracted to `target/release-validation/51806997205/`
-  and `validate_release.py` matched all 13 checksums and verified the three
-  full-payload zips, Android/AAR, 122-file Apple archive, hook zips, VSIX 1.0.0,
-  Linux/macOS payload listings and Windows installer PE/size, with 2
-  documentation-only failures: the `.pkg` and `.deb` payloads (and the same
-  staging order for the `.exe`) lacked `README.md`/`INSTALL.txt`; the Windows
-  CLI/connector ran `1.0.0`. `master-20261225` was published as a prerelease
-  from that artifact with the previous `master-20261221` kept published; the
-  installer docs staging was fixed for the next build in PR #144 (not part of
-  this release). WARNING_PR_EVIDENCE_PLACEHOLDER
+  2/2). PR #144 (`fix/build-warnings`, merged as `37fb439`) cleared the
+  Cargo/vendor/Kotlin/Swift/Xcode build warnings, fixed installer docs staging
+  (`README.md`/`INSTALL.txt` before `.exe`/`.pkg`/`.deb` plus script/test
+  guards), closed SEC-R3, and added the temporary manual
+  `publish-release.yml` publisher (removed in the docs follow-up; I-259/I-260).
+  PR #144 CI run `51820023993` at `f3ff069` passed all checks, Dependency
+  review `51820023976`/audit `51820024030` passed, and Apple Xcode
+  `51820023984` passed both jobs; master CI `51821821279` at `37fb439` passed
+  all jobs and `all checks` on attempt 3 (the `macos-15` platform check was
+  canceled on attempts 1 and 2), master CodeQL `51821821244` passed all three
+  languages and master Apple Xcode `51821821236` passed both jobs. An earlier
+  release run `51806997205`
+  at `d9d7bc9` was valid except `.pkg`/`.deb` payloads lacked docs, so its draft
+  was deleted. Release run `51822994587` (attempt 2) at `37fb439` passed all
+  jobs; `target/release-validation/51822994587-release.zip` (733,090,926
+  bytes) passed `validate_release.py` with all checks green (14 files, 13
+  checksums, 20-entry full-payload zips, `.deb` 23 / `.pkg` 22 entries
+  including `README.md`/`INSTALL.txt`, Windows CLI/connector `--version` as a
+  local hint) and the prerelease `master-20261225` was published
+  from that bundle via publisher run `51826833034` (all 14 assets, 13
+  GitHub asset SHA-256 digests matched `SHA256SUMS.txt`), with the previous
+  `master-20261221` kept published.
   No clean-VM installer execution, Gatekeeper/desktop-menu, taskbar pinning or
   logon-autostart live validation is claimed (`T2-R4` deferred). Docs updated
   across `docs/CLI.md`, `docs/WEB.md`, `README.md`, `IMPRESARIO.md`,
@@ -1065,36 +1077,36 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `49541061424` and CodeQL `49541061506` passed at `afef856`. The post-fatal
   session hang remains a separate residual defect.
 - **Release:** prerelease `master-20261225` ("Master build 2026-12-25
-  (d9d7bc9)") was published from release run `51806997205` (attempt 4, all 13
-  jobs green) at `d9d7bc9`; the previous prerelease `master-20261221`
+  (37fb439)") was published from release run `51822994587` (attempt 2) at
+  `37fb439` (PR #144 merge commit); the previous prerelease `master-20261221`
   ("Master build 2026-12-21 (e2fdac6)", tag `e2fdac6`) remains published and
-  was not removed or modified. It
-  carries `impresario-windows-x64.zip`, `impresario-setup-windows-x64.exe`,
-  `impresario-macos-universal.zip`, `impresario-setup-macos-universal.pkg`,
-  `impresario-linux-x64.zip`, `impresario-setup-linux-x64.deb`,
-  `impresario-android-agent.zip`, `impresario-android-hook.zip`,
-  `impresario-apple-unsigned.zip`, `impresario-1.0.0.vsix`,
-  `impresario-flutter-sdk.zip`, `impresario-web-hook.zip`,
-  `impresario-apple-hook.zip` and `SHA256SUMS.txt` (13 checksum entries). The
-  Windows/Android/VSIX assets are the same-SHA CI artifacts from master run
-  `51805133624` at `d9d7bc9`; the macOS/Linux binaries, native installers and
-  Apple products were built by the release run, and the source SDK archives
-  came from the same checkout. The bundle was downloaded to
-  `target/release-validation/51806997205-release.zip` and extracted to
-  `target/release-validation/51806997205/`; all 13 checksums matched, all three
-  full-payload zips carry the 20 required entries (host CLI + connector, three
-  Android APKs and hook AAR, both Apple product sets, TV stubs, fixtures, SDKs,
-  README/INSTALL), binaries are PE, ELF64 x86_64 and arm64+x86_64 fat Mach-O,
-  Android APK/AAR, 122-file Apple archive, hook archives and VSIX 1.0.0 are
-  valid, and the Windows CLI/connector ran `1.0.0`. Known gap for this build:
-  the macOS `.pkg` and Linux `.deb` payloads omit `README.md`/`INSTALL.txt`
-  (2 validator errors, documentation only; the same staging order affected the
-  Windows `.exe` staged payload, whose PE/size were checked but payload was not
-  extracted); fixed for the next build in PR #144. The published assets were
-  uploaded from the same validated `impresario-release` bundle via a temporary
-  manual publisher workflow and all 13 GitHub asset SHA-256 digests matched
-  `SHA256SUMS.txt` (small local uploads ~100 KB/s had made direct uploads
-  impractical). RELEASE_PUBLISH_PLACEHOLDER
+  was not removed or modified. It carries `impresario-windows-x64.zip`,
+  `impresario-setup-windows-x64.exe`, `impresario-macos-universal.zip`,
+  `impresario-setup-macos-universal.pkg`, `impresario-linux-x64.zip`,
+  `impresario-setup-linux-x64.deb`, `impresario-android-agent.zip`,
+  `impresario-android-hook.zip`, `impresario-apple-unsigned.zip`,
+  `impresario-1.0.0.vsix`, `impresario-flutter-sdk.zip`,
+  `impresario-web-hook.zip`, `impresario-apple-hook.zip` and
+  `SHA256SUMS.txt` (13 checksum entries). The Windows/Android/VSIX assets are
+  the same-SHA CI artifacts from master run `51821821279` at `37fb439`; the
+  macOS/Linux binaries, native installers and Apple products were built by the
+  release run, and the source SDK archives came from the same checkout. The
+  bundle was downloaded to `target/release-validation/51822994587-release.zip`
+  and extracted to `target/release-validation/51822994587/`;
+  `validate_release.py` result: all checks passed (14 files, all 13 SHA-256
+  checksums matched, all three 20-entry full-payload zips, Android APKs/AAR,
+  122-file Apple archive, hook archives, VSIX 1.0.0, Linux `.deb` 23 entries
+  and macOS `.pkg` 22 entries including `README.md`/`INSTALL.txt`; Windows
+  `.exe` checked as PE/size only). The extracted Windows CLI/connector ran
+  `--version` (`impresario 1.0.0`, `impresario-connector 1.0.0`). Release logs
+  show only the recorded upstream warnings (Node `DEP0005` inside
+  `actions/download-artifact` and Xcode `appintentsmetadataprocessor`
+  metadata-skip notes); no project compiler warnings remain. The published
+  assets were uploaded from the same validated `impresario-release` bundle via
+  the temporary manual `publish-release.yml` workflow (run `51826833034`;
+  all 14 assets, all 13 GitHub asset SHA-256 digests matched `SHA256SUMS.txt`,
+  removed in the docs follow-up). An earlier run `51806997205` at `d9d7bc9` was valid except the
+  `.pkg`/`.deb` payload docs omission; its draft was discarded (I-260).
   Nothing was rebuilt outside CI. No new physical-device acceptance is claimed
   for this build; earlier 2026-12-21 validation passes used the CI `ba4f5c7`
   Windows/Android artifacts and the PR #126 CI Windows artifact (`0047253`),
@@ -1186,8 +1198,14 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   was closed because typescript-eslint peers `<6.1.0` and TypeScript major
   updates are now ignored (I-247). Later, #121 (`mdns-sd` 0.23.1, `0c16e61`)
   merged and #122 (`ureq` 3.6.0) was closed on the breaking compile/ring
-  conflict with major `ureq` updates ignored (I-248). The only open
-  Dependabot alert is rsa #31 (`Cargo.lock`, RUSTSEC-2023-0071 via
+  conflict with major `ureq` updates ignored (I-248). On 2026-12-25 after
+  PR #144, the four open PRs were reviewed, rebased where needed and
+  squash-merged in order: #145 typescript-eslint 8.77.0 (`d7a9ac7`), #146
+  taiki-e/install-action 2.91.6 (`228df9f`), #147 Android protobuf 4.37.1
+  (`2c7140d`) and #148 cargo minor-patch group (tokio 1.55.0, libc 0.2.192,
+  zip 9.10.1, notify-rust 4.19.1, plist 1.11.0, plus transitive cc 1.16.0 /
+  shlex 2.0.1; `2a6734b`), all with green PR CI and required checks. The only
+  open Dependabot alert is rsa #31 (`Cargo.lock`, RUSTSEC-2023-0071 via
   apple-codesign, idevice, libadb and our direct 0.9 pin; alert re-checked
   2026-12-14, medium, patched in 0.10.0);
   semver #36 in the editor lockfile was cleared by PR #87 on 2026-12-17. #45
@@ -1246,8 +1264,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   #117 and ureq 3.6.0 PR #122 were closed with TypeScript major and major
   `ureq` updates ignored (I-247/I-248), and the release workflow now covers
   Linux, the VS Code VSIX, the Android hook AAR and the web/Flutter/Apple SDK
-  zips (PR #123 `73950a3`) and release `master-20261221` is published from
-  `e2fdac6` (PR #124 docs). The current docs record the live 2026-12-21
+  zips (PR #123 `73950a3`). PR #144 (`fix/build-warnings`, merged as
+  `37fb439`) cleared the release/CI build warnings, fixed installer docs
+  staging and is included in release `master-20261225` built at `37fb439`;
+  `master-20261221` (`e2fdac6`) remains published alongside it. The four
+  2026-12-25 Dependabot PRs #145-#148 are also merged on master (`d7a9ac7`,
+  `228df9f`, `2c7140d`, `2a6734b`) after review/rebase. The current
+  docs record the live 2026-12-21
   Android phone/Tizen/Android TV/LG webOS validation, the legacy webOS SSH
   fallback (#126 `0047253`, I-249), the Apple session fix (#128 `42cf08e`,
   I-250), the successful Apple session/profile renewal and Apple TV
@@ -1317,7 +1340,6 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   needs `impresario apple signing provision --name default --platform tvos
   --udid 1145997adadd761e5d0f48a33f8666e24c4d9491` and `--name ios-523d45d
   --platform ios --udid 00008101-0016506A0CD0001E --with-stub` (the iPhone
-  pairing alias under the UDID was restored by `apple import-pair`). Retry
-  setup-swift v3 when upstream fixes its GPG import, and clear the
+  pairing alias under the UDID was restored by `apple import-pair`). Clear the
   SEC-R4/SEC-R5 upstream blockers (including rsa #31) before removing any
   Dependabot ignore or audit allowlist entry.
