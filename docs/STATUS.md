@@ -175,7 +175,12 @@ only by `workflow_dispatch` with the new `build_windows_artifact=true` input
 (default false) for temporary debugging/device-validation artifacts named
 `impresario-windows-x64`; `gate` does not depend on it. `tests/ci_workflow.rs`
 pins the matrix, the manual dispatch condition, gate exclusion and the release
-workflow's same-run Windows artifact download.
+workflow's same-run Windows artifact download. Commit `9d49cf2` passed PR CI
+run `51791867325` (all jobs and `all checks`, including `platform check
+(windows-latest)` 2m50s and `platform check (macos-15)` 2m59s; `windows
+(release artifact, manual dispatch)` skipped as intended), while `clippy` ran
+in 42s versus the previous 10m22s Windows release artifact build on PRs.
+`ci_workflow.rs` also passed locally (2 tests).
 
 Native macOS/Linux packaging (I-256): `release.yml` adds `macos-installer`
 (`macos-15`, needs the macOS universal build and same-run Apple artifact) and
@@ -215,11 +220,11 @@ behavior change. Commit `6be357e` then passed PR CI run `51790465502` (all jobs:
 `rustfmt`, `clippy`, `cargo test` 4m34s, `windows (release build)` 10m22s,
 `android`, `apple`, `editor`, `flutter`, `inspector UI`, `proto`, `workflows`,
 `all checks`, Dependency review, Rust advisories); the 10m22s Windows artifact
-build on every PR motivated the I-257 gate change below. The macOS/Linux
-packaging scripts pass `bash -n` locally and
-`tests/ci_workflow.rs` (2 passed) pins the new jobs/artifacts, but neither the
-release workflow nor `pkgbuild`/`dpkg-deb` package builds, Inno compilation,
-nor any installer execution ran locally. No clean-VM installer execution,
+build on every PR motivated the I-257 gate change. The macOS/Linux packaging
+scripts pass `bash -n` locally and `tests/ci_workflow.rs` (2 passed) pins the
+new jobs/artifacts, but neither the release workflow nor
+`pkgbuild`/`dpkg-deb` package builds, Inno compilation, nor any installer
+execution ran locally or in the PR CI run. No clean-VM installer execution,
 Gatekeeper/desktop-menu acceptance, taskbar pinning or logon-autostart live
 validation was performed, so `T2-R4` remains deferred.
 

@@ -235,7 +235,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 ## Current state (last updated 2026-12-25)
 
 - **TUI removal, persistent web console, native installers and PR CI gate
-  cleanup (2026-12-25, I-255/I-256/I-257, local hints green/CI pending):** removed the TUI sources,
+  cleanup (2026-12-25, I-255/I-256/I-257, CI green run `51791867325`):** removed the TUI sources,
   snapshots, PTY test and `ratatui`/`crossterm`/`portable-pty` dependencies;
   bare `impresario` now always prints the script-safe plain dashboard and
   `--no-tui`/`--plain` remain compatibility no-ops. Existing CLI commands,
@@ -281,9 +281,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   impresario-connector` for platform-cfg compile coverage, and
   `workflow_dispatch` with `build_windows_artifact=true` runs a manual
   `windows-artifact` job for temporary debugging/device-validation artifacts
-  (`impresario-windows-x64`). Local hints only (Windows) and CI is the gate;
-  no clean-VM installer, Gatekeeper/desktop-menu, taskbar pinning or
-  logon-autostart live validation is claimed (`T2-R4` deferred). Docs updated
+  (`impresario-windows-x64`). PR CI run `51791867325` at `9d49cf2` passed all
+  jobs and `all checks` (platform check Windows 2m50s, macOS 2m59s; manual
+  Windows artifact skipped), and `6be357e` passed run `51790465502` (all jobs,
+  including the prior 10m22s Windows release build). Local hints only (Windows)
+  and CI is the gate; no release workflow, installer package build, clean-VM
+  installer, Gatekeeper/desktop-menu, taskbar pinning or logon-autostart live
+  validation is claimed (`T2-R4` deferred). Docs updated
   across `docs/CLI.md`, `docs/WEB.md`, `README.md`, `IMPRESARIO.md`,
   `docs/CONFIG.md`, `docs/THIRD_PARTY.md`, `docs/DEVICES.md`,
   `docs/SCHEDULING.md`, `docs/PROBES.md`, `docs/MCP.md`, `docs/STATUS.md` and
