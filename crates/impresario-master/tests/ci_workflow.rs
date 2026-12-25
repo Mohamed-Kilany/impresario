@@ -114,6 +114,20 @@ fn assert_downloads(job_name: &str, value: &serde_yaml_ng::Value, expected: &[&s
     }
 }
 
+fn assert_needs(job_name: &str, value: &serde_yaml_ng::Value, expected: &[&str]) {
+    let needs: Vec<&str> = value
+        .get("needs")
+        .and_then(|needs| needs.as_sequence())
+        .map(|needs| needs.iter().filter_map(|need| need.as_str()).collect())
+        .unwrap_or_default();
+    for need in expected {
+        assert!(
+            needs.contains(need),
+            "{job_name} job must depend on {need}: {needs:?}"
+        );
+    }
+}
+
 #[test]
 fn ci_workflow_stays_valid_and_runs_the_documented_gates() {
     let doc = workflow();
@@ -302,12 +316,18 @@ fn release_workflow_packages_every_distributable_artifact() {
 
     let installer = job(&doc, "windows-installer");
     assert_runs_on(installer, "windows-latest");
+    assert_needs(
+        "windows-installer",
+        installer,
+        &["windows", "apple", "android"],
+    );
     assert_runs(
         "windows-installer",
         installer,
         &[
-            "impresario-android-agent",
-            "impresario-android-hook",
+            "Expand-Archive",
+            "android-zip/impresario-android-agent.zip",
+            "android-hook-zip/impresario-android-hook.zip",
             "fixtures/tv-stub/build.ps1",
             "packaging/windows/impresario.iss",
             "impresario-setup-windows-x64.exe",
@@ -319,7 +339,18 @@ fn release_workflow_packages_every_distributable_artifact() {
     assert_downloads(
         "windows-installer",
         installer,
-        &["impresario-windows-x64", "impresario-apple-unsigned"],
+        &[
+            "impresario-windows-x64",
+            "impresario-apple-unsigned",
+            "impresario-android-agent-zip",
+            "impresario-android-hook-zip",
+        ],
+    );
+    assert!(
+        !run_commands(installer)
+            .join("\n")
+            .contains("gh run download"),
+        "the Windows installer must consume the release Android artifacts, not query CI"
     );
     assert_uploads(
         "windows-installer",
@@ -329,12 +360,17 @@ fn release_workflow_packages_every_distributable_artifact() {
 
     let macos_installer = job(&doc, "macos-installer");
     assert_runs_on(macos_installer, "macos-15");
+    assert_needs(
+        "macos-installer",
+        macos_installer,
+        &["macos", "apple", "android"],
+    );
     assert_runs(
         "macos-installer",
         macos_installer,
         &[
-            "impresario-android-agent",
-            "impresario-android-hook",
+            "unzip -q android-zip/impresario-android-agent.zip",
+            "unzip -q android-hook-zip/impresario-android-hook.zip",
             "packaging/unix/stage-payload.sh",
             "packaging/macos/build-pkg.sh",
             "impresario-setup-macos-universal.pkg",
@@ -348,7 +384,15 @@ fn release_workflow_packages_every_distributable_artifact() {
         &[
             "impresario-macos-universal-bin",
             "impresario-apple-unsigned",
+            "impresario-android-agent-zip",
+            "impresario-android-hook-zip",
         ],
+    );
+    assert!(
+        !run_commands(macos_installer)
+            .join("\n")
+            .contains("gh run download"),
+        "the macOS installer must consume the release Android artifacts, not query CI"
     );
     assert_uploads(
         "macos-installer",
@@ -361,12 +405,17 @@ fn release_workflow_packages_every_distributable_artifact() {
 
     let linux_installer = job(&doc, "linux-installer");
     assert_runs_on(linux_installer, "ubuntu-24.04");
+    assert_needs(
+        "linux-installer",
+        linux_installer,
+        &["linux", "apple", "android"],
+    );
     assert_runs(
         "linux-installer",
         linux_installer,
         &[
-            "impresario-android-agent",
-            "impresario-android-hook",
+            "unzip -q android-zip/impresario-android-agent.zip",
+            "unzip -q android-hook-zip/impresario-android-hook.zip",
             "packaging/unix/stage-payload.sh",
             "packaging/linux/build-deb.sh",
             "impresario-setup-linux-x64.deb",
@@ -377,7 +426,18 @@ fn release_workflow_packages_every_distributable_artifact() {
     assert_downloads(
         "linux-installer",
         linux_installer,
-        &["impresario-linux-x64-bin", "impresario-apple-unsigned"],
+        &[
+            "impresario-linux-x64-bin",
+            "impresario-apple-unsigned",
+            "impresario-android-agent-zip",
+            "impresario-android-hook-zip",
+        ],
+    );
+    assert!(
+        !run_commands(linux_installer)
+            .join("\n")
+            .contains("gh run download"),
+        "the Linux installer must consume the release Android artifacts, not query CI"
     );
     assert_uploads(
         "linux-installer",
