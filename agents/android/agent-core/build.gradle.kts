@@ -29,7 +29,7 @@ sourceSets {
 
 val grpcJava = "1.86.0"
 val grpcKotlin = "1.5.0"
-val protobuf = "4.37.0"
+val protobuf = "4.37.1"
 val coroutines = "1.11.0"
 
 protobuf {

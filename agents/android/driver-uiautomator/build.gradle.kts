@@ -40,7 +40,7 @@ dependencies {
     // `SelectorStrategy` is a generated proto enum: its supertype
     // `com.google.protobuf.ProtocolMessageEnum` must be on this compile
     // classpath as well (agent-core keeps it `implementation`-scoped).
-    implementation("com.google.protobuf:protobuf-java:4.37.0")
+    implementation("com.google.protobuf:protobuf-java:4.37.1")
 
     testImplementation("junit:junit:4.13.2")
 }
