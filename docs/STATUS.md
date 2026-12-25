@@ -86,12 +86,46 @@ unrun checks stay `unverifiable`/not claimed.
   `T3-R7` (four-device matrix), `T3-R8` (Android USB), `T3-R9` (managed
   Chromium on Linux/macOS), `T3-R10` (paid-team API key), `HD-2`/`HD-5`/`HD-6`/
   `HD-8`, and local `ai/` stack device evidence `AI-D1`..`AI-D6`.
-- **Security:** open `SEC-R3` (setup-swift v3 GPG import), `SEC-R4` (rsa 0.9.10
-  / Dependabot #31) and `SEC-R5` (curve25519-dalek 4.1.3); `.cargo/audit.toml`
-  allowlists only RUSTSEC-2026-0620 and RUSTSEC-2023-0071. SEC-R1/SEC-R2 are
-  closed; the Rust advisory audit and full editor npm audit run in CI.
+- **Security:** open `SEC-R4` (rsa 0.9.10 / Dependabot #31) and `SEC-R5`
+  (curve25519-dalek 4.1.3); `.cargo/audit.toml` allowlists only
+  RUSTSEC-2026-0620 and RUSTSEC-2023-0071. SEC-R1/SEC-R2/SEC-R3 are closed
+  (SEC-R3 closed by I-259, which removed the setup-swift action and its stale
+  ignore); the Rust advisory audit and full editor npm audit run in CI.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
+
+## Build warning cleanup (2026-12-25, I-259)
+
+Every build warning surfaced in the green release run `51806997205` and master
+CI run `51805133624` is cleaned up at the source: Cargo manifests drop unused
+`bytes`/`prost-build` workspace dependencies and `impresario-core`'s unused
+`regex` dependency, every workspace crate inherits `workspace.package.authors`,
+and `Cargo.lock` drops the stale `regex` edge. Vendored `idevice` migrates its
+rustls builders to the explicit process-default provider (`builder_with_provider`;
+same *ring* provider, I-246) and vendored `apple-codesign` replaces
+`core::u32::MAX`, removes the unused private `ServerPayload`, and makes elided
+lifetimes explicit. Android fixes the Kotlin compiler warnings in `agent-core`
+and `driver-uiautomator` (nullable protobuf `bodyCase`, ignored `runCatching`
+result, impossible non-null Elvis, deprecated `AccessibilityNodeInfo.isChecked`
+replaced by API-36 `getChecked()` with a guarded legacy fallback, and
+`uiautomator` exposed as `api` so consumers see `UiDevice` in the public default
+argument). CI moves to Node-24 actions (`checkout@v7`, `setup-node@v7`,
+`setup-java@v6`, `download-artifact@v8`), installs `buf` 1.47.2 with a pinned
+SHA-256 and Swift 6.2.1 with the swift.org key/signature check directly instead
+of the Node-20 `buf-setup-action`/`setup-swift` actions, and removes the stale
+setup-swift Dependabot ignore (SEC-R3 closed). `editors/vscode/package.json`
+declares the two reviewed install scripts (`@vscode/vsce-sign@2.1.1`,
+`esbuild@0.28.2`) in npm 11 `allowScripts`. Upstream tooling warnings
+(`sdkmanager` deprecation from `android-actions/setup-android@v4.0.4` and Node
+`DEP0040`/`DEP0169` inside VS Code or its host) are not suppressed and are
+recorded in I-259. Local hints (Windows, not acceptance): `cargo fmt --all -- --check`,
+`cargo metadata --locked --no-deps`, `cargo check --offline --jobs 1 -p
+apple-codesign -p idevice` (no warnings), `node` JSON parse of
+`editors/vscode/package.json` and `git diff --check` passed; no local JDK was
+available for the Android compile. CI is the gate; the separate
+`fix/build-warnings` PR run and post-merge verification are recorded with the
+release documentation update. This cleanup is not part of release
+`master-20261225` (built at `d9d7bc9`).
 
 ## TUI removal, persistent web console service, native installers and PR CI gate (2026-12-25, I-255/I-256/I-257)
 

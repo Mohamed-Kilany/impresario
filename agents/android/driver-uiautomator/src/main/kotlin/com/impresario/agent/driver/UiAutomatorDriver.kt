@@ -970,7 +970,7 @@ class UiAutomatorDriver(
             val visibleText = if (editable) "" else capped.first
             val value = if (editable) capped.first else ""
             val checked = try {
-                if (node.isCheckable) node.isChecked else null
+                if (node.isCheckable) checkedState(node) else null
             } catch (_: Exception) {
                 null
             }
@@ -1151,9 +1151,17 @@ class UiAutomatorDriver(
      * directly; the touch path stays as the fallback for trees that expose
      * no clickable node.
      */
+    @Suppress("DEPRECATION")
+    private fun checkedState(node: AccessibilityNodeInfo): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            node.checked == AccessibilityNodeInfo.CHECKED_STATE_TRUE
+        } else {
+            node.isChecked
+        }
+
     private fun accessibilityAction(node: UiObject2, action: Int): Boolean {
         return try {
-            val info = node.accessibilityNodeInfo ?: return false
+            val info = node.accessibilityNodeInfo
             val clickable = clickableAncestor(info) ?: return false
             clickable.performAction(action)
         } catch (_: Exception) {

@@ -146,8 +146,8 @@ validate`, `impresario fmt --check`, and a dry-run such as
 - Dependabot security updates are enabled and arrive as PRs through the same
   gate; grouped version updates remain weekly. Groups live in
   `.github/dependabot.yml`. Ignored bumps and their migration work are tracked
-  as SEC-R3/SEC-R4; do not remove an ignore without doing the migration and
-  letting CI verify it.
+  as SEC-R4 (`SEC-R3` is closed by I-259); do not remove an ignore without
+  doing the migration and letting CI verify it.
 - Security policy: `.github/SECURITY.md`; GitHub private vulnerability
   reporting is enabled, so reports stay private until an advisory is published.
 
@@ -202,7 +202,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-258). Track open non-inspector work by ID in
+  (current last id is I-259). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -1117,11 +1117,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   (open CodeQL alerts: 0). Dependabot's only open alert is rsa #31. The
   production npm audit is clean and the full editor `--audit-level=high` gate
   passes; SEC-R1 is triaged (2 allowlisted entries in `.cargo/audit.toml`);
-  SEC-R2 is done;
-  SEC-R3 (setup-swift v3 GPG import only), SEC-R4 (apple-codesign/idevice/libadb
-  rsa 0.9.10 only) and SEC-R5 (curve25519-dalek 4.x) remain open.
-- **CI hygiene:** `buf-setup-action` gets `github.token` (anonymous API rate
-  limits broke `proto` twice). CodeQL runs on master pushes and the weekly
+  SEC-R2 and SEC-R3 are done (I-259 removed the setup-swift action and its
+  stale Dependabot ignore); SEC-R4 (apple-codesign/idevice/libadb rsa 0.9.10
+  only) and SEC-R5 (curve25519-dalek 4.x) remain open.
+- **CI hygiene:** `buf` 1.47.2 and Swift 6.2.1 are installed directly with
+  pinned checksums/signature checks (I-259), so the old Node-20
+  `buf-setup-action` and `setup-swift` token/deprecation workarounds are gone.
+  CodeQL runs on master pushes and the weekly
   schedule with `cancel-in-progress: false`, so default-branch analyses always
   finish; the cancelled Rust analyses that previously surfaced as a
   code-scanning configuration error report clean, and PR runs were removed
@@ -1160,7 +1162,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   re-exported digest-0.10 SHA-2 and hand-formatted the inspector SHA-256
   revision; #62 moved the direct pin to 0.11.3. The lock still carries `sha2`
   0.10.9 / `rsa` 0.9.10 transitively; rsa 0.10 is the SEC-R4 migration.
-  setup-swift v3 stays held back by `.github/dependabot.yml` until SEC-R3;
+  setup-swift v3 is no longer used in CI and its ignore was removed (I-259);
   rustls moved to 0.23.49 on ring and its ignore was removed (I-246);
   `yaml-edit` moved to `=0.3.6` with its ignore removed (I-243),
   `@types/vscode` moved together with `engines.vscode` to 1.150.0 (I-242,
@@ -1227,7 +1229,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   merge evidence while keeping the INS-R15 gaps for Tizen cross-app and webOS
   second app open. The only intentionally untracked file remains
   `logos/impresario-big.png`.
-- **Open:** SEC-R3/SEC-R4/SEC-R5, plus the inspector backlog now tracked in
+- **Open:** SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R7/R11/R13/R15; `RD-7` done; `INS-R1` closed 2026-12-23
   by the iPhone Layer B QA-harness acceptance; `INS-R16`/`INS-R17` closed
   2026-12-23). INS-R15 still needs

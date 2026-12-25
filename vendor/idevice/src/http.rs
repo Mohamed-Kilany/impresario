@@ -415,11 +415,15 @@ async fn tls_connect(
     use std::sync::Arc;
 
     crate::ensure_default_crypto_provider();
+    let provider = rustls::crypto::CryptoProvider::get_default()
+        .expect("default rustls crypto provider was just installed")
+        .clone();
 
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
-    let config = rustls::ClientConfig::builder()
+    let config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()?
         .with_root_certificates(roots)
         .with_no_client_auth();
 

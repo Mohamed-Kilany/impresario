@@ -47,7 +47,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
@@ -109,7 +109,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
@@ -146,7 +146,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
@@ -173,22 +173,22 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download the same-run Windows build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: impresario-windows-x64
           path: win
 
       - name: Download the packaged Android agents
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: impresario-android-agent-zip
           path: android-zip
 
       - name: Download the packaged Android hook
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: impresario-android-hook-zip
           path: android-hook-zip
@@ -203,7 +203,7 @@ jobs:
           Expand-Archive -Path 'android-hook-zip/impresario-android-hook.zip' -DestinationPath android-hook
 
       - name: Download the same-run unsigned Apple products
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: impresario-apple-unsigned
           path: apple
@@ -405,28 +405,28 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download the macOS universal host binaries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: impresario-macos-universal-bin
           path: macos-artifact
 
       - name: Download the same-run unsigned Apple products
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: impresario-apple-unsigned
           path: apple
 
       - name: Download the packaged Android agents
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: impresario-android-agent-zip
           path: android-zip
 
       - name: Download the packaged Android hook
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: impresario-android-hook-zip
           path: android-hook-zip
@@ -546,28 +546,28 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download the Linux host binaries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: impresario-linux-x64-bin
           path: linux-artifact
 
       - name: Download the same-run unsigned Apple products
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: impresario-apple-unsigned
           path: apple
 
       - name: Download the packaged Android agents
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: impresario-android-agent-zip
           path: android-zip
 
       - name: Download the packaged Android hook
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: impresario-android-hook-zip
           path: android-hook-zip
@@ -681,7 +681,7 @@ jobs:
       # `gh run list` resolves the repository from the checkout, so this job
       # needs the same checkout as the Windows job even though it only
       # downloads an artifact.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download the same-SHA CI Android builds
         run: |
@@ -764,7 +764,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download the same-SHA CI VSIX
         run: |
@@ -791,7 +791,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Package Flutter SDK
         run: |
@@ -921,7 +921,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Download the unsigned products
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: impresario-apple-unsigned
           path: apple
@@ -960,7 +960,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Download the packaged archives
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
 
