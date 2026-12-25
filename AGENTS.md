@@ -202,7 +202,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-257). Track open non-inspector work by ID in
+  (current last id is I-258). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -235,7 +235,8 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 ## Current state (last updated 2026-12-25)
 
 - **TUI removal, persistent web console, native installers and PR CI gate
-  cleanup (2026-12-25, I-255/I-256/I-257, CI green run `51791867325`):** removed the TUI sources,
+  cleanup (2026-12-25, I-255/I-256/I-257/I-258, CI green run `51791867325`,
+  release run `51793681279`):** removed the TUI sources,
   snapshots, PTY test and `ratatui`/`crossterm`/`portable-pty` dependencies;
   bare `impresario` now always prints the script-safe plain dashboard and
   `--no-tui`/`--plain` remain compatibility no-ops. Existing CLI commands,
@@ -271,27 +272,42 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   runs the per-user `impresario install --from ... --no-launchers --no-start`
   on first launch/version change (stamp `$IMPRESARIO_HOME/.package-version`),
   then `web-service restart --open`, and later `web-service open`; autostart
-  stays opt-in. The macOS/Linux binary zips include `install.sh`
-  (`packaging/unix/install-from-archive.sh`). All three installers are in the
-  release bundle and `SHA256SUMS.txt`; the release workflow builds the Windows
-  host binaries itself on `windows-latest` (same-run `impresario-windows-x64`
-  and `impresario-windows-x64-zip` artifacts). PR CI no longer runs the Windows
-  release-build artifact job: a `platform-check` matrix on `windows-latest` and
-  `macos-15` runs `cargo check --locked -p impresario-master -p
-  impresario-connector` for platform-cfg compile coverage, and
-  `workflow_dispatch` with `build_windows_artifact=true` runs a manual
-  `windows-artifact` job for temporary debugging/device-validation artifacts
-  (`impresario-windows-x64`). PR CI run `51791867325` at `9d49cf2` passed all
-  jobs and `all checks` (platform check Windows 2m50s, macOS 2m59s; manual
-  Windows artifact skipped), and `6be357e` passed run `51790465502` (all jobs,
-  including the prior 10m22s Windows release build). Local hints only (Windows)
-  and CI is the gate; no release workflow, installer package build, clean-VM
-  installer, Gatekeeper/desktop-menu, taskbar pinning or logon-autostart live
-  validation is claimed (`T2-R4` deferred). Docs updated
-  across `docs/CLI.md`, `docs/WEB.md`, `README.md`, `IMPRESARIO.md`,
-  `docs/CONFIG.md`, `docs/THIRD_PARTY.md`, `docs/DEVICES.md`,
-  `docs/SCHEDULING.md`, `docs/PROBES.md`, `docs/MCP.md`, `docs/STATUS.md` and
-  `docs/DECISIONS.md` (I-255/I-256/I-257).
+  stays opt-in. Every installer job stages one complete payload and builds both
+  its native installer and a full-payload generic zip (I-258): Windows
+  `impresario-windows-x64.zip` + `install.cmd`
+  (`packaging/windows/install-from-archive.cmd`), macOS/Linux zips +
+  `install.sh` (`packaging/unix/install-from-archive.sh`), all carrying the OS
+  CLI + connector, three Android APKs + hook AAR, tvOS/iOS Apple products,
+  webOS/Tizen stubs, fixtures and SDKs and running `impresario install --from
+  <archive-root>`. Host build jobs upload raw binaries (`impresario-windows-x64`,
+  `impresario-macos-universal-bin`, `impresario-linux-x64-bin`); the release
+  bundle and `SHA256SUMS.txt` include `.exe`/`.pkg`/`.deb` and all three
+  full-payload zips. PR CI no longer runs the Windows release-build artifact
+  job: a `platform-check` matrix on `windows-latest` and `macos-15` runs
+  `cargo check --locked -p impresario-master -p impresario-connector` for
+  platform-cfg compile coverage, and `workflow_dispatch` with
+  `build_windows_artifact=true` runs a manual `windows-artifact` job for
+  temporary debugging/device-validation artifacts (`impresario-windows-x64`).
+  PR CI run `51791867325` at `9d49cf2` passed all jobs and `all checks`
+  (platform check Windows 2m50s, macOS 2m59s; manual Windows artifact skipped),
+  and `6be357e` passed run `51790465502` (all jobs, including the prior 10m22s
+  Windows release build). Manual release workflow run `51793681279` at
+  `9d49cf2` completed green after the user reran the cancelled Apple job (all
+  jobs including Windows/Linux/macOS installers and `Bundle release assets`);
+  downloaded native installers under `target/release-validation/51793681279/`
+  were inspected (`dpkg-deb -c`, macOS pkg `Payload` listing; Windows staging
+  required all payload files) and confirmed CLI + connector + all agents; the
+  audit found that run's generic zips still had only host binaries, fixed by
+  I-258 (follow-up release run evidence in `docs/STATUS.md`). Local hints only
+  (Windows) and CI is the gate; `tests/web_cli.rs` no longer prints response
+  bodies in panic diagnostics (CodeQL alert #42 fix; local 3/3 passed). No
+  clean-VM installer execution,
+  Gatekeeper/desktop-menu, taskbar pinning or logon-autostart live validation
+  is claimed (`T2-R4` deferred). Docs updated across `docs/CLI.md`,
+  `docs/WEB.md`, `README.md`, `IMPRESARIO.md`, `docs/CONFIG.md`,
+  `docs/THIRD_PARTY.md`, `docs/DEVICES.md`, `docs/SCHEDULING.md`,
+  `docs/PROBES.md`, `docs/MCP.md`, `docs/STATUS.md` and `docs/DECISIONS.md`
+  (I-255/I-256/I-257/I-258).
 - **Live device revalidation and Apple profile renewal (2026-12-24, master CI
   `51412319009` at `af8f06f`, no local build):** devices network returned;
   iPhone `192.168.93.21` is unavailable (ping failed), while Apple TV, Tizen,

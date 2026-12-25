@@ -290,15 +290,14 @@ fn release_workflow_packages_every_distributable_artifact() {
     assert_runs(
         "windows",
         windows,
-        &[
-            "cargo build --locked -p impresario-master -p impresario-connector --release",
-            "impresario-windows-x64.zip",
-        ],
+        &["cargo build --locked -p impresario-master -p impresario-connector --release"],
     );
-    assert_uploads(
-        "windows",
-        windows,
-        &["impresario-windows-x64", "impresario-windows-x64-zip"],
+    assert_uploads("windows", windows, &["impresario-windows-x64"]);
+    assert!(
+        !run_commands(windows)
+            .join("\n")
+            .contains("impresario-windows-x64.zip"),
+        "host-only Windows zip must not exist; the installer job builds the full-payload archive"
     );
 
     let installer = job(&doc, "windows-installer");
@@ -312,6 +311,9 @@ fn release_workflow_packages_every_distributable_artifact() {
             "fixtures/tv-stub/build.ps1",
             "packaging/windows/impresario.iss",
             "impresario-setup-windows-x64.exe",
+            "impresario-windows-x64.zip",
+            "packaging/windows/install-from-archive.cmd",
+            "Compress-Archive",
         ],
     );
     assert_downloads(
@@ -322,7 +324,7 @@ fn release_workflow_packages_every_distributable_artifact() {
     assert_uploads(
         "windows-installer",
         installer,
-        &["impresario-windows-installer"],
+        &["impresario-windows-installer", "impresario-windows-x64-zip"],
     );
 
     let macos_installer = job(&doc, "macos-installer");
@@ -331,23 +333,30 @@ fn release_workflow_packages_every_distributable_artifact() {
         "macos-installer",
         macos_installer,
         &[
-            "impresario-macos-universal",
             "impresario-android-agent",
             "impresario-android-hook",
             "packaging/unix/stage-payload.sh",
             "packaging/macos/build-pkg.sh",
             "impresario-setup-macos-universal.pkg",
+            "impresario-macos-universal.zip",
+            "packaging/unix/install-from-archive.sh",
         ],
     );
     assert_downloads(
         "macos-installer",
         macos_installer,
-        &["impresario-apple-unsigned"],
+        &[
+            "impresario-macos-universal-bin",
+            "impresario-apple-unsigned",
+        ],
     );
     assert_uploads(
         "macos-installer",
         macos_installer,
-        &["impresario-macos-installer"],
+        &[
+            "impresario-macos-installer",
+            "impresario-macos-universal-zip",
+        ],
     );
 
     let linux_installer = job(&doc, "linux-installer");
@@ -356,23 +365,24 @@ fn release_workflow_packages_every_distributable_artifact() {
         "linux-installer",
         linux_installer,
         &[
-            "impresario-linux-x64",
             "impresario-android-agent",
             "impresario-android-hook",
             "packaging/unix/stage-payload.sh",
             "packaging/linux/build-deb.sh",
             "impresario-setup-linux-x64.deb",
+            "impresario-linux-x64.zip",
+            "packaging/unix/install-from-archive.sh",
         ],
     );
     assert_downloads(
         "linux-installer",
         linux_installer,
-        &["impresario-apple-unsigned"],
+        &["impresario-linux-x64-bin", "impresario-apple-unsigned"],
     );
     assert_uploads(
         "linux-installer",
         linux_installer,
-        &["impresario-linux-installer"],
+        &["impresario-linux-installer", "impresario-linux-x64-zip"],
     );
 
     let macos = job(&doc, "macos");
@@ -381,22 +391,17 @@ fn release_workflow_packages_every_distributable_artifact() {
         "macos",
         macos,
         &[
-            "impresario-macos-universal.zip",
-            "packaging/unix/install-from-archive.sh",
+            "cargo build --locked --release",
+            "lipo -create",
+            "codesign --force --sign -",
         ],
     );
+    assert_uploads("macos", macos, &["impresario-macos-universal-bin"]);
 
     let linux = job(&doc, "linux");
     assert_runs_on(linux, "ubuntu-24.04");
-    assert_runs(
-        "linux",
-        linux,
-        &[
-            "cargo build --locked --release",
-            "impresario-linux-x64.zip",
-            "packaging/unix/install-from-archive.sh",
-        ],
-    );
+    assert_runs("linux", linux, &["cargo build --locked --release"]);
+    assert_uploads("linux", linux, &["impresario-linux-x64-bin"]);
 
     let android = job(&doc, "android");
     assert_runs(
@@ -470,6 +475,11 @@ fn release_workflow_packages_every_distributable_artifact() {
         );
     }
     let commands = run_commands(release).join("\n");
+    assert!(
+        commands
+            .contains("artifacts/impresario-macos-universal-zip/impresario-macos-universal.zip"),
+        "release job must bundle the full macOS generic archive from the installer job"
+    );
     for artifact in [
         "impresario-windows-x64.zip",
         "impresario-setup-windows-x64.exe",
@@ -489,6 +499,39 @@ fn release_workflow_packages_every_distributable_artifact() {
         assert!(
             commands.contains(artifact),
             "release job must bundle {artifact}: {commands}"
+        );
+    }
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let unix_archive_installer =
+        std::fs::read_to_string(root.join("packaging/unix/install-from-archive.sh"))
+            .expect("packaging/unix/install-from-archive.sh exists");
+    assert!(unix_archive_installer.contains("install --from \"$here\""));
+    assert!(unix_archive_installer.contains("bin/impresario"));
+    assert!(unix_archive_installer.contains("bin/impresario-connector"));
+    let windows_archive_installer =
+        std::fs::read_to_string(root.join("packaging/windows/install-from-archive.cmd"))
+            .expect("packaging/windows/install-from-archive.cmd exists");
+    assert!(windows_archive_installer.contains("install --from"));
+    assert!(windows_archive_installer.contains("bin\\impresario.exe"));
+    assert!(windows_archive_installer.contains("bin\\impresario-connector.exe"));
+    let stage_payload = std::fs::read_to_string(root.join("packaging/unix/stage-payload.sh"))
+        .expect("packaging/unix/stage-payload.sh exists");
+    for expected in [
+        "$payload/bin/impresario",
+        "$payload/bin/impresario-connector",
+        "agent-debug.apk",
+        "agent-instrumentation-debug.apk",
+        "agent-target-stub-debug.apk",
+        "impresario-hook-debug.aar",
+        "stub.ipk",
+        "stub.wgt",
+        "apple/products/tvos/host.app/Info.plist",
+        "apple/products/ios/host.app/Info.plist",
+    ] {
+        assert!(
+            stage_payload.contains(expected),
+            "stage-payload.sh must include {expected}"
         );
     }
 }

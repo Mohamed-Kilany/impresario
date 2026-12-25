@@ -795,9 +795,9 @@ unsigned Apple Xcode call:
 
 - **Windows `impresario-setup-windows-x64.exe`** (`windows-installer` job,
   Inno Setup 6, `packaging/windows/impresario.iss`): built from the same-run
-  release Windows build (`windows` job on `windows-latest`, which also uploads
-  the raw `impresario-windows-x64` and zipped
-  `impresario-windows-x64-zip` artifacts). The installer extracts under
+  raw release Windows build (`windows` job on `windows-latest`, artifact
+  `impresario-windows-x64`); the same installer job also builds the full
+  `impresario-windows-x64.zip` archive. The installer extracts under
   `%USERPROFILE%\.impresario`, runs `impresario install --port 55555
   --no-launchers [--autostart]`, and creates Start Menu shortcuts plus an
   optional desktop shortcut that call `impresario web-service open`. The
@@ -824,17 +824,25 @@ unsigned Apple Xcode call:
   integration and opens the persistent service; logon autostart stays opt-in
   through `web-service autostart enable`.
 
-The payload for all three packages is the home-layout tree above. The
-`windows-installer` job stages it in PowerShell and packages TV stubs with
-`fixtures/tv-stub/build.ps1`; the macOS/Linux installers share
-`packaging/unix/stage-payload.sh`, which imports Apple product sets through the
-product binary's `apple products import` command and builds both TV stubs with
-`impresario package`. Each job uploads its installer and `.sha256`; the release
-bundle includes `.exe`, `.pkg` and `.deb` and `SHA256SUMS.txt` checksums all
-three. The macOS/Linux binary zip archives also include `install.sh`
-(`packaging/unix/install-from-archive.sh`) for a per-user install without root:
-`./install.sh` copies the archive binaries into `~/.impresario/bin` and runs
-`impresario install`.
+The payload for all three native packages is the same complete home-layout
+tree: host CLI and connector in `bin/`, the three Android agent APKs and hook
+AAR under `agents/android/`, unsigned tvOS/iOS Apple product sets under
+`apple/products/`, webOS/Tizen TV stubs under `fixtures/tv-stub/build/`, web
+fixtures and in-app SDK hooks. The `windows-installer` job stages it in
+PowerShell and packages TV stubs with `fixtures/tv-stub/build.ps1`; the
+macOS/Linux installers share `packaging/unix/stage-payload.sh`, which imports
+Apple product sets through the product binary's `apple products import`
+command and builds both TV stubs with `impresario package`. Each installer job
+also builds the OS generic archive from the same staged payload:
+`impresario-windows-x64.zip`, `impresario-macos-universal.zip` and
+`impresario-linux-x64.zip` contain the complete payload plus `install.cmd`
+(Windows, `packaging/windows/install-from-archive.cmd`) or `install.sh`
+(macOS/Linux, `packaging/unix/install-from-archive.sh`); both run
+`impresario install --from <archive-root>` so a non-root per-user install
+copies the CLI, connector and all agents into `$IMPRESARIO_HOME`. Each job
+uploads its native installer, generic archive and `.sha256` files; the release
+bundle includes the `.exe`/`.pkg`/`.deb`, all three full-payload zips and
+`SHA256SUMS.txt` checksums them all.
 
 All three packages are unsigned (macOS is not notarized; the binaries are
 ad-hoc signed) and the `.pkg`/`.deb` first-run launchers are the only place the
@@ -954,7 +962,8 @@ still to verify.
       Impresario Console from the applications menu, and verify the same
       first-run integration and service; verify `apt remove`/`dpkg -r` leaves
       `~/.impresario` user data intact. Also verify `./install.sh` from the
-      macOS/Linux binary zip archives.
+      macOS/Linux full-payload zip archives and `install.cmd` from the Windows
+      zip (all agents must land under `~/.impresario`).
 - [ ] Re-run the installer with the autostart task checked; verify a single
       web-service Startup `.cmd` exists and `impresario web-service autostart
       status --json` reports it. Uninstall removes the hook and stops the

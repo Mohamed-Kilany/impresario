@@ -60,8 +60,10 @@ struct HttpResponse {
 
 impl HttpResponse {
     fn json(&self) -> Value {
+        // Do not include the response body in panic output: several read
+        // models are asserted not to leak tokens or account data.
         serde_json::from_str(&self.body)
-            .unwrap_or_else(|error| panic!("body is not JSON ({error}): {}", self.body))
+            .unwrap_or_else(|error| panic!("body is not JSON ({error}); status {}", self.status))
     }
 }
 
@@ -94,7 +96,7 @@ fn request(
     stream.read_to_string(&mut response).expect("read response");
     let (head, body) = response
         .split_once("\r\n\r\n")
-        .unwrap_or_else(|| panic!("malformed response: {response}"));
+        .unwrap_or_else(|| panic!("malformed response ({} bytes)", response.len()));
     let status = head
         .lines()
         .next()

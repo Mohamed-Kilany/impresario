@@ -12,10 +12,12 @@ name: Release artifacts
 # `CI` artifacts, and the web, Flutter and Apple in-app SDKs are packaged from
 # that checkout. The Apple agent is built by calling `Apple Xcode` for this
 # same run (unsigned; signing and installation stay on the host,
-# docs/DEVICES.md section 3.3). The final `impresario-release` artifact holds
-# the Windows/macOS/Linux host zips and native installers, the Android
-# agent/hook zips, the VS Code VSIX, the web, Flutter and Apple SDK zips, the
-# Apple agent zip and SHA256SUMS.txt.
+# docs/DEVICES.md section 3.3). Every OS release package - the native installer
+# and the generic zip - carries the host CLI + connector plus all Android and
+# Apple agent products and TV stubs. The final `impresario-release` artifact
+# holds the Windows/macOS/Linux full-payload zips and native installers, the
+# Android agent/hook zips, the VS Code VSIX, the web, Flutter and Apple SDK
+# zips, the Apple agent zip and SHA256SUMS.txt.
 on:
   workflow_dispatch:
 
@@ -44,7 +46,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          # The archive is universal so the same download works on Apple
+          # The binaries are universal so the same payload works on Apple
           # Silicon and Intel Macs.
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
@@ -62,7 +64,7 @@ jobs:
             -p impresario-master -p impresario-connector \
             --target x86_64-apple-darwin
 
-      - name: Assemble archive
+      - name: Assemble host binaries
         run: |
           set -euo pipefail
           rm -rf dist
@@ -78,84 +80,20 @@ jobs:
           chmod +x dist/impresario dist/impresario-connector
           # Ad-hoc signing keeps Gatekeeper from rejecting the freshly built
           # Mach-O outright; downloaded archives may still need the quarantine
-          # attribute cleared (see INSTALL.txt).
+          # attribute cleared (see the archive INSTALL.txt).
           codesign --force --sign - dist/impresario dist/impresario-connector
           lipo -info dist/impresario
           lipo -info dist/impresario-connector
           ./dist/impresario --version
           ./dist/impresario-connector --help >/dev/null
-          cp README.md dist/README.md
-          cat > dist/INSTALL.txt <<'EOF'
-          Impresario host binaries for macOS (universal: arm64 + x86_64)
-          ===============================================================
 
-          These binaries were built from the master branch by the `Release
-          artifacts` GitHub workflow. They are unsigned/adhoc-signed; they are
-          not notarized by Apple.
-
-          Quick per-user install
-          ----------------------
-
-            1. Unzip this archive.
-            2. Run:
-
-                 ./install.sh
-
-               This copies the binaries into ~/.impresario/bin, adds it to
-               PATH, starts the persistent web console on port 55555 (or the
-               next free port) and installs the console launcher.
-
-          Or install manually
-          -------------------
-
-            1. Move both binaries to a directory on PATH, for example:
-
-                 mkdir -p ~/.local/bin
-                 mv impresario impresario-connector ~/.local/bin/
-                 chmod +x ~/.local/bin/impresario ~/.local/bin/impresario-connector
-
-            2. If macOS quarantined the download:
-
-                 xattr -d com.apple.quarantine ~/.local/bin/impresario
-                 xattr -d com.apple.quarantine ~/.local/bin/impresario-connector
-
-            3. Verify:
-
-                 impresario --version
-                 impresario doctor
-
-          `impresario` starts `impresario-connector` from the same directory
-          for web targets, so keep them together.
-
-          tvOS
-          ----
-
-          The same release also ships `impresario-apple-unsigned.zip` (tvOS and
-          iOS .app products and .xctestrun files) and
-          `impresario-android-agent.zip` (the three agent APKs). The unsigned
-          Apple apps cannot be installed directly. On the Mac, import the
-          products and provision signing first:
-
-            impresario account login
-            impresario apple signing provision --name default --platform tvos
-            impresario apple products import ./Debug-appletvos --name current
-            impresario apple pair --host <apple-tv-host>
-            impresario device check <device-name> --plain
-
-          Full commands and limitations: docs/DEVICES.md section 3.3.
-          EOF
-          cp packaging/unix/install-from-archive.sh dist/install.sh
-          chmod +x dist/install.sh
-          (cd dist && zip -q -r ../impresario-macos-universal.zip .)
-          shasum -a 256 impresario-macos-universal.zip | tee impresario-macos-universal.zip.sha256
-
-      - name: Upload macOS archive
+      - name: Upload macOS host binaries
         uses: actions/upload-artifact@v7
         with:
-          name: impresario-macos-universal
+          name: impresario-macos-universal-bin
           path: |
-            impresario-macos-universal.zip
-            impresario-macos-universal.zip.sha256
+            dist/impresario
+            dist/impresario-connector
           if-no-files-found: error
           retention-days: 30
 
@@ -177,7 +115,7 @@ jobs:
           cargo build --locked --release \
             -p impresario-master -p impresario-connector
 
-      - name: Assemble archive
+      - name: Assemble host binaries
         run: |
           set -euo pipefail
           rm -rf dist
@@ -187,56 +125,14 @@ jobs:
           chmod +x dist/impresario dist/impresario-connector
           ./dist/impresario --version
           ./dist/impresario-connector --help >/dev/null
-          cp README.md dist/README.md
-          cat > dist/INSTALL.txt <<'EOF'
-          Impresario host binaries for Linux (x86_64)
-          ===========================================
 
-          Built from the master branch by the `Release artifacts` GitHub workflow
-          on Ubuntu 24.04 (x86_64; glibc 2.39 or newer).
-
-          Quick per-user install
-          ----------------------
-
-            1. Unzip this archive.
-            2. Run:
-
-                 ./install.sh
-
-               This copies the binaries into ~/.impresario/bin, adds it to
-               PATH, starts the persistent web console on port 55555 (or the
-               next free port) and installs the console launcher.
-
-          Or install manually
-          -------------------
-
-            1. Move both binaries to a directory on PATH, for example:
-
-                 mkdir -p ~/.local/bin
-                 mv impresario impresario-connector ~/.local/bin/
-                 chmod +x ~/.local/bin/impresario ~/.local/bin/impresario-connector
-
-            2. Verify:
-
-                 impresario --version
-                 impresario doctor
-
-          `impresario` starts `impresario-connector` from the same directory for
-          web targets, so keep them together. Install Chrome/Chromium or run
-          `impresario tools install chromium` for web runs.
-          EOF
-          cp packaging/unix/install-from-archive.sh dist/install.sh
-          chmod +x dist/install.sh
-          (cd dist && zip -q -r ../impresario-linux-x64.zip .)
-          sha256sum impresario-linux-x64.zip | tee impresario-linux-x64.zip.sha256
-
-      - name: Upload Linux archive
+      - name: Upload Linux host binaries
         uses: actions/upload-artifact@v7
         with:
-          name: impresario-linux-x64-zip
+          name: impresario-linux-x64-bin
           path: |
-            impresario-linux-x64.zip
-            impresario-linux-x64.zip.sha256
+            dist/impresario
+            dist/impresario-connector
           if-no-files-found: error
           retention-days: 30
 
@@ -254,42 +150,6 @@ jobs:
       - name: Build CLI and connector
         run: cargo build --locked -p impresario-master -p impresario-connector --release
 
-      - name: Assemble archive
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $package = 'package'
-          if (Test-Path $package) { Remove-Item $package -Recurse -Force }
-          New-Item -ItemType Directory -Path $package | Out-Null
-          Copy-Item 'target/release/impresario.exe' "$package/impresario.exe"
-          Copy-Item 'target/release/impresario-connector.exe' "$package/impresario-connector.exe"
-          Copy-Item 'README.md' "$package/README.md"
-          @'
-          Impresario host binaries for Windows (x86_64)
-          =============================================
-
-          Built from the master branch by the `Release artifacts` GitHub workflow
-          from the same commit built by the release run. The binaries are not
-          code-signed.
-
-          Install
-          -------
-
-            1. Unzip this archive.
-            2. Move `impresario.exe` and `impresario-connector.exe` to a
-               directory on PATH.
-            3. Verify:
-
-                 impresario --version
-                 impresario doctor
-
-          `impresario` starts `impresario-connector.exe` from the same directory
-          for web targets, so keep them together.
-          '@ | Set-Content -Encoding ascii -Path "$package/INSTALL.txt"
-          Compress-Archive -Path "$package/*" -DestinationPath 'impresario-windows-x64.zip' -Force
-          $hash = (Get-FileHash 'impresario-windows-x64.zip' -Algorithm SHA256).Hash.ToLower()
-          "$hash  impresario-windows-x64.zip" | Set-Content -Encoding ascii 'impresario-windows-x64.zip.sha256'
-
       - name: Upload Windows CLI and connector
         uses: actions/upload-artifact@v7
         with:
@@ -297,16 +157,6 @@ jobs:
           path: |
             target/release/impresario.exe
             target/release/impresario-connector.exe
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload Windows archive
-        uses: actions/upload-artifact@v7
-        with:
-          name: impresario-windows-x64-zip
-          path: |
-            impresario-windows-x64.zip
-            impresario-windows-x64.zip.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -465,6 +315,72 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Build generic archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $payload = 'payload'
+          Copy-Item 'README.md' "$payload/README.md"
+          Copy-Item 'packaging/windows/install-from-archive.cmd' "$payload/install.cmd"
+          @'
+          Impresario complete payload for Windows (x86_64)
+          ================================================
+
+          Built from the same commit by the `Release artifacts` workflow. The
+          binaries are not code-signed. The native
+          `impresario-setup-windows-x64.exe` installer bundles this same payload
+          for a one-click per-user install.
+
+          This archive contains:
+            bin\impresario.exe            Windows CLI/master
+            bin\impresario-connector.exe  Windows connector (web/webOS/Tizen)
+            agents\android\...            Android agent APKs and hook AAR
+            apple\products\{tvos,ios}\    unsigned Apple agent products/stubs
+            fixtures\tv-stub\build\       webOS .ipk and Tizen .wgt stubs
+            fixtures\web\, sdk\           web fixtures and in-app hook SDKs
+
+          Quick per-user install
+          ----------------------
+
+            1. Extract this archive.
+            2. Run:
+
+                 install.cmd
+
+               or run `bin\impresario.exe install --from .`. This copies the
+               whole payload into %USERPROFILE%\.impresario, adds bin\ to PATH,
+               creates launchers and starts the persistent web console on port
+               55555 (falling back when busy). Logon autostart is opt-in.
+
+          Verify:
+
+              impresario --version
+              impresario doctor
+
+          Manual CLI-only use: keep `bin\impresario.exe` and
+          `bin\impresario-connector.exe` together in a directory on PATH. The
+          Apple products are unsigned; import/sign them per docs/DEVICES.md
+          section 3.3.
+          '@ | Set-Content -Encoding ascii -Path "$payload/INSTALL.txt"
+          $archive = 'dist/impresario-windows-x64.zip'
+          if (Test-Path $archive) { Remove-Item $archive -Force }
+          Compress-Archive -Path "$payload/*" -DestinationPath $archive -Force
+          if (-not (Test-Path $archive)) { throw "missing $archive" }
+          $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
+          "$hash  impresario-windows-x64.zip" |
+            Set-Content -Encoding ascii 'dist/impresario-windows-x64.zip.sha256'
+          Get-Item $archive | Select-Object FullName, Length
+
+      - name: Upload generic Windows archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-windows-x64-zip
+          path: |
+            dist/impresario-windows-x64.zip
+            dist/impresario-windows-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
   macos-installer:
     name: macOS installer (unsigned pkg)
     needs: [macos, apple]
@@ -473,10 +389,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download the macOS universal build
+      - name: Download the macOS universal host binaries
         uses: actions/download-artifact@v4
         with:
-          name: impresario-macos-universal
+          name: impresario-macos-universal-bin
           path: macos-artifact
 
       - name: Download the same-run unsigned Apple products
@@ -501,13 +417,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          rm -rf stage payload
-          mkdir -p stage/host
-          unzip -q macos-artifact/impresario-macos-universal.zip -d stage/host
-          chmod +x stage/host/impresario stage/host/impresario-connector
+          rm -rf payload
+          chmod +x macos-artifact/impresario macos-artifact/impresario-connector
           bash packaging/unix/stage-payload.sh macos \
-            "$PWD/stage/host/impresario" \
-            "$PWD/stage/host/impresario-connector" \
+            "$PWD/macos-artifact/impresario" \
+            "$PWD/macos-artifact/impresario-connector" \
             "$PWD/payload" "$PWD/android" "$PWD/android-hook" "$PWD/apple"
 
       - name: Build the installer package
@@ -520,6 +434,63 @@ jobs:
           test -f dist/impresario-setup-macos-universal.pkg
           ls -lh dist
 
+      - name: Build generic archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp README.md payload/README.md
+          cp packaging/unix/install-from-archive.sh payload/install.sh
+          chmod +x payload/install.sh
+          cat > payload/INSTALL.txt <<'EOF'
+          Impresario complete payload for macOS (universal: arm64 + x86_64)
+          ==================================================================
+
+          Built by the `Release artifacts` workflow. The binaries are
+          unsigned/adhoc-signed and not notarized by Apple. The native
+          `impresario-setup-macos-universal.pkg` installer bundles this same
+          payload for a one-click install.
+
+          This archive contains:
+            bin/impresario                macOS CLI/master
+            bin/impresario-connector      macOS connector (web/webOS/Tizen)
+            agents/android/...            Android agent APKs and hook AAR
+            apple/products/{tvos,ios}/    unsigned Apple agent products/stubs
+            fixtures/tv-stub/build/       webOS .ipk and Tizen .wgt stubs
+            fixtures/web/, sdk/           web fixtures and in-app hook SDKs
+
+          Quick per-user install
+          ----------------------
+
+            1. Unzip this archive.
+            2. Run:
+
+                 ./install.sh
+
+               This copies the whole payload into ~/.impresario, adds bin to
+               PATH, creates launchers and starts the persistent web console on
+               port 55555 (falling back when busy). Logon autostart is opt-in.
+
+          If macOS quarantined the download:
+
+              xattr -dr com.apple.quarantine ./bin
+
+          Or run manually:
+
+              ./bin/impresario install --from .
+
+          Verify:
+
+              impresario --version
+              impresario doctor
+
+          The Apple products are unsigned; import/sign them per docs/DEVICES.md
+          section 3.3.
+          EOF
+          (cd payload && zip -q -r ../dist/impresario-macos-universal.zip .)
+          (cd dist && shasum -a 256 impresario-macos-universal.zip |
+            tee impresario-macos-universal.zip.sha256)
+          ls -lh dist
+
       - name: Upload macOS installer
         uses: actions/upload-artifact@v7
         with:
@@ -527,6 +498,16 @@ jobs:
           path: |
             dist/impresario-setup-macos-universal.pkg
             dist/impresario-setup-macos-universal.pkg.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload generic macOS archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-macos-universal-zip
+          path: |
+            dist/impresario-macos-universal.zip
+            dist/impresario-macos-universal.zip.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -538,10 +519,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download the Linux build
+      - name: Download the Linux host binaries
         uses: actions/download-artifact@v4
         with:
-          name: impresario-linux-x64-zip
+          name: impresario-linux-x64-bin
           path: linux-artifact
 
       - name: Download the same-run unsigned Apple products
@@ -564,13 +545,11 @@ jobs:
       - name: Stage the home-layout payload
         run: |
           set -euo pipefail
-          rm -rf stage payload
-          mkdir -p stage/host
-          unzip -q linux-artifact/impresario-linux-x64.zip -d stage/host
-          chmod +x stage/host/impresario stage/host/impresario-connector
+          rm -rf payload
+          chmod +x linux-artifact/impresario linux-artifact/impresario-connector
           bash packaging/unix/stage-payload.sh linux \
-            "$PWD/stage/host/impresario" \
-            "$PWD/stage/host/impresario-connector" \
+            "$PWD/linux-artifact/impresario" \
+            "$PWD/linux-artifact/impresario-connector" \
             "$PWD/payload" "$PWD/android" "$PWD/android-hook" "$PWD/apple"
 
       - name: Build the installer package
@@ -582,6 +561,59 @@ jobs:
           test -f dist/impresario-setup-linux-x64.deb
           ls -lh dist
 
+      - name: Build generic archive
+        run: |
+          set -euo pipefail
+          cp README.md payload/README.md
+          cp packaging/unix/install-from-archive.sh payload/install.sh
+          chmod +x payload/install.sh
+          cat > payload/INSTALL.txt <<'EOF'
+          Impresario complete payload for Linux (x86_64)
+          ===============================================
+
+          Built on Ubuntu 24.04 (x86_64; glibc 2.39 or newer) by the `Release
+          artifacts` workflow. The binaries are not code-signed. The native
+          `impresario-setup-linux-x64.deb` package bundles this same payload
+          for an apt/dpkg install.
+
+          This archive contains:
+            bin/impresario                Linux CLI/master
+            bin/impresario-connector      Linux connector (web/webOS/Tizen)
+            agents/android/...            Android agent APKs and hook AAR
+            apple/products/{tvos,ios}/    unsigned Apple agent products/stubs
+            fixtures/tv-stub/build/       webOS .ipk and Tizen .wgt stubs
+            fixtures/web/, sdk/           web fixtures and in-app hook SDKs
+
+          Quick per-user install
+          ----------------------
+
+            1. Unzip this archive.
+            2. Run:
+
+                 ./install.sh
+
+               This copies the whole payload into ~/.impresario, adds bin to
+               PATH, creates launchers and starts the persistent web console on
+               port 55555 (falling back when busy). Logon autostart is opt-in.
+
+          Or run manually:
+
+              ./bin/impresario install --from .
+
+          Verify:
+
+              impresario --version
+              impresario doctor
+
+          Install Chrome/Chromium or run `impresario tools install chromium` for
+          web runs. The Apple products are unsigned; import/sign them per
+          docs/DEVICES.md section 3.3.
+          EOF
+          (cd payload && zip -q -r ../dist/impresario-linux-x64.zip .)
+          (cd dist && sha256sum impresario-linux-x64.zip |
+            tee impresario-linux-x64.zip.sha256)
+          ls -lh dist
+
       - name: Upload Linux installer
         uses: actions/upload-artifact@v7
         with:
@@ -589,6 +621,16 @@ jobs:
           path: |
             dist/impresario-setup-linux-x64.deb
             dist/impresario-setup-linux-x64.deb.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload generic Linux archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-linux-x64-zip
+          path: |
+            dist/impresario-linux-x64.zip
+            dist/impresario-linux-x64.zip.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -889,7 +931,7 @@ jobs:
           mkdir -p release
           cp artifacts/impresario-windows-x64-zip/impresario-windows-x64.zip release/
           cp artifacts/impresario-windows-installer/impresario-setup-windows-x64.exe release/
-          cp artifacts/impresario-macos-universal/impresario-macos-universal.zip release/
+          cp artifacts/impresario-macos-universal-zip/impresario-macos-universal.zip release/
           cp artifacts/impresario-macos-installer/impresario-setup-macos-universal.pkg release/
           cp artifacts/impresario-linux-x64-zip/impresario-linux-x64.zip release/
           cp artifacts/impresario-linux-installer/impresario-setup-linux-x64.deb release/
