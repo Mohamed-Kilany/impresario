@@ -269,6 +269,47 @@ jobs:
           Copy-Item fixtures/web/* "$payload/fixtures/web/" -Recurse -Force
           Copy-Item sdk/web/impresario-hook.js "$payload/sdk/web/impresario-hook.js"
           Copy-Item agents/apple/Sources/ImpresarioHook/ImpresarioHook.swift "$payload/sdk/apple/ImpresarioHook.swift"
+          Copy-Item 'README.md' "$payload/README.md"
+          @'
+          Impresario complete payload for Windows (x86_64)
+          ================================================
+
+          Built from the same commit by the `Release artifacts` workflow. The
+          binaries are not code-signed. The native
+          `impresario-setup-windows-x64.exe` installer bundles this same payload
+          for a one-click per-user install.
+
+          This archive contains:
+            bin\impresario.exe            Windows CLI/master
+            bin\impresario-connector.exe  Windows connector (web/webOS/Tizen)
+            agents\android\...            Android agent APKs and hook AAR
+            apple\products\{tvos,ios}\    unsigned Apple agent products/stubs
+            fixtures\tv-stub\build\       webOS .ipk and Tizen .wgt stubs
+            fixtures\web\, sdk\           web fixtures and in-app hook SDKs
+
+          Quick per-user install
+          ----------------------
+
+            1. Extract this archive.
+            2. Run:
+
+                 install.cmd
+
+               or run `bin\impresario.exe install --from .`. This copies the
+               whole payload into %USERPROFILE%\.impresario, adds bin\ to PATH,
+               creates launchers and starts the persistent web console on port
+               55555 (falling back when busy). Logon autostart is opt-in.
+
+          Verify:
+
+              impresario --version
+              impresario doctor
+
+          Manual CLI-only use: keep `bin\impresario.exe` and
+          `bin\impresario-connector.exe` together in a directory on PATH. The
+          Apple products are unsigned; import/sign them per docs/DEVICES.md
+          section 3.3.
+          '@ | Set-Content -Encoding ascii -Path "$payload/INSTALL.txt"
 
           $required = @(
             "$payload/bin/impresario.exe",
@@ -287,7 +328,9 @@ jobs:
             "$payload/apple/products/tvos/stub.app/Info.plist",
             "$payload/apple/products/ios/host.app/Info.plist",
             "$payload/apple/products/ios/runner.app/Info.plist",
-            "$payload/apple/products/ios/stub.app/Info.plist"
+            "$payload/apple/products/ios/stub.app/Info.plist",
+            "$payload/README.md",
+            "$payload/INSTALL.txt"
           )
           foreach ($file in $required) {
             if (-not (Test-Path $file)) { throw "payload is missing $file" }
@@ -336,48 +379,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $payload = 'payload'
-          Copy-Item 'README.md' "$payload/README.md"
           Copy-Item 'packaging/windows/install-from-archive.cmd' "$payload/install.cmd"
-          @'
-          Impresario complete payload for Windows (x86_64)
-          ================================================
-
-          Built from the same commit by the `Release artifacts` workflow. The
-          binaries are not code-signed. The native
-          `impresario-setup-windows-x64.exe` installer bundles this same payload
-          for a one-click per-user install.
-
-          This archive contains:
-            bin\impresario.exe            Windows CLI/master
-            bin\impresario-connector.exe  Windows connector (web/webOS/Tizen)
-            agents\android\...            Android agent APKs and hook AAR
-            apple\products\{tvos,ios}\    unsigned Apple agent products/stubs
-            fixtures\tv-stub\build\       webOS .ipk and Tizen .wgt stubs
-            fixtures\web\, sdk\           web fixtures and in-app hook SDKs
-
-          Quick per-user install
-          ----------------------
-
-            1. Extract this archive.
-            2. Run:
-
-                 install.cmd
-
-               or run `bin\impresario.exe install --from .`. This copies the
-               whole payload into %USERPROFILE%\.impresario, adds bin\ to PATH,
-               creates launchers and starts the persistent web console on port
-               55555 (falling back when busy). Logon autostart is opt-in.
-
-          Verify:
-
-              impresario --version
-              impresario doctor
-
-          Manual CLI-only use: keep `bin\impresario.exe` and
-          `bin\impresario-connector.exe` together in a directory on PATH. The
-          Apple products are unsigned; import/sign them per docs/DEVICES.md
-          section 3.3.
-          '@ | Set-Content -Encoding ascii -Path "$payload/INSTALL.txt"
           $archive = 'dist/impresario-windows-x64.zip'
           if (Test-Path $archive) { Remove-Item $archive -Force }
           Compress-Archive -Path "$payload/*" -DestinationPath $archive -Force
@@ -450,24 +452,7 @@ jobs:
             "$PWD/macos-artifact/impresario" \
             "$PWD/macos-artifact/impresario-connector" \
             "$PWD/payload" "$PWD/android" "$PWD/android-hook" "$PWD/apple"
-
-      - name: Build the installer package
-        shell: bash
-        run: |
-          set -euo pipefail
-          version=$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)
-          version=${version:-1.0.0}
-          bash packaging/macos/build-pkg.sh "$PWD/payload" "$version" "$PWD/dist"
-          test -f dist/impresario-setup-macos-universal.pkg
-          ls -lh dist
-
-      - name: Build generic archive
-        shell: bash
-        run: |
-          set -euo pipefail
           cp README.md payload/README.md
-          cp packaging/unix/install-from-archive.sh payload/install.sh
-          chmod +x payload/install.sh
           cat > payload/INSTALL.txt <<'EOF'
           Impresario complete payload for macOS (universal: arm64 + x86_64)
           ==================================================================
@@ -513,6 +498,25 @@ jobs:
           The Apple products are unsigned; import/sign them per docs/DEVICES.md
           section 3.3.
           EOF
+          test -f payload/README.md
+          test -f payload/INSTALL.txt
+
+      - name: Build the installer package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)
+          version=${version:-1.0.0}
+          bash packaging/macos/build-pkg.sh "$PWD/payload" "$version" "$PWD/dist"
+          test -f dist/impresario-setup-macos-universal.pkg
+          ls -lh dist
+
+      - name: Build generic archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp packaging/unix/install-from-archive.sh payload/install.sh
+          chmod +x payload/install.sh
           (cd payload && zip -q -r ../dist/impresario-macos-universal.zip .)
           (cd dist && shasum -a 256 impresario-macos-universal.zip |
             tee impresario-macos-universal.zip.sha256)
@@ -590,22 +594,7 @@ jobs:
             "$PWD/linux-artifact/impresario" \
             "$PWD/linux-artifact/impresario-connector" \
             "$PWD/payload" "$PWD/android" "$PWD/android-hook" "$PWD/apple"
-
-      - name: Build the installer package
-        run: |
-          set -euo pipefail
-          version=$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)
-          version=${version:-1.0.0}
-          bash packaging/linux/build-deb.sh "$PWD/payload" "$version" "$PWD/dist"
-          test -f dist/impresario-setup-linux-x64.deb
-          ls -lh dist
-
-      - name: Build generic archive
-        run: |
-          set -euo pipefail
           cp README.md payload/README.md
-          cp packaging/unix/install-from-archive.sh payload/install.sh
-          chmod +x payload/install.sh
           cat > payload/INSTALL.txt <<'EOF'
           Impresario complete payload for Linux (x86_64)
           ===============================================
@@ -648,6 +637,23 @@ jobs:
           web runs. The Apple products are unsigned; import/sign them per
           docs/DEVICES.md section 3.3.
           EOF
+          test -f payload/README.md
+          test -f payload/INSTALL.txt
+
+      - name: Build the installer package
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)
+          version=${version:-1.0.0}
+          bash packaging/linux/build-deb.sh "$PWD/payload" "$version" "$PWD/dist"
+          test -f dist/impresario-setup-linux-x64.deb
+          ls -lh dist
+
+      - name: Build generic archive
+        run: |
+          set -euo pipefail
+          cp packaging/unix/install-from-archive.sh payload/install.sh
+          chmod +x payload/install.sh
           (cd payload && zip -q -r ../dist/impresario-linux-x64.zip .)
           (cd dist && sha256sum impresario-linux-x64.zip |
             tee impresario-linux-x64.zip.sha256)
