@@ -1,8 +1,8 @@
 # Schedules, watchers and resident delivery
 
-`impresario` can keep running plays after the CLI or TUI exits. A per-user
+`impresario` can keep running plays after the CLI or browser exits. A per-user
 resident service owns the clock, the device leases and the reports; the CLI,
-TUI and MCP server are clients of the same persisted state.
+web console and MCP server are clients of the same persisted state.
 
 ```powershell
 impresario service install        # logon autostart for this user
@@ -134,7 +134,7 @@ first iteration the watcher takes the device lease and keeps it across
 iterations, releasing it only on stop, pause, disable or when the mode changes
 back to `gap`. No-gap mode can starve manual and scheduled runs, so it cannot
 be combined with `priority: low`, and `watch list`, `watch status`,
-`service status`, the MCP watcher list and the TUI Resident screen always show
+`service status`, the MCP watcher list and the web console Resident screen always show
 the active lease mode. The layered config is re-read on each active iteration,
 so edits to `pacing`, `run`, `device_health.backoff` and `on_failure.notify`
 take effect without restarting the service; a change to `lease` takes effect on
@@ -230,8 +230,8 @@ suppressions appear as their own `notify_delivery` events.
 
 The runner writes `heartbeat_at` to `service/state.json` on every 500 ms loop
 tick and stamps `runner_version` with the binary that wrote the file. Status
-clients (`service status`, the MCP `impresario_service_status` tool and the TUI
-Resident screen) report both:
+clients (`service status`, the MCP `impresario_service_status` tool and the web
+console Resident screen) report both:
 
 - `heartbeat_stale` is true when a live runner's heartbeat (or, for a
   pre-handshake state file, `updated_at`) is older than 30 s. The runner keeps
@@ -248,7 +248,7 @@ optional fields, and a missing heartbeat falls back to `updated_at`.
 
 ## Clients
 
-The MCP server and the TUI Resident screen read the same
+The MCP server and the web console Resident screen read the same
 `service/state.json` and layered config. Status reads are side-effect free;
 mutations go through the same lossless YAML helpers as the CLI:
 
@@ -262,9 +262,10 @@ mutations go through the same lossless YAML helpers as the CLI:
   and `dump` together (never `run_id`); paths stay inside the dump directory.
   Mutating tools are serialized with runs and config edits and never expose
   secrets.
-- TUI: the **Resident** screen (read-only, refreshed every two seconds while
-  open) shows service health, schedules with the next fire, watchers with live
-  iteration status, and the last dump. Edits still go through the CLI or MCP.
+- Web console: the **Resident** screen shows service health, schedules with
+  the next fire, watchers with live iteration status, dumps and notifications,
+  and exposes the same curated start/stop/pause/run-now/edit actions as the
+  CLI and MCP. The former TUI Resident screen was removed in I-255.
 
 See `docs/CLI.md` for the complete command list and `docs/MCP.md` for client
 wiring and tool schemas.

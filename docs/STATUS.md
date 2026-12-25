@@ -1,7 +1,7 @@
 # Status
 
 Current development status and dated verification records. Last updated
-2026-12-24.
+2026-12-25.
 
 `AGENTS.md` "Current state"/"Next" is the short operational summary;
 `INSPECTOR.md` is the Element Inspector single source of truth;
@@ -92,6 +92,92 @@ unrun checks stay `unverifiable`/not claimed.
   closed; the Rust advisory audit and full editor npm audit run in CI.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
+
+## TUI removal, persistent web console service and one-click installer (2026-12-25, I-255)
+
+The terminal UI was removed completely: `crates/impresario-master/src/tui/`
+(`app.rs`, `render.rs`, `mod.rs`, `snapshots.rs` and the 11 snapshots),
+`tests/tui_pty.rs`, the TUI-only helpers in `jobs_cmd.rs`/`definitions.rs`, and
+the `ratatui`, `crossterm` and dev-only `portable-pty` dependencies. A bare
+`impresario` now always prints the script-safe plain dashboard (never reads
+stdin, exits 0) and points to `impresario web`; `--no-tui` and `--plain` stay
+accepted global compatibility flags, and the old `ui.theme`/`ui.history_size`
+settings remain accepted. Existing CLI commands, flags, JSON shapes, HTTP
+endpoints and the curated action allowlist were not removed or changed.
+
+Interactive parity moved into the embedded web console: `#/workspaces` lists
+active/remembered workspaces, switches/reuses existing `workspace_use`/
+`workspace_add`/`workspace_remove` actions and creates a skeleton through
+`workspace_new`; `#/doctor` renders the existing `/api/doctor` JSON report
+(platform status/rung/found/needed/fixes, tools and config/device errors);
+`#/start` offers the skeleton form when the active workspace has no config or
+DSL files; run/job artifacts add an "Open in new tab" Blob URL action. The
+embedded console remains embedded/CSP-safe and every mutation still spawns
+the CLI child.
+
+Added `impresario web-service start|stop|restart|status [--json]|logs
+[--lines N]|open|autostart enable|disable|status`. `start` runs the existing
+`impresario web` server in a detached child (`CREATE_NO_WINDOW` with an
+explicit Win32 handle-inheritance list on Windows so a piped caller's
+stdout/stderr is not kept open by the detached server, `setsid` on Unix),
+prefers port **55555** and falls back through
+`55555..=55575` when the default port is busy, records
+`$IMPRESARIO_HOME/service/web.json` only after `/api/meta` answers as
+`impresario`, writes child output to `service/web.log`, is idempotent when the
+recorded process is healthy and clears stale state. An explicit busy
+non-default port fails with exit 3 and `--port 0` asks the OS for a free port.
+`open` opens the recorded URL or starts the service when it is not running, so
+desktop launchers work. Logon autostart is never installed implicitly:
+`web-service autostart enable` (or `install --autostart` / the installer's
+unchecked task) writes a per-user hook (Windows Startup `.cmd`, macOS
+LaunchAgent `com.impresario.web.plist`, Linux `systemd --user` unit with
+`default.target.wants` symlink or XDG `.desktop` fallback) separate from the
+resident runner hooks; `disable` removes them.
+
+Added `impresario install [--from DIR] [--port 55555] [--autostart]
+[--no-start] [--no-launchers] [--json]`: copies a home-layout payload (`bin`,
+`agents`, `fixtures`, `sdk`, `hooks`, `apple/products/*`) under
+`$IMPRESARIO_HOME`, ensures the running binary is in `bin/` (same-path safe),
+seeds `stub-tests` without overwriting user files, updates the user PATH,
+reports missing components honestly (including unusable Apple product sets),
+starts the service unless `--no-start`, creates launchers unless
+`--no-launchers` and installs autostart only with `--autostart`; a failed
+service start exits 3. Installed-home runtime fallbacks resolve the connector
+from `$IMPRESARIO_HOME/bin`, Android APKs from `$IMPRESARIO_HOME/agents/android`
+after the workspace checkout, and Apple product sets from `current` then
+`tvos`/`ios` (explicit `IMPRESARIO_APPLE_PRODUCTS` stays strict).
+
+Release packaging: `packaging/windows/impresario.iss` (Inno Setup 6) and a new
+`windows-installer` job in `.github/workflows/release.yml` stage the payload
+from the same-SHA CI Windows forms and Android APKs/hook AAR, import the
+same-run unsigned Apple products through `impresario apple products import`
+(`tvos`/`ios`), package the TV stubs with `fixtures/tv-stub/build.ps1`, and
+build/checksum/upload `impresario-setup-windows-x64.exe`. The installer
+extracts to `%USERPROFILE%\.impresario`, runs `impresario install --port 55555
+--no-launchers [--autostart]`, creates Start Menu and optional desktop
+shortcuts that invoke `web-service open`, leaves the autostart task unchecked
+by default, and uninstalls by stopping the service and removing the
+web-service autostart hook; the `.exe` is included in the release bundle and
+`SHA256SUMS.txt`. Windows taskbar pinning is left to the OS UI.
+
+Local Windows hints (not acceptance; CI is the authoritative gate):
+`cargo fmt --all -- --check`, `node --check
+crates/impresario-master/src/web/assets/app.js` and `git diff --check` passed;
+`cargo test -p impresario-master --test web_service_cli --locked --offline
+--jobs 1 -- --test-threads=1` (3 passed: detached service
+start/health/idempotency/stop, install payload preserving config/keys with
+honest placeholder Apple warnings, bare CLI and legacy flags),
+`--test web_cli` (3 passed, including `/api/workspaces`, `/api/doctor` and the
+schema/action assertions), `--test config_doc` (1 passed), `--test ci_workflow`
+(2 passed), `--lib web_service::tests` (8 passed) and `cargo test -p
+impresario-clients --lib
+apple_products_prefer_current_then_installed_platform_set --locked --offline
+--jobs 1` (1 passed), plus scoped `cargo clippy -p impresario-master -p
+impresario-clients --all-targets --locked --offline --jobs 1 -- -D warnings`
+passed. The full workspace test suite, release workflow, Inno Setup
+compilation and the Windows installer build were not run locally. No clean-VM
+installer execution, taskbar pinning or logon-autostart live validation was
+performed, so `T2-R4` remains deferred.
 
 ## Live device revalidation and Apple profile renewal (2026-12-24)
 

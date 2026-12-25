@@ -299,7 +299,7 @@ The same operation is exposed to agents as `impresario_probe_inspect`; its
 `evidence.json` bundle is readable through `impresario_artifact_get` as an
 `evidence` artifact.
 
-The TUI Probe screen shows the read-only plan-time support matrix
+The web console Probe screen shows the read-only plan-time support matrix
 (`showing`/`player`/`drm`, strongest evidence class, properties, providers and
 per-source health) for each configured device; it never touches a device. The
 run view shows the same redacted `probe`, `reason` and `observed.*` details under

@@ -156,10 +156,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 - `crates/impresario-core` — DSL scanner/parser/AST, config, validation, planner
   and the single source of truth for the platform support matrix. Update
   `docs/PARITY.md` when that matrix changes.
-- `crates/impresario-master` — the `impresario` binary: CLI/TUI, planner,
-  executor, reporters, LSP, MCP, web console, and the inspector server/API
-  (`src/inspector/`; SPA source in `spa/`, Vite-generated embedded assets in
-  `src/inspector/assets/`).
+- `crates/impresario-master` — the `impresario` binary: CLI, planner,
+  executor, reporters, LSP, MCP, embedded web console, persistent web
+  service/installer (`src/web_service.rs`, `src/install.rs`), and the inspector
+  server/API (`src/inspector/`; SPA source in `spa/`, Vite-generated embedded
+  assets in `src/inspector/assets/`).
 - `crates/impresario-locator`, `crates/impresario-inspector-core` — shared
   locator grammar/matcher/synthesis, snapshot conversion, pruning and scene
   resolution. `crates/impresario-core/src/scene_edit.rs` is the byte-preserving
@@ -197,7 +198,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-254). Track open non-inspector work by ID in
+  (current last id is I-255). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -227,8 +228,40 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-24)
+## Current state (last updated 2026-12-25)
 
+- **TUI removal, persistent web console and one-click Windows installer
+  (2026-12-25, I-255, local hints green/CI pending):** removed the TUI sources,
+  snapshots, PTY test and `ratatui`/`crossterm`/`portable-pty` dependencies;
+  bare `impresario` now always prints the script-safe plain dashboard and
+  `--no-tui`/`--plain` remain compatibility no-ops. Existing CLI commands,
+  flags, JSON shapes, HTTP endpoints and action allowlist are unchanged. The
+  embedded console gained `#/workspaces` (list/add/use/remove/create skeleton),
+  `#/doctor` (existing `/api/doctor`), an empty-workspace skeleton form on
+  `#/start` and artifact "Open in new tab" support. Added `impresario
+  web-service start|stop|restart|status [--json]|logs|open|autostart
+  enable|disable|status`: detached existing `impresario web` server (Win32
+  handle-list-restricted spawn so piped callers are not held open on Windows),
+  state `$IMPRESARIO_HOME/service/web.json` after `/api/meta` health, log
+  `service/web.log`, preferred port 55555 with fallback 55556-55575,
+  idempotent when healthy, `open` starts if needed, and explicit-consent-only
+  per-user autostart hooks separate from the resident runner. Added `impresario
+  install --from DIR --port 55555 --autostart --no-start --no-launchers
+  --json` (home-layout payload copy preserving user config/keys, PATH,
+  stub-tests seeding, inventory warnings, launchers, service start) and
+  installed-home fallbacks for connector/Android APKs/Apple product sets
+  (`current` then `tvos`/`ios`; explicit `IMPRESARIO_APPLE_PRODUCTS` strict).
+  `packaging/windows/impresario.iss` plus release `windows-installer` job
+  builds `impresario-setup-windows-x64.exe` from same-SHA CI binaries/APKs/hook
+  and same-run unsigned Apple products/TV stubs; autostart task is unchecked,
+  shortcuts run `web-service open`, uninstall stops the service and removes the
+  web autostart hook, and the `.exe` is included in the release bundle and
+  `SHA256SUMS.txt`. Local hints only (Windows) and CI is the gate; no clean-VM
+  installer, taskbar pinning or logon-autostart live validation is claimed
+  (`T2-R4` deferred). Docs updated across `docs/CLI.md`, `docs/WEB.md`,
+  `README.md`, `IMPRESARIO.md`, `docs/CONFIG.md`, `docs/THIRD_PARTY.md`,
+  `docs/DEVICES.md`, `docs/SCHEDULING.md`, `docs/PROBES.md`, `docs/MCP.md`,
+  `docs/STATUS.md` and `docs/DECISIONS.md` (I-255).
 - **Live device revalidation and Apple profile renewal (2026-12-24, master CI
   `51412319009` at `af8f06f`, no local build):** devices network returned;
   iPhone `192.168.93.21` is unavailable (ping failed), while Apple TV, Tizen,

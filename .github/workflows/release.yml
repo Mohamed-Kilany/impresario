@@ -275,6 +275,156 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  windows-installer:
+    name: Windows installer (Inno Setup)
+    needs: [apple]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the same-SHA CI Windows and Android builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_id=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" \
+            --commit "$GITHUB_SHA" --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$run_id"
+          echo "CI run: $run_id"
+          gh run download "$run_id" -n impresario-windows-x64 -D win
+          gh run download "$run_id" -n impresario-android-agent -D android
+          gh run download "$run_id" -n impresario-android-hook -D android-hook
+
+      - name: Download the same-run unsigned Apple products
+        uses: actions/download-artifact@v4
+        with:
+          name: impresario-apple-unsigned
+          path: apple
+
+      - name: Stage the home-layout payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $payload = 'payload'
+          $dirs = @(
+            "$payload/bin",
+            "$payload/agents/android/agent/build/outputs/apk/debug",
+            "$payload/agents/android/agent-instrumentation/build/outputs/apk/debug",
+            "$payload/agents/android/agent-target-stub/build/outputs/apk/debug",
+            "$payload/agents/android/impresario-hook/build/outputs/aar",
+            "$payload/fixtures/tv-stub/build",
+            "$payload/fixtures/web",
+            "$payload/sdk/web",
+            "$payload/sdk/apple"
+          )
+          foreach ($dir in $dirs) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+
+          function Find-One([string]$root, [string]$filter) {
+            $found = Get-ChildItem -Path $root -Recurse -File -Filter $filter | Select-Object -First 1
+            if (-not $found) { throw "missing $filter under $root" }
+            return $found.FullName
+          }
+          Copy-Item (Find-One 'win' 'impresario.exe') "$payload/bin/impresario.exe"
+          Copy-Item (Find-One 'win' 'impresario-connector.exe') "$payload/bin/impresario-connector.exe"
+          Copy-Item (Find-One 'android' 'agent-debug.apk') "$payload/agents/android/agent/build/outputs/apk/debug/agent-debug.apk"
+          Copy-Item (Find-One 'android' 'agent-instrumentation-debug.apk') "$payload/agents/android/agent-instrumentation/build/outputs/apk/debug/agent-instrumentation-debug.apk"
+          Copy-Item (Find-One 'android' 'agent-target-stub-debug.apk') "$payload/agents/android/agent-target-stub/build/outputs/apk/debug/agent-target-stub-debug.apk"
+          Copy-Item (Find-One 'android-hook' 'impresario-hook-debug.aar') "$payload/agents/android/impresario-hook/build/outputs/aar/impresario-hook-debug.aar"
+
+          $impresario = (Resolve-Path "$payload/bin/impresario.exe").Path
+          $previousHome = $env:IMPRESARIO_HOME
+          try {
+            $env:IMPRESARIO_HOME = (Resolve-Path $payload).Path
+            function Stage-Apple([string]$platform, [string]$pattern) {
+              $hostApp = Get-ChildItem -Path 'apple' -Recurse -Directory -Filter 'ImpresarioAgent.app' |
+                Where-Object { $_.FullName -match $pattern } | Select-Object -First 1
+              if (-not $hostApp) { throw "missing $platform ImpresarioAgent.app" }
+              $products = $hostApp.Parent.FullName
+              # Use the product importer so the outer product names, bundle
+              # validation and runner icon stamping match `impresario apple
+              # products import` exactly.
+              & $impresario apple products import $products --name $platform
+              if ($LASTEXITCODE -ne 0) { throw "importing $platform Apple products failed" }
+            }
+            Stage-Apple 'tvos' 'tvos|appletvos'
+            Stage-Apple 'ios' 'iphoneos|build-ios'
+          } finally {
+            if ($null -eq $previousHome) {
+              Remove-Item Env:IMPRESARIO_HOME -ErrorAction SilentlyContinue
+            } else {
+              $env:IMPRESARIO_HOME = $previousHome
+            }
+          }
+
+          & ./fixtures/tv-stub/build.ps1 -Impresario $impresario
+          Copy-Item fixtures/tv-stub/build/stub.ipk "$payload/fixtures/tv-stub/build/stub.ipk"
+          Copy-Item fixtures/tv-stub/build/stub.wgt "$payload/fixtures/tv-stub/build/stub.wgt"
+          Copy-Item fixtures/web/* "$payload/fixtures/web/" -Recurse -Force
+          Copy-Item sdk/web/impresario-hook.js "$payload/sdk/web/impresario-hook.js"
+          Copy-Item agents/apple/Sources/ImpresarioHook/ImpresarioHook.swift "$payload/sdk/apple/ImpresarioHook.swift"
+
+          $required = @(
+            "$payload/bin/impresario.exe",
+            "$payload/bin/impresario-connector.exe",
+            "$payload/agents/android/agent/build/outputs/apk/debug/agent-debug.apk",
+            "$payload/agents/android/agent-instrumentation/build/outputs/apk/debug/agent-instrumentation-debug.apk",
+            "$payload/agents/android/agent-target-stub/build/outputs/apk/debug/agent-target-stub-debug.apk",
+            "$payload/agents/android/impresario-hook/build/outputs/aar/impresario-hook-debug.aar",
+            "$payload/fixtures/tv-stub/build/stub.ipk",
+            "$payload/fixtures/tv-stub/build/stub.wgt",
+            "$payload/fixtures/web/index.html",
+            "$payload/sdk/web/impresario-hook.js",
+            "$payload/sdk/apple/ImpresarioHook.swift",
+            "$payload/apple/products/tvos/host.app/Info.plist",
+            "$payload/apple/products/tvos/runner.app/Info.plist",
+            "$payload/apple/products/tvos/stub.app/Info.plist",
+            "$payload/apple/products/ios/host.app/Info.plist",
+            "$payload/apple/products/ios/runner.app/Info.plist",
+            "$payload/apple/products/ios/stub.app/Info.plist"
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path $file)) { throw "payload is missing $file" }
+          }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco install innosetup -y --no-progress
+          $iscc = @(
+            'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+            'C:\Program Files\Inno Setup 6\ISCC.exe'
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw 'ISCC.exe was not installed' }
+          echo "ISCC=$iscc" >> $env:GITHUB_ENV
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if (-not $version) { $version = '1.0.0' }
+          & $env:ISCC "/DAppVersion=$version" packaging/windows/impresario.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          $installer = 'dist/impresario-setup-windows-x64.exe'
+          if (-not (Test-Path $installer)) { throw "missing $installer" }
+          Get-FileHash $installer -Algorithm SHA256 | ForEach-Object {
+            "$($_.Hash.ToLower())  impresario-setup-windows-x64.exe" |
+              Set-Content -Encoding ascii 'dist/impresario-setup-windows-x64.exe.sha256'
+          }
+          Get-Item $installer | Select-Object FullName, Length
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-windows-installer
+          path: |
+            dist/impresario-setup-windows-x64.exe
+            dist/impresario-setup-windows-x64.exe.sha256
+          if-no-files-found: error
+          retention-days: 30
+
   android:
     name: Android agent APKs
     runs-on: ubuntu-latest
@@ -547,7 +697,7 @@ jobs:
 
   release:
     name: Bundle release assets
-    needs: [macos, linux, windows, android, vscode, sdks, apple-package]
+    needs: [macos, linux, windows, windows-installer, android, vscode, sdks, apple-package]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -561,6 +711,7 @@ jobs:
           set -euo pipefail
           mkdir -p release
           cp artifacts/impresario-windows-x64-zip/impresario-windows-x64.zip release/
+          cp artifacts/impresario-windows-installer/impresario-setup-windows-x64.exe release/
           cp artifacts/impresario-macos-universal/impresario-macos-universal.zip release/
           cp artifacts/impresario-linux-x64-zip/impresario-linux-x64.zip release/
           cp artifacts/impresario-android-agent-zip/impresario-android-agent.zip release/
@@ -571,6 +722,7 @@ jobs:
           cp artifacts/impresario-web-hook-zip/impresario-web-hook.zip release/
           cp artifacts/impresario-apple-hook-zip/impresario-apple-hook.zip release/
           test -f release/impresario-windows-x64.zip
+          test -f release/impresario-setup-windows-x64.exe
           test -f release/impresario-macos-universal.zip
           test -f release/impresario-linux-x64.zip
           test -f release/impresario-android-agent.zip
@@ -580,7 +732,7 @@ jobs:
           test -f release/impresario-web-hook.zip
           test -f release/impresario-apple-hook.zip
           ls release/*.vsix
-          (cd release && sha256sum -- *.zip *.vsix | tee SHA256SUMS.txt)
+          (cd release && sha256sum -- *.zip *.vsix *.exe | tee SHA256SUMS.txt)
           ls -lh release
 
       - name: Upload the release bundle

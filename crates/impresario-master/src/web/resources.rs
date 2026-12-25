@@ -44,8 +44,9 @@ web/headless Chrome, webOS/Tizen, emulators, stay-awake and vendor-freeze notes.
     },
     Doc {
         slug: "cli",
-        title: "CLI and TUI reference",
-        description: "Every command, exit code, scriptable output and the TUI client model.",
+        title: "CLI reference",
+        description:
+            "Every command, exit code, scriptable output and the web console client model.",
         text: include_str!("../../../../docs/CLI.md"),
     },
     Doc {

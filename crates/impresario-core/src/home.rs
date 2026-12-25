@@ -171,13 +171,13 @@ impl Home {
         self.root.join("signing")
     }
 
-    /// `history` - interactive prompt history.
+    /// `history` - legacy interactive prompt history path kept for compatibility.
     #[must_use]
     pub fn history_path(&self) -> PathBuf {
         self.root.join("history")
     }
 
-    /// `state.json` - TUI state.
+    /// `state.json` - legacy interactive state path kept for compatibility.
     #[must_use]
     pub fn state_path(&self) -> PathBuf {
         self.root.join("state.json")

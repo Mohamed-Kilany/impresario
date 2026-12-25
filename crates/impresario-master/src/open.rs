@@ -2,9 +2,9 @@
 //!
 //! This is the one deliberate exception to "no external tool shell-outs":
 //! `start`, `open` and `xdg-open` are desktop UI helpers, not platform
-//! development tools. The TUI already used them for report viewing; the
-//! resident notification action and `impresario notify open` share the same
-//! implementation instead of growing a second copy.
+//! development tools. The resident notification action, `impresario notify
+//! open` and the web console launcher share the same implementation instead
+//! of growing a second copy.
 
 use std::path::Path;
 

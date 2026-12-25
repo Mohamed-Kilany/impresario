@@ -145,7 +145,7 @@ pub enum ExecEvent {
         duration_ms: u64,
         error: Option<String>,
         /// Redacted failure evidence (`probe`, `reason`, `observed.*`), shown
-        /// by the TUI run view and persisted in `events.jsonl`.
+        /// by the web console run view and persisted in `events.jsonl`.
         #[serde(default)]
         details: BTreeMap<String, String>,
     },

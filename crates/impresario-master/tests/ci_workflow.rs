@@ -81,6 +81,39 @@ fn assert_uploads(job_name: &str, value: &serde_yaml_ng::Value, expected: &[&str
     }
 }
 
+fn downloaded_artifacts(value: &serde_yaml_ng::Value) -> Vec<String> {
+    value
+        .get("steps")
+        .and_then(|steps| steps.as_sequence())
+        .map(|steps| {
+            steps
+                .iter()
+                .filter(|step| {
+                    step.get("uses")
+                        .and_then(|uses| uses.as_str())
+                        .is_some_and(|uses| uses.starts_with("actions/download-artifact"))
+                })
+                .filter_map(|step| {
+                    step.get("with")
+                        .and_then(|with| with.get("name"))
+                        .and_then(|name| name.as_str())
+                        .map(str::to_string)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn assert_downloads(job_name: &str, value: &serde_yaml_ng::Value, expected: &[&str]) {
+    let downloads = downloaded_artifacts(value);
+    for artifact in expected {
+        assert!(
+            downloads.iter().any(|name| name == artifact),
+            "{job_name} job is missing download `{artifact}`: {downloads:?}"
+        );
+    }
+}
+
 #[test]
 fn ci_workflow_stays_valid_and_runs_the_documented_gates() {
     let doc = workflow();
@@ -188,6 +221,7 @@ fn release_workflow_packages_every_distributable_artifact() {
         "macos",
         "linux",
         "windows",
+        "windows-installer",
         "android",
         "vscode",
         "sdks",
@@ -197,6 +231,31 @@ fn release_workflow_packages_every_distributable_artifact() {
     ] {
         let _ = job(&doc, name);
     }
+
+    let installer = job(&doc, "windows-installer");
+    assert_runs_on(installer, "windows-latest");
+    assert_runs(
+        "windows-installer",
+        installer,
+        &[
+            "impresario-windows-x64",
+            "impresario-android-agent",
+            "impresario-android-hook",
+            "fixtures/tv-stub/build.ps1",
+            "packaging/windows/impresario.iss",
+            "impresario-setup-windows-x64.exe",
+        ],
+    );
+    assert_downloads(
+        "windows-installer",
+        installer,
+        &["impresario-apple-unsigned"],
+    );
+    assert_uploads(
+        "windows-installer",
+        installer,
+        &["impresario-windows-installer"],
+    );
 
     let linux = job(&doc, "linux");
     assert_runs_on(linux, "ubuntu-24.04");
@@ -264,6 +323,7 @@ fn release_workflow_packages_every_distributable_artifact() {
         "macos",
         "linux",
         "windows",
+        "windows-installer",
         "android",
         "vscode",
         "sdks",
@@ -277,6 +337,7 @@ fn release_workflow_packages_every_distributable_artifact() {
     let commands = run_commands(release).join("\n");
     for artifact in [
         "impresario-windows-x64.zip",
+        "impresario-setup-windows-x64.exe",
         "impresario-macos-universal.zip",
         "impresario-linux-x64.zip",
         "impresario-android-agent.zip",

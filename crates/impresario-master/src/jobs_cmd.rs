@@ -6,7 +6,7 @@
 
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use clap::Args;
 use impresario_core::home::Home;
@@ -424,45 +424,4 @@ pub fn daemon(home: &Home, args: &DaemonArgs) -> i32 {
             EXIT_INFRA
         }
     }
-}
-
-/// A tiny helper for the TUI: newest active job.
-#[must_use]
-pub fn active_jobs(home: &Home) -> Vec<JobRecord> {
-    JobStore::new(home)
-        .list()
-        .into_iter()
-        .filter(|record| !record.status.terminal())
-        .collect()
-}
-
-/// The age of a job's creation timestamp is not parsed here; the TUI shows the
-/// wall-clock string, which is stable and locale-free.
-#[must_use]
-pub fn age_label(record: &JobRecord) -> String {
-    let created = record.created_at.clone();
-    if record.status.terminal() {
-        created
-    } else {
-        format!("{created} (active)")
-    }
-}
-
-/// Poll interval exposed for tests.
-#[must_use]
-pub fn poll_interval() -> Duration {
-    POLL
-}
-
-/// Helper used by tests to wait for a file/terminal state without a TUI.
-#[must_use]
-pub fn wait_until<F: FnMut() -> bool>(mut predicate: F, timeout: Duration) -> bool {
-    let deadline = Instant::now() + timeout;
-    while Instant::now() < deadline {
-        if predicate() {
-            return true;
-        }
-        std::thread::sleep(POLL);
-    }
-    predicate()
 }
