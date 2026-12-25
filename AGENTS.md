@@ -14,9 +14,13 @@ the end of every task; do not append indefinitely.**
 - **CI is the only Rust gate.** Full local cargo builds/tests were stopped after
   host instability; see `docs/STATUS.md` "Known gaps and risks" item 7. Do not
   call a local build or test an acceptance. Reproduce the CI commands only when
-  useful and treat scoped local results as hints. CI also produces the Windows
-  CLI artifact and is the source of binaries used for device validation.
-- **Device validation uses CI artifacts**, not a local build:
+  useful and treat scoped local results as hints. PR CI runs a Windows+macOS
+  `cargo check` matrix (`platform-check`), not release builds; Windows release
+  binaries are built by `release.yml`, or on demand by dispatching `CI` with
+  `build_windows_artifact=true` for temporary debugging/device-validation
+  artifacts.
+- **Device validation uses CI artifacts**, not a local build: manually dispatch
+  `CI` with `build_windows_artifact=true` (or use a release workflow run) and
   `gh run download <run-id> -n impresario-windows-x64 -D target/device-setup/windows-<sha>`.
   Android agent validation must also use the run's `impresario-android-agent`
   APKs via `IMPRESARIO_ANDROID_AGENT_APK`,
@@ -198,7 +202,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-256). Track open non-inspector work by ID in
+  (current last id is I-257). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -230,8 +234,8 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-25)
 
-- **TUI removal, persistent web console and native installers
-  (2026-12-25, I-255/I-256, local hints green/CI pending):** removed the TUI sources,
+- **TUI removal, persistent web console, native installers and PR CI gate
+  cleanup (2026-12-25, I-255/I-256/I-257, local hints green/CI pending):** removed the TUI sources,
   snapshots, PTY test and `ratatui`/`crossterm`/`portable-pty` dependencies;
   bare `impresario` now always prints the script-safe plain dashboard and
   `--no-tui`/`--plain` remain compatibility no-ops. Existing CLI commands,
@@ -252,10 +256,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   installed-home fallbacks for connector/Android APKs/Apple product sets
   (`current` then `tvos`/`ios`; explicit `IMPRESARIO_APPLE_PRODUCTS` strict).
   `packaging/windows/impresario.iss` plus release `windows-installer` job
-  builds `impresario-setup-windows-x64.exe` from same-SHA CI binaries/APKs/hook
-  and same-run unsigned Apple products/TV stubs; autostart task is unchecked,
-  shortcuts run `web-service open`, uninstall stops the service and removes the
-  web autostart hook. Release `macos-installer` and `linux-installer` jobs
+  builds `impresario-setup-windows-x64.exe` from the same-run Windows build,
+  same-SHA CI Android APKs/hook and same-run unsigned Apple products/TV stubs;
+  autostart task is unchecked, shortcuts run `web-service open`, uninstall
+  stops the service and removes the web autostart hook. Release `macos-installer`
+  and `linux-installer` jobs
   stage the same payload through `packaging/unix/stage-payload.sh` and build
   unsigned `impresario-setup-macos-universal.pkg` (`packaging/macos/build-pkg.sh`:
   payload under `/usr/local/lib/impresario/payload`, `/usr/local/bin` wrappers,
@@ -268,13 +273,21 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   then `web-service restart --open`, and later `web-service open`; autostart
   stays opt-in. The macOS/Linux binary zips include `install.sh`
   (`packaging/unix/install-from-archive.sh`). All three installers are in the
-  release bundle and `SHA256SUMS.txt`. Local hints only (Windows) and CI is
-  the gate; no clean-VM installer, Gatekeeper/desktop-menu, taskbar pinning or
+  release bundle and `SHA256SUMS.txt`; the release workflow builds the Windows
+  host binaries itself on `windows-latest` (same-run `impresario-windows-x64`
+  and `impresario-windows-x64-zip` artifacts). PR CI no longer runs the Windows
+  release-build artifact job: a `platform-check` matrix on `windows-latest` and
+  `macos-15` runs `cargo check --locked -p impresario-master -p
+  impresario-connector` for platform-cfg compile coverage, and
+  `workflow_dispatch` with `build_windows_artifact=true` runs a manual
+  `windows-artifact` job for temporary debugging/device-validation artifacts
+  (`impresario-windows-x64`). Local hints only (Windows) and CI is the gate;
+  no clean-VM installer, Gatekeeper/desktop-menu, taskbar pinning or
   logon-autostart live validation is claimed (`T2-R4` deferred). Docs updated
   across `docs/CLI.md`, `docs/WEB.md`, `README.md`, `IMPRESARIO.md`,
   `docs/CONFIG.md`, `docs/THIRD_PARTY.md`, `docs/DEVICES.md`,
   `docs/SCHEDULING.md`, `docs/PROBES.md`, `docs/MCP.md`, `docs/STATUS.md` and
-  `docs/DECISIONS.md` (I-255/I-256).
+  `docs/DECISIONS.md` (I-255/I-256/I-257).
 - **Live device revalidation and Apple profile renewal (2026-12-24, master CI
   `51412319009` at `af8f06f`, no local build):** devices network returned;
   iPhone `192.168.93.21` is unavailable (ping failed), while Apple TV, Tizen,

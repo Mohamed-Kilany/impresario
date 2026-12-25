@@ -1,28 +1,28 @@
 name: Release artifacts
 
-# Manual packaging for a clean host. The ordinary CI gate already builds and
-# tests the same sources; this workflow turns the current ref into copyable
-# host binaries, the VS Code extension, in-app SDKs and one bundle with every
-# device agent. Trigger it on `master` after a green CI and Apple Xcode run:
+# Manual packaging for a clean host. The ordinary CI gate already tests the
+# same sources; this workflow turns the current ref into copyable host
+# binaries, native installers, the VS Code extension, in-app SDKs and one
+# bundle with every device agent. Trigger it on `master` after a green CI run:
 #
 #   gh workflow run release.yml --ref master
 #
-# The Windows binaries, Android APKs/hook AAR and VS Code VSIX are the same-SHA
-# `CI` artifacts, so a release never ships a locally rebuilt copy. The Linux
-# and macOS universal host binaries are built in this workflow from the same
-# commit, and the web, Flutter and Apple in-app SDKs are packaged from that
-# checkout. The Apple agent is built by calling `Apple Xcode` for this same run
-# (unsigned; signing and installation stay on the host, docs/DEVICES.md section
-# 3.3). The final `impresario-release` artifact holds the Windows/macOS/Linux
-# host zips, the Android agent/hook zips, the VS Code VSIX, the web, Flutter and
-# Apple SDK zips, the Apple agent zip and SHA256SUMS.txt.
+# The Windows, Linux and macOS host binaries are built in this workflow from
+# the same commit; the Android APKs/hook AAR and VS Code VSIX are the same-SHA
+# `CI` artifacts, and the web, Flutter and Apple in-app SDKs are packaged from
+# that checkout. The Apple agent is built by calling `Apple Xcode` for this
+# same run (unsigned; signing and installation stay on the host,
+# docs/DEVICES.md section 3.3). The final `impresario-release` artifact holds
+# the Windows/macOS/Linux host zips and native installers, the Android
+# agent/hook zips, the VS Code VSIX, the web, Flutter and Apple SDK zips, the
+# Apple agent zip and SHA256SUMS.txt.
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
-  # Read the same-SHA CI artifacts (`gh run download`) for the Windows zip,
-  # the Android APKs/hook AAR and the VS Code VSIX.
+  # Read the same-SHA CI artifacts (`gh run download`) for the Android
+  # APKs/hook AAR and the VS Code VSIX.
   actions: read
 
 env:
@@ -242,36 +242,34 @@ jobs:
 
   windows:
     name: Windows CLI and connector
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download the same-SHA CI Windows build
-        run: |
-          set -euo pipefail
-          run_id=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" \
-            --commit "$GITHUB_SHA" --status success --limit 1 \
-            --json databaseId --jq '.[0].databaseId // empty')
-          test -n "$run_id"
-          echo "CI run: $run_id"
-          gh run download "$run_id" -n impresario-windows-x64 -D windows
-          find windows -maxdepth 2 -type f
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build CLI and connector
+        run: cargo build --locked -p impresario-master -p impresario-connector --release
 
       - name: Assemble archive
+        shell: pwsh
         run: |
-          set -euo pipefail
-          mkdir -p package
-          find windows -type f -name 'impresario*.exe' -exec cp {} package/ \;
-          test -f package/impresario.exe
-          test -f package/impresario-connector.exe
-          cp README.md package/README.md
-          cat > package/INSTALL.txt <<'EOF'
+          $ErrorActionPreference = 'Stop'
+          $package = 'package'
+          if (Test-Path $package) { Remove-Item $package -Recurse -Force }
+          New-Item -ItemType Directory -Path $package | Out-Null
+          Copy-Item 'target/release/impresario.exe' "$package/impresario.exe"
+          Copy-Item 'target/release/impresario-connector.exe' "$package/impresario-connector.exe"
+          Copy-Item 'README.md' "$package/README.md"
+          @'
           Impresario host binaries for Windows (x86_64)
           =============================================
 
           Built from the master branch by the `Release artifacts` GitHub workflow
-          from the same CI build that gates the commit. The binaries are not
+          from the same commit built by the release run. The binaries are not
           code-signed.
 
           Install
@@ -287,9 +285,20 @@ jobs:
 
           `impresario` starts `impresario-connector.exe` from the same directory
           for web targets, so keep them together.
-          EOF
-          (cd package && zip -q -r ../impresario-windows-x64.zip .)
-          sha256sum impresario-windows-x64.zip | tee impresario-windows-x64.zip.sha256
+          '@ | Set-Content -Encoding ascii -Path "$package/INSTALL.txt"
+          Compress-Archive -Path "$package/*" -DestinationPath 'impresario-windows-x64.zip' -Force
+          $hash = (Get-FileHash 'impresario-windows-x64.zip' -Algorithm SHA256).Hash.ToLower()
+          "$hash  impresario-windows-x64.zip" | Set-Content -Encoding ascii 'impresario-windows-x64.zip.sha256'
+
+      - name: Upload Windows CLI and connector
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-windows-x64
+          path: |
+            target/release/impresario.exe
+            target/release/impresario-connector.exe
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload Windows archive
         uses: actions/upload-artifact@v7
@@ -303,13 +312,19 @@ jobs:
 
   windows-installer:
     name: Windows installer (Inno Setup)
-    needs: [apple]
+    needs: [windows, apple]
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download the same-SHA CI Windows and Android builds
+      - name: Download the same-run Windows build
+        uses: actions/download-artifact@v4
+        with:
+          name: impresario-windows-x64
+          path: win
+
+      - name: Download the same-SHA CI Android builds
         shell: bash
         run: |
           set -euo pipefail
@@ -318,7 +333,6 @@ jobs:
             --json databaseId --jq '.[0].databaseId // empty')
           test -n "$run_id"
           echo "CI run: $run_id"
-          gh run download "$run_id" -n impresario-windows-x64 -D win
           gh run download "$run_id" -n impresario-android-agent -D android
           gh run download "$run_id" -n impresario-android-hook -D android-hook
 

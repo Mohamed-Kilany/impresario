@@ -93,7 +93,7 @@ unrun checks stay `unverifiable`/not claimed.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
 
-## TUI removal, persistent web console service and native installers (2026-12-25, I-255/I-256)
+## TUI removal, persistent web console service, native installers and PR CI gate (2026-12-25, I-255/I-256/I-257)
 
 The terminal UI was removed completely: `crates/impresario-master/src/tui/`
 (`app.rs`, `render.rs`, `mod.rs`, `snapshots.rs` and the 11 snapshots),
@@ -147,17 +147,35 @@ from `$IMPRESARIO_HOME/bin`, Android APKs from `$IMPRESARIO_HOME/agents/android`
 after the workspace checkout, and Apple product sets from `current` then
 `tvos`/`ios` (explicit `IMPRESARIO_APPLE_PRODUCTS` stays strict).
 
-Release packaging: `packaging/windows/impresario.iss` (Inno Setup 6) and the
-`windows-installer` job in `.github/workflows/release.yml` stage the payload
-from the same-SHA CI Windows forms and Android APKs/hook AAR, import the
-same-run unsigned Apple products through `impresario apple products import`
-(`tvos`/`ios`), package the TV stubs with `fixtures/tv-stub/build.ps1`, and
+Release packaging: `.github/workflows/release.yml` builds the Windows, macOS
+and Linux host binaries itself from the release commit (`windows` job on
+`windows-latest`, `macos` on `macos-15`, `linux` on `ubuntu-24.04`); the
+Windows job uploads same-run raw `impresario-windows-x64` (for validation and
+the installer) and `impresario-windows-x64-zip` artifacts. Android APKs/hook AAR
+remain same-SHA CI artifacts and Apple products come from the same-run Apple
+Xcode call. `packaging/windows/impresario.iss` (Inno Setup 6) and the
+`windows-installer` job stage the payload from the same-run Windows build, the
+same-SHA CI Android APKs/hook AAR and the same-run unsigned Apple products,
+import Apple products through `impresario apple products import` (`tvos`/`ios`),
+package the TV stubs with `fixtures/tv-stub/build.ps1`, and
 build/checksum/upload `impresario-setup-windows-x64.exe`. The installer
 extracts to `%USERPROFILE%\.impresario`, runs `impresario install --port 55555
 --no-launchers [--autostart]`, creates Start Menu and optional desktop
 shortcuts that invoke `web-service open`, leaves the autostart task unchecked
 by default, and uninstalls by stopping the service and removing the
 web-service autostart hook.
+
+PR CI gate (I-257): `ci.yml` no longer runs the `windows (release build)`
+artifact job on pull requests/pushes. The gate instead has a `platform-check`
+matrix (`windows-latest` and `macos-15`) running `cargo check --locked -p
+impresario-master -p impresario-connector` to type-check platform-specific
+`cfg(windows)`/`cfg(target_os = "macos")` Rust code without release artifacts.
+The Windows release build is now the opt-in `windows-artifact` job, triggered
+only by `workflow_dispatch` with the new `build_windows_artifact=true` input
+(default false) for temporary debugging/device-validation artifacts named
+`impresario-windows-x64`; `gate` does not depend on it. `tests/ci_workflow.rs`
+pins the matrix, the manual dispatch condition, gate exclusion and the release
+workflow's same-run Windows artifact download.
 
 Native macOS/Linux packaging (I-256): `release.yml` adds `macos-installer`
 (`macos-15`, needs the macOS universal build and same-run Apple artifact) and
@@ -193,7 +211,12 @@ Apple-product fallback test and scoped clippy passed. PR #142's first Linux
 clippy run failed only on a new Rust 1.101 `clippy::unnecessary_lazy_evaluations`
 lint in `crates/impresario-master/src/inspector/api.rs` (`map_or_else(||
 pb::Direction::Unspecified, direction_to_proto)`), changed to `map_or` with no
-behavior change. The macOS/Linux packaging scripts pass `bash -n` locally and
+behavior change. Commit `6be357e` then passed PR CI run `51790465502` (all jobs:
+`rustfmt`, `clippy`, `cargo test` 4m34s, `windows (release build)` 10m22s,
+`android`, `apple`, `editor`, `flutter`, `inspector UI`, `proto`, `workflows`,
+`all checks`, Dependency review, Rust advisories); the 10m22s Windows artifact
+build on every PR motivated the I-257 gate change below. The macOS/Linux
+packaging scripts pass `bash -n` locally and
 `tests/ci_workflow.rs` (2 passed) pins the new jobs/artifacts, but neither the
 release workflow nor `pkgbuild`/`dpkg-deb` package builds, Inno compilation,
 nor any installer execution ran locally. No clean-VM installer execution,

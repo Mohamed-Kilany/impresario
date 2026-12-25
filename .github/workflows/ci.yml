@@ -1,12 +1,19 @@
 # CI (spec 17/18). Every gate is a separate job so the Actions UI names the
-# stage that failed. The Rust gates run on Ubuntu (which ships google-chrome —
-# the connector fixture suite needs it); the Windows job builds the release
-# CLI/connector; the Android JVM unit tests run with JDK 17 + the Android SDK;
-# the Apple job builds and unit-tests the Swift package on Linux (the Xcode
-# runner targets need macOS/Xcode and are covered by the checklist in
-# docs/DEVICES.md §3.2). The final `gate` job is the single aggregate check.
+# stage that failed. The Rust tests/clippy run on Ubuntu (which ships
+# google-chrome, needed by the connector fixture suite); a lightweight
+# `platform-check` matrix type-checks the CLI/connector on Windows and macOS so
+# cfg(windows)/cfg(target_os = "macos") code is gated without building release
+# artifacts on every PR. The Android JVM unit tests run with JDK 17 + the
+# Android SDK; the Apple job builds and unit-tests the Swift package on Linux
+# (the Xcode runner targets need macOS/Xcode and are covered by the checklist
+# in docs/DEVICES.md §3.2). The final `gate` job is the single aggregate check.
 # Pushes are limited to master; pull requests cover branches and drafts, and
 # `ready_for_review` starts the gate when a draft becomes reviewable.
+#
+# The Windows release CLI/connector (`impresario-windows-x64`) is no longer
+# built on ordinary PR/push runs: `release.yml` builds the Windows host binaries
+# itself, and `workflow_dispatch` with `build_windows_artifact=true` produces a
+# temporary CI artifact for debugging or device validation.
 name: CI
 
 on:
@@ -23,6 +30,10 @@ on:
     inputs:
       update_visual_baselines:
         description: Regenerate the inspector visual baselines and upload them
+        type: boolean
+        default: false
+      build_windows_artifact:
+        description: Build and upload the Windows release CLI/connector artifact for debugging or device validation
         type: boolean
         default: false
 
@@ -103,8 +114,24 @@ jobs:
         env:
           RUST_BACKTRACE: "1"
 
-  windows:
-    name: windows (release build)
+  platform-check:
+    name: platform check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Check CLI and connector
+        run: cargo check --locked -p impresario-master -p impresario-connector
+
+  windows-artifact:
+    name: windows (release artifact, manual dispatch)
+    if: github.event_name == 'workflow_dispatch' && inputs.build_windows_artifact
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -399,7 +426,7 @@ jobs:
   gate:
     name: all checks
     if: always()
-    needs: [fmt, workflows, clippy, test, windows, editor, inspector-ui, proto, android, apple, flutter]
+    needs: [fmt, workflows, clippy, test, platform-check, editor, inspector-ui, proto, android, apple, flutter]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -409,7 +436,7 @@ jobs:
           echo "workflows=${{ needs.workflows.result }}"
           echo "clippy=${{ needs.clippy.result }}"
           echo "test=${{ needs.test.result }}"
-          echo "windows=${{ needs.windows.result }}"
+          echo "platform-check=${{ needs.platform-check.result }}"
           echo "editor=${{ needs.editor.result }}"
           echo "inspector-ui=${{ needs.inspector-ui.result }}"
           echo "proto=${{ needs.proto.result }}"
@@ -420,7 +447,7 @@ jobs:
           test "${{ needs.workflows.result }}" = "success"
           test "${{ needs.clippy.result }}" = "success"
           test "${{ needs.test.result }}" = "success"
-          test "${{ needs.windows.result }}" = "success"
+          test "${{ needs.platform-check.result }}" = "success"
           test "${{ needs.editor.result }}" = "success"
           test "${{ needs.inspector-ui.result }}" = "success"
           test "${{ needs.proto.result }}" = "success"

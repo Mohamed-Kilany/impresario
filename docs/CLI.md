@@ -788,12 +788,17 @@ try `current` then the installed `tvos`/`ios` set for that platform.
 ### Native installers (Windows, macOS and Linux)
 
 `.github/workflows/release.yml` builds one unsigned native installer per host
-platform from the same-run/same-SHA host binaries, Android agent APKs/hook AAR
-and unsigned Apple products:
+platform. The Windows, macOS and Linux host binaries are built in the same
+release workflow run from the same commit; Android agent APKs/hook AAR come
+from the same-SHA CI artifacts and the Apple products from the same-run
+unsigned Apple Xcode call:
 
 - **Windows `impresario-setup-windows-x64.exe`** (`windows-installer` job,
-  Inno Setup 6, `packaging/windows/impresario.iss`): the installer extracts
-  under `%USERPROFILE%\.impresario`, runs `impresario install --port 55555
+  Inno Setup 6, `packaging/windows/impresario.iss`): built from the same-run
+  release Windows build (`windows` job on `windows-latest`, which also uploads
+  the raw `impresario-windows-x64` and zipped
+  `impresario-windows-x64-zip` artifacts). The installer extracts under
+  `%USERPROFILE%\.impresario`, runs `impresario install --port 55555
   --no-launchers [--autostart]`, and creates Start Menu shortcuts plus an
   optional desktop shortcut that call `impresario web-service open`. The
   autostart task is **unchecked**; only an explicit check passes
@@ -911,7 +916,12 @@ The CLI and web surface are covered by hardware-free automated tests:
   (Windows regression test). `tests/tests_cli.rs` and `tests/profile_cli.rs`
   cover the test explorer and profiles.
 - `tests/ci_workflow.rs` pins the Windows/macOS/Linux installer jobs, payload
-  staging, uploads and release bundle checks.
+  staging, uploads and release bundle checks. PR CI runs a `platform-check`
+  matrix (`cargo check --locked -p impresario-master -p impresario-connector`
+  on `windows-latest` and `macos-15`) instead of a Windows release artifact
+  build; dispatching `CI` with `build_windows_artifact=true` runs the manual
+  `windows-artifact` job to upload `impresario-windows-x64` for debugging or
+  device validation.
 - Historical live runs (pre-I-255 CLI/job evidence, hardware details in
   `docs/STATUS.md`): detached four-device run `20261021-080459-ec51` passed 4
   devices / 4 plays / 6 acts / 189 steps (local Chrome, Android phone, Android

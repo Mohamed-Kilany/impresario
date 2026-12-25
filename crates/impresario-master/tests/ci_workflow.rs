@@ -142,12 +142,45 @@ fn ci_workflow_stays_valid_and_runs_the_documented_gates() {
         );
     }
 
-    let windows = job(&doc, "windows");
-    assert_runs_on(windows, "windows-latest");
+    let platform_check = job(&doc, "platform-check");
+    let matrix = platform_check
+        .get("strategy")
+        .and_then(|value| value.get("matrix"))
+        .and_then(|value| value.get("os"))
+        .and_then(|value| value.as_sequence())
+        .expect("platform-check matrix os");
+    let matrix: Vec<&str> = matrix.iter().filter_map(|value| value.as_str()).collect();
+    for os in ["windows-latest", "macos-15"] {
+        assert!(
+            matrix.contains(&os),
+            "platform-check matrix must cover {os}: {matrix:?}"
+        );
+    }
     assert_runs(
-        "windows",
-        windows,
+        "platform-check",
+        platform_check,
+        &["cargo check --locked -p impresario-master -p impresario-connector"],
+    );
+
+    let windows_artifact = job(&doc, "windows-artifact");
+    assert_runs_on(windows_artifact, "windows-latest");
+    let condition = windows_artifact
+        .get("if")
+        .and_then(|value| value.as_str())
+        .unwrap_or("");
+    assert!(
+        condition.contains("workflow_dispatch") && condition.contains("inputs.build_windows_artifact"),
+        "windows-artifact must only run on manual dispatch with build_windows_artifact: {condition}"
+    );
+    assert_runs(
+        "windows-artifact",
+        windows_artifact,
         &["cargo build --locked -p impresario-master -p impresario-connector --release"],
+    );
+    assert_uploads(
+        "windows-artifact",
+        windows_artifact,
+        &["impresario-windows-x64"],
     );
 
     let editor = job(&doc, "editor");
@@ -198,14 +231,32 @@ fn ci_workflow_stays_valid_and_runs_the_documented_gates() {
         .expect("gate job needs");
     let needs: Vec<&str> = needs.iter().filter_map(|value| value.as_str()).collect();
     for expected in [
-        "fmt", "clippy", "test", "windows", "editor", "android", "apple",
+        "fmt",
+        "clippy",
+        "test",
+        "platform-check",
+        "editor",
+        "android",
+        "apple",
     ] {
         assert!(
             needs.contains(&expected),
             "gate job must depend on {expected}: {needs:?}"
         );
     }
-    assert_runs("gate", gate, &["needs.fmt.result", "needs.apple.result"]);
+    assert!(
+        !needs.contains(&"windows-artifact"),
+        "the manual windows-artifact job must not gate pull requests"
+    );
+    assert_runs(
+        "gate",
+        gate,
+        &[
+            "needs.fmt.result",
+            "needs.apple.result",
+            "needs.platform-check.result",
+        ],
+    );
 }
 
 fn release_workflow() -> serde_yaml_ng::Value {
@@ -234,13 +285,28 @@ fn release_workflow_packages_every_distributable_artifact() {
         let _ = job(&doc, name);
     }
 
+    let windows = job(&doc, "windows");
+    assert_runs_on(windows, "windows-latest");
+    assert_runs(
+        "windows",
+        windows,
+        &[
+            "cargo build --locked -p impresario-master -p impresario-connector --release",
+            "impresario-windows-x64.zip",
+        ],
+    );
+    assert_uploads(
+        "windows",
+        windows,
+        &["impresario-windows-x64", "impresario-windows-x64-zip"],
+    );
+
     let installer = job(&doc, "windows-installer");
     assert_runs_on(installer, "windows-latest");
     assert_runs(
         "windows-installer",
         installer,
         &[
-            "impresario-windows-x64",
             "impresario-android-agent",
             "impresario-android-hook",
             "fixtures/tv-stub/build.ps1",
@@ -251,7 +317,7 @@ fn release_workflow_packages_every_distributable_artifact() {
     assert_downloads(
         "windows-installer",
         installer,
-        &["impresario-apple-unsigned"],
+        &["impresario-windows-x64", "impresario-apple-unsigned"],
     );
     assert_uploads(
         "windows-installer",
