@@ -1,4 +1,4 @@
-# Status
+﻿# Status
 
 Current development status and dated verification records. Last updated
 2026-12-25.
@@ -94,38 +94,63 @@ unrun checks stay `unverifiable`/not claimed.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
 
-## Build warning cleanup (2026-12-25, I-259)
+## Build warning cleanup and installer doc staging (2026-12-25, I-259/I-260)
 
-Every build warning surfaced in the green release run `51806997205` and master
-CI run `51805133624` is cleaned up at the source: Cargo manifests drop unused
-`bytes`/`prost-build` workspace dependencies and `impresario-core`'s unused
-`regex` dependency, every workspace crate inherits `workspace.package.authors`,
-and `Cargo.lock` drops the stale `regex` edge. Vendored `idevice` migrates its
-rustls builders to the explicit process-default provider (`builder_with_provider`;
-same *ring* provider, I-246) and vendored `apple-codesign` replaces
-`core::u32::MAX`, removes the unused private `ServerPayload`, and makes elided
-lifetimes explicit. Android fixes the Kotlin compiler warnings in `agent-core`
-and `driver-uiautomator` (nullable protobuf `bodyCase`, ignored `runCatching`
+Every Cargo/Kotlin/Swift/Xcode warning surfaced in release run `51806997205`
+and master CI run `51805133624` is cleaned up at the source in PR #144
+(`fix/build-warnings`, merged as `37fb439` on 2026-12-25 and included in
+release `master-20261225`): Cargo manifests drop unused `bytes`/`prost-build`
+workspace dependencies and `impresario-core`'s unused `regex` dependency, every
+workspace crate inherits `workspace.package.authors`, and `Cargo.lock` drops
+the stale `regex` edge. Vendored `idevice` migrates its rustls builders to the
+explicit process-default provider (`builder_with_provider`; same *ring*
+provider, I-246) and vendored `apple-codesign` replaces `core::u32::MAX`,
+removes the unused private `ServerPayload`, and makes elided lifetimes
+explicit. Android fixes the Kotlin compiler warnings in `agent-core` and
+`driver-uiautomator` (nullable protobuf `bodyCase`, ignored `runCatching`
 result, impossible non-null Elvis, deprecated `AccessibilityNodeInfo.isChecked`
 replaced by API-36 `getChecked()` with a guarded legacy fallback, and
 `uiautomator` exposed as `api` so consumers see `UiDevice` in the public default
-argument). CI moves to Node-24 actions (`checkout@v7`, `setup-node@v7`,
-`setup-java@v6`, `download-artifact@v8`), installs `buf` 1.47.2 with a pinned
-SHA-256 and Swift 6.2.1 with the swift.org key/signature check directly instead
-of the Node-20 `buf-setup-action`/`setup-swift` actions, and removes the stale
-setup-swift Dependabot ignore (SEC-R3 closed). `editors/vscode/package.json`
-declares the two reviewed install scripts (`@vscode/vsce-sign@2.1.1`,
-`esbuild@0.28.2`) in npm 11 `allowScripts`. Upstream tooling warnings
-(`sdkmanager` deprecation from `android-actions/setup-android@v4.0.4` and Node
-`DEP0040`/`DEP0169` inside VS Code or its host) are not suppressed and are
-recorded in I-259. Local hints (Windows, not acceptance): `cargo fmt --all -- --check`,
-`cargo metadata --locked --no-deps`, `cargo check --offline --jobs 1 -p
-apple-codesign -p idevice` (no warnings), `node` JSON parse of
-`editors/vscode/package.json` and `git diff --check` passed; no local JDK was
-available for the Android compile. CI is the gate; the separate
-`fix/build-warnings` PR run and post-merge verification are recorded with the
-release documentation update. This cleanup is not part of release
-`master-20261225` (built at `d9d7bc9`).
+argument). Apple fixes the Xcode/Swift warnings: `XCUIDriver.swift` drops the
+redundant `try` on non-throwing `onMain` calls, `StubComponents.swift`
+replaces the deprecated `UIButton.titleRect(forContentRect:)` override with a
+`layoutSubviews()` title inset, and `agents/apple/project.yml` declares all four
+`UISupportedInterfaceOrientations` on the iOS agent/stub targets. CI moves to
+Node-24 actions (`checkout@v7`, `setup-node@v7`, `setup-java@v6`,
+`download-artifact@v8`), installs `buf` 1.47.2 with a pinned SHA-256 and Swift
+6.2.1 with the swift.org key/signature check directly instead of the Node-20
+`buf-setup-action`/`setup-swift` actions, and removes the stale setup-swift
+Dependabot ignore (SEC-R3 closed). `editors/vscode/package.json` declares the
+two reviewed install scripts (`@vscode/vsce-sign@2.1.1`, `esbuild@0.28.2`) in
+npm 11 `allowScripts`. Upstream tooling warnings that cannot be fixed here
+(`sdkmanager` deprecation from `android-actions/setup-android@v4.0.4`, Node
+`DEP0040`/`DEP0169` inside VS Code or its host, Xcode
+`appintentsmetadataprocessor` metadata-skip notes for targets without
+AppIntents, and Node `DEP0005` `Buffer()` inside `actions/download-artifact`'s
+runtime) are not suppressed and are recorded in I-259.
+
+PR #144 also fixed installer payload docs staging discovered while validating
+the `d9d7bc9` bundle: `README.md`/`INSTALL.txt` are now staged in
+`Stage the home-layout payload` before building the `.exe`/`.pkg`/`.deb` on
+all three OSes, `packaging/macos/build-pkg.sh` and
+`packaging/linux/build-deb.sh` reject a payload missing either file, and
+`tests/ci_workflow.rs` pins the staging-before-packaging order and script
+checks. PR #144 added the temporary `.github/workflows/publish-release.yml`
+manual publisher used for the release (removed in this docs follow-up; I-260).
+PR #144 CI run `51820023993` at `f3ff069` passed all jobs and `all checks`,
+Dependency review `51820023976` and Dependency audit `51820024030` passed, and
+Apple Xcode run `51820023984` passed Swift wire generation (3m44s) and the
+macOS unsigned tvOS/iOS build (8m29s) with only the upstream DEP0005 runtime
+warning remaining. Master CI run `51821821279` at `37fb439` passed all jobs
+and `all checks` on attempt 3 (the `macos-15` platform check was canceled on
+attempts 1 and 2); master CodeQL run `51821821244` passed all three languages
+and master Apple Xcode run `51821821236` passed both jobs. Local hints
+(Windows, not acceptance):
+`cargo fmt --all -- --check`, `cargo metadata --locked --no-deps`, `cargo check
+--offline --jobs 1 -p apple-codesign -p idevice` (no warnings), `node` JSON
+parse of `editors/vscode/package.json`, PyYAML parse/order check of
+`release.yml`/`publish-release.yml`, `bash -n` on the packaging scripts and `git
+diff --check` passed; no local JDK or Xcode was available, so CI is the gate.
 
 ## TUI removal, persistent web console service, native installers and PR CI gate (2026-12-25, I-255/I-256/I-257)
 
@@ -185,22 +210,25 @@ Release packaging: `.github/workflows/release.yml` builds the Windows, macOS
 and Linux host binaries itself from the release commit (`windows` job on
 `windows-latest`, `macos` on `macos-15`, `linux` on `ubuntu-24.04`). The host
 build jobs upload raw host binaries only (`impresario-windows-x64`,
-`impresario-macos-universal-bin`, `impresario-linux-x64-bin`); Android
-APKs/hook AAR remain same-SHA CI artifacts and Apple products come from the
-same-run Apple Xcode call. Each installer job stages the complete home-layout
-payload from the same-run host binaries, same-SHA CI Android APKs/hook AAR,
-same-run unsigned Apple products and TV stubs, then builds **both** its native
-installer and its full-payload generic archive (`impresario-windows-x64.zip`,
-`impresario-macos-universal.zip`, `impresario-linux-x64.zip`; I-258). The
-generic archives carry the OS CLI + connector, all Android/Apple agents, TV
-stubs, fixtures and SDKs; Windows adds `install.cmd`
-(`packaging/windows/install-from-archive.cmd`) and macOS/Linux add `install.sh`
-(`packaging/unix/install-from-archive.sh`), each running `impresario install
---from <archive-root>` so the non-root flow copies the complete payload into
-`$IMPRESARIO_HOME`. `packaging/windows/impresario.iss` (Inno Setup 6) and the
-`windows-installer` job stage the payload from the same-run Windows build, the
-same-SHA CI Android APKs/hook AAR and the same-run unsigned Apple products,
-import Apple products through `impresario apple products import` (`tvos`/`ios`),
+`impresario-macos-universal-bin`, `impresario-linux-x64-bin`). The `android`
+packaging job downloads the same-SHA CI APKs/hook AAR and uploads completed
+`impresario-android-agent-zip` and `impresario-android-hook-zip` artifacts;
+the reusable Apple Xcode call (`apple`) builds the same-run unsigned Apple
+products. The `windows-installer`, `macos-installer` and `linux-installer` jobs
+declare `needs` on their host build, `apple` and `android` (PR #143) and stage
+their complete home-layout payload from those completed artifacts plus TV stubs
+from the checkout, so agents are never built concurrently with the installers.
+Each installer job then builds **both** its native installer and its full-payload
+generic archive (`impresario-windows-x64.zip`, `impresario-macos-universal.zip`,
+`impresario-linux-x64.zip`; I-258). The generic archives carry the OS CLI +
+connector, all Android/Apple agents, TV stubs, fixtures and SDKs; Windows adds
+`install.cmd` (`packaging/windows/install-from-archive.cmd`) and macOS/Linux add
+`install.sh` (`packaging/unix/install-from-archive.sh`), each running
+`impresario install --from <archive-root>` so the non-root flow copies the
+complete payload into `$IMPRESARIO_HOME`. `packaging/windows/impresario.iss`
+(Inno Setup 6) and the `windows-installer` job stage the payload from the
+completed Windows build, Android agent/hook zips and Apple products, import
+Apple products through `impresario apple products import` (`tvos`/`ios`),
 package the TV stubs with `fixtures/tv-stub/build.ps1`, and
 build/checksum/upload `impresario-setup-windows-x64.exe`. The installer
 extracts to `%USERPROFILE%\.impresario`, runs `impresario install --port 55555
@@ -227,12 +255,12 @@ in 42s versus the previous 10m22s Windows release artifact build on PRs.
 `ci_workflow.rs` also passed locally (2 tests).
 
 Native macOS/Linux packaging (I-256): `release.yml` adds `macos-installer`
-(`macos-15`, needs the macOS universal build and same-run Apple artifact) and
-`linux-installer` (`ubuntu-24.04`, needs the Linux build and same-run Apple
-artifact). Both download the same-SHA CI Android APKs/hook AAR and stage the
-home-layout payload with `packaging/unix/stage-payload.sh` (Apple products
-imported through `impresario apple products import`; webOS/Tizen TV stubs built
-with `impresario package`). `packaging/macos/build-pkg.sh` builds the unsigned
+(`macos-15`) and `linux-installer` (`ubuntu-24.04`). Both declare `needs` on
+the macOS/Linux host build, the `apple` job and the `android` packaging job
+(PR #143), download the completed host binaries, Android agent/hook zips and
+Apple products, and stage the home-layout payload with
+`packaging/unix/stage-payload.sh` (Apple products imported through `impresario
+apple products import`; webOS/Tizen TV stubs built with `impresario package`). `packaging/macos/build-pkg.sh` builds the unsigned
 universal `impresario-setup-macos-universal.pkg` with `pkgbuild` (payload under
 `/usr/local/lib/impresario/payload`, `/usr/local/bin` wrappers, and
 `/Applications/Impresario Console.app`); `packaging/linux/build-deb.sh` builds
@@ -287,13 +315,109 @@ behavior change. Commit `6be357e` then passed PR CI run `51790465502` (all jobs:
 build on every PR motivated the I-257 gate change. The macOS/Linux packaging
 scripts pass `bash -n` locally and `tests/ci_workflow.rs` (2 passed) pins the
 new jobs/artifacts plus the archive `install.sh`/`install.cmd` `--from`
-flow. `crates/impresario-master/tests/web_cli.rs` no longer includes HTTP
-response bodies in `HttpResponse::json` or malformed-response panic messages
-(the web wizard tests assert account responses contain no tokens), fixing
-CodeQL alert #42 (`rust/cleartext-logging`); local `--test web_cli` passed 3/3.
-No clean-VM installer execution, Gatekeeper/desktop-menu acceptance, taskbar
-pinning or logon-autostart live validation was performed, so `T2-R4` remains
-deferred.
+flow.
+
+PR #142 merged into `master` as `af09d93` on 2026-12-25 after PR CI run
+`51798079195` at head `7475e7f` passed all jobs and `all checks`; master CI
+`51798773710` at `af09d93` and post-merge CodeQL `51798773743` passed.
+`crates/impresario-master/tests/web_cli.rs` no longer includes HTTP response
+bodies or malformed-response status/error text in `HttpResponse::json` or
+malformed-response panic messages (the web wizard tests assert account
+responses contain no tokens), fixing CodeQL alert #42
+(`rust/cleartext-logging`); local `--test web_cli` passed 3/3. The same
+post-merge CodeQL analysis opened alerts #43 (`rust/cleartext-logging` in
+`tests/web_cli.rs`) and #44-#46 (`rust/log-injection` in
+`tests/web_service_cli.rs`) on response/assertion diagnostics. PR #143
+(`fix/release-agent-deps-codeql`, commit `3356119`, merged as `d9d7bc9` on
+2026-12-25) replaced those panic/assertion messages with constants, added the
+installer `needs`/artifact dependency flow above, and updated
+`tests/ci_workflow.rs` pins and I-258. PR #143 local hints passed
+`cargo fmt --all -- --check`, `git diff --check`, `--test ci_workflow` (2/2),
+`--test web_cli` (3/3) and `--test web_service_cli` (3/3); PR CI run
+`51801598258` passed all checks after macOS runner-capacity retries, and
+upstream CI `51791867325` at `9d49cf2` had already cleared the earlier gate
+run. Master CI run `51805133624` at `d9d7bc9` passed all jobs and `all checks`
+on attempt 9 (earlier attempts were queued/cancelled for macOS arm64 runner
+capacity; the final `platform check (macos-15)` passed in 1m21s). Master CodeQL
+run `51805133581` at `d9d7bc9` passed actions, rust and javascript-typescript;
+alerts #42-#46 are all `fixed` with zero open CodeQL alerts. No clean-VM installer
+execution, Gatekeeper/desktop-menu acceptance, taskbar pinning or
+logon-autostart live validation was performed, so `T2-R4` remains deferred.
+
+## Release `master-20261225` (2026-12-25)
+
+An initial release run `51806997205` at `d9d7bc9` (attempt 4, all 13 jobs
+green) was downloaded to `target/release-validation/51806997205-release.zip`
+(733,399,871 bytes), extracted to `target/release-validation/51806997205/`, and
+validated with `validate_release.py` (not a repo script): all 13 checksums
+matched, the three full-payload zips, Android APKs/AAR, 122-file Apple archive,
+hook zips, VSIX 1.0.0 and binary formats were valid (extracted Windows
+CLI/connector ran `1.0.0`), but the `.deb` and `.pkg` payloads omitted
+`README.md`/`INSTALL.txt` because docs were staged after installer packaging
+(the Windows `.exe` used the same staging order and was only checked as PE and
+size). That unpublished draft was deleted rather than published with the gap;
+the previous prerelease `master-20261221` was never touched. PR #144 fixed the
+staging order and merged as `37fb439` (I-259/I-260).
+
+Release run `51822994587` at `37fb439` passed all 13 jobs on attempt 2 and
+uploaded `impresario-release`; it was downloaded to
+`target/release-validation/51822994587-release.zip`
+(733,090,926 bytes), extracted to
+`target/release-validation/51822994587/` and validated with
+`validate_release.py` (local helper, not a repo script; log
+`release-validation-51822994587.log`): `ALL RELEASE VALIDATION CHECKS PASSED` —
+14 files present, all 13 SHA-256 checksums matched, all three full-payload zips
+contained the 20 required entries, host binaries were PE / ELF64 x86_64 /
+arm64+x86_64 fat Mach-O, the Linux `.deb` (23 entries) and macOS `.pkg` (22
+entries) payloads included the CLI, connector, all agents and
+`README.md`/`INSTALL.txt`, the Windows `.exe` was checked as a PE file/size
+only, and the Android APKs/AAR, 122-file Apple archive, hook archives and VSIX
+1.0.0 were valid. The extracted Windows CLI/connector ran `--version`
+(`impresario 1.0.0`, `impresario-connector 1.0.0`) as a local hint. Release
+logs show only the recorded upstream warnings (Node `DEP0005` inside
+`actions/download-artifact` and Xcode `appintentsmetadataprocessor`
+metadata-skip notes); no project compiler warnings remain. No clean-VM
+installer execution, Gatekeeper/desktop-menu/taskbar validation or new
+physical-device acceptance is claimed (`T2-R4`).
+
+The prerelease
+[`master-20261225`](https://github.com/Mohamed-Kilany/impresario/releases/tag/master-20261225)
+("Master build 2026-12-25 (37fb439)", tag target `37fb439`) was published from
+that validated `impresario-release` bundle with the temporary manual
+`workflow_dispatch` publisher (run `51826833034`, 2m30s): all 14 assets
+uploaded, all 13 GitHub asset SHA-256 digests matched `SHA256SUMS.txt`, and
+the release was published at `2026-12-25T18:11:22Z` (prerelease, 14 assets,
+tag `master-20261225` pointing at `37fb439`). The temporary
+`.github/workflows/publish-release.yml` helper exists only on the merge commit
+and is removed by this docs PR. The previous prerelease
+[`master-20261221`](https://github.com/Mohamed-Kilany/impresario/releases/tag/master-20261221)
+("Master build 2026-12-21 (e2fdac6)") remains published and unmodified.
+
+## Dependabot minor-patch PRs #145-#148 (2026-12-25)
+
+After PR #144 merged as `37fb439`, Dependabot opened four grouped update PRs;
+each was reviewed, rebased where needed, verified with green PR CI and the
+required checks, and squash-merged one by one with its branch deleted:
+
+- #145 (`typescript-eslint` 8.76.0 -> 8.77.0 in `editors/vscode`, only
+  `package-lock.json` changed) was already based on `37fb439`; CI run
+  `51821952137` and required checks were green, merged as `d7a9ac7`.
+- #146 (`taiki-e/install-action` 2.91.3 -> 2.91.6 in
+  `.github/workflows/dependency-audit.yml`) was rebased onto `d7a9ac7`; CI run
+  `51823459682`, Dependency review `51823459839` and Dependency audit
+  `51823459765` passed, merged as `228df9f`.
+- #147 (Android `com.google.protobuf` `protoc`/`protobuf-java`/`protobuf-kotlin`
+  4.37.0 -> 4.37.1 in the three Gradle build files) was rebased onto `228df9f`;
+  CI run `51824180416` passed on attempt 2 (the first attempt's queued
+  `macos-15` platform check was canceled), Dependency review `51824180511` and
+  Dependency audit `51824180457` passed, merged as `2c7140d`.
+- #148 (cargo minor-patch group: `tokio` 1.54.2 -> 1.55.0, `libc` 0.2.191 ->
+  0.2.192, `zip` 9.10.0 -> 9.10.1, `notify-rust` 4.19.0 -> 4.19.1, `plist`
+  1.10.5 -> 1.11.0, with transitive `cc` 1.16.0 / `shlex` 2.0.1 and related
+  lockfile updates; direct pins in `Cargo.toml` updated for `libc`, `zip` and
+  `notify-rust`) was rebased onto `2c7140d`; CI run `51825543886`, Dependency
+  review `51825543945` and Dependency audit `51825543809` passed, merged as
+  `2a6734b`.
 
 ## Live device revalidation and Apple profile renewal (2026-12-24)
 
@@ -1116,9 +1240,10 @@ The previous prereleases `master-20261213` (release run `49116815296` at
 older `master-20261125` (release run `45591832048` at `4012e98`) and
 `master-20261215` (release run `49547239042` at `2613e64`, which carried only
 the Windows/macOS CLIs, Android APKs, unsigned Apple products and four
-checksums) were all removed with their tags. The current prerelease
+checksums) were all removed with their tags. The earlier prerelease
 [`master-20261221`](https://github.com/Mohamed-Kilany/impresario/releases/tag/master-20261221)
-("Master build 2026-12-21 (e2fdac6)", tag target `e2fdac6`) was published from
+("Master build 2026-12-21 (e2fdac6)", tag target `e2fdac6`) remains published
+alongside `master-20261225` and was published from
 release run `50772728970` (all jobs passed, including the reusable Apple Xcode
 workflow). The Windows, Android and VS Code assets are the same-SHA CI
 artifacts from run `50770821200`; macOS/Linux and the source SDK archives were
