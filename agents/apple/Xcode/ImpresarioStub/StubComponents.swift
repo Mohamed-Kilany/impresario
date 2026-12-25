@@ -402,14 +402,15 @@ final class StubButton: UIButton {
         return false
     }
 
-    override func titleRect(forContentRect contentRect: CGRect) -> CGRect {
-        var rect = super.titleRect(forContentRect: contentRect)
-        guard titleInset > 0 else { return rect }
-        rect.origin.x += titleInset
-        if rect.width > titleInset {
-            rect.size.width -= titleInset
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard titleInset > 0, let titleLabel else { return }
+        var frame = titleLabel.frame
+        frame.origin.x += titleInset
+        if frame.width > titleInset {
+            frame.size.width -= titleInset
         }
-        return rect
+        titleLabel.frame = frame
     }
 
     #if os(tvOS)

@@ -2195,7 +2195,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                 dy: (y2 - Double(frame.minY)) / Double(frame.height)
             )
         )
-        try onMain {
+        onMain {
             start.press(forDuration: 0.05, thenDragTo: end)
         }
         #endif
@@ -2216,7 +2216,7 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                 dy: (point.y - frame.minY) / frame.height
             )
         )
-        try onMain {
+        onMain {
             coordinate.tap()
         }
         #endif
