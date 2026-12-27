@@ -86,30 +86,40 @@ next to it) instead of driving taps from the host.
   suite, Android JVM tests/APKs, Apple Swift package, Flutter SDK checks and
   proto lint/breaking checks.
 - Live device evidence (web, Android phone/TV, webOS/Tizen TVs, Apple TV and
-  iPhone) is recorded with dates, run IDs and artifact hashes in
-  `docs/STATUS.md` and `INSPECTOR.md`; the latest passes validated the
-  device-first inspector/browser-shell path on Android TV, Android phone, Tizen,
-  LG webOS and Apple TV on 2026-12-21, and on the iPhone (re-paired at
-  `192.168.93.21`, production `stc tv`, no stub) on 2026-12-22.
-- Open limits are tracked, not hidden: the Apple ID session and tvOS/iOS
-  profiles were renewed on 2026-12-21 (token expires 2027-12-21; profiles
-  expire 2026-12-28). Apple TV `appletv` passed `device check`, device-first
-  inspector attach and the live browser-shell pass 10/10, and the iPhone
-  passed iOS/SpringBoard validation on 2026-12-22 (app-based and device-first
-  attach at Home/STC TV, Settings, notifications refusal as designed, app ops,
-  locators, live browser-shell 10/10 on STC TV). The phone was then updated to
-  iOS 27.3.1 (`24C101`, DDI assets imported from the generic `27B52` set) and
-  Netflix (`com.netflix.Netflix`) installed; production `stc tv` and Netflix
-  passed device-first no-`--app` attach, `/api/attach` switching with new
-  sessions, device-first reattach, fresh `--app netflix`/`--app stc-tv` starts,
-  live browser-shell 10/10 and clean detach. Netflix launches to its real
+  iPhone) is recorded with dates, run IDs/artifact hashes in `docs/STATUS.md`
+  and `INSPECTOR.md`; the latest pass (2026-12-27, installed 1.0.0 binaries
+  from `master-20261225`, no local build) validated the real LG webOS
+  second-app content switch on `lg-webos` (`192.168.93.35`) with the real
+  installed developer app `com.intigral.webtv` (`stc-tv`): `/api/attach` 200
+  settling 64 nodes rev 14 with the real `STC stg` page target and a
+  1920x1080 login-screen PNG (1,731,099 bytes), `role=button[name="Explore"]`
+  unique/visible/stable `e31`, live Playwright browser-shell 11/11, return to
+  `stub` 28 nodes rev 15 and detach 200. Device-first/browser-shell passes
+  exist on Android TV, Android phone, Tizen, LG webOS, Apple TV and iPhone
+  (2026-12-18-27).
+- Open limits are tracked, not hidden: the Apple ID session was verified
+  online on 2026-12-21 (token expires 2027-12-21); `default` tvOS profiles were
+  renewed on 2026-12-27 through `2027-01-03T09:05Z` and `ios-523d45d` iOS
+  profiles expire `2026-12-31T12:05Z`. Apple TV `appletv` passed `device check`,
+  device-first inspector attach (29 nodes rev 1) and live browser-shell 10/10;
+  the iPhone passed iOS/SpringBoard validation on 2026-12-22 (app-based and
+  device-first attach at Home/STC TV, Settings, notifications refusal as
+  designed, app ops, locators, live browser-shell 10/10 on STC TV) and its iOS
+  27.3.1 update pass (production `stc tv` and newly installed Netflix passed
+  device-first no-`--app` attach, `/api/attach` switching with new sessions,
+  device-first reattach, fresh `--app netflix`/`--app stc-tv` starts, live
+  browser-shell 10/10 and clean detach). Netflix launches to its real
   welcome/Sign In screen but was not signed in (no credentials), so
-  authenticated Netflix browsing/streaming is not claimed; other gaps include
-  Tizen real cross-app re-attach and a real second webOS app (both retried
-  2026-12-22 with the master CI `75d450a` artifact with the same failures), iOS
-  Flutter Layer B, Android USB, non-Windows managed Chromium, a clean-VM check,
-  and the nightly fuzz target (the stable proptest suite covers never-panics).
-  See the current-gaps summary in `docs/STATUS.md`, `REMAINING-TASKS.md` and
+  authenticated Netflix browsing/streaming is not claimed. The 2026-12-23
+  iPhone Flutter Layer B QA-harness acceptance closed `INS-R1`; the 2026-12-27
+  LG webOS real-app pass closed the webOS gap in `INS-R15`. The remaining
+  `INS-R15` device gap is Tizen real cross-app re-attach, blocked because STC
+  TV is the only user-installed/debug-launchable app on the TV (preinstalled
+  YouTube/Browser/Netflix reject `0 debug`) and no Samsung signing profile is
+  imported (`IMP-SIGN-002`). Other open limits are Android USB, non-Windows
+  managed Chromium, a clean-VM check, `T3-R3`/`T3-R5`/`T3-R6`, and the nightly
+  fuzz target (the stable proptest suite covers never-panics). See the
+  current-gaps summary in `docs/STATUS.md`, `REMAINING-TASKS.md` and
   `INSPECTOR.md` §8.
 
 ## Pointers

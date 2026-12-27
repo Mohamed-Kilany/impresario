@@ -232,8 +232,37 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-25)
+## Current state (last updated 2026-12-27)
 
+- **LG webOS real second-app validation and Tizen blocker (2026-12-27, installed
+  1.0.0 binaries from `master-20261225`, no local build, evidence
+  `target/device-setup/live-20261227/evidence/`, ignored):** `impresario.exe`
+  SHA256 `1786FBC80A1E45D972F5F5E6D2653A16FCF2287B2F93608CCDF45A236E33D561`,
+  connector `AF2A43947AC8FD9BE94AA0AFFED87CAEEC822F1D759132F9503F1F3E0D67C6BE`.
+  `device check` passed for `appletv` (`default` tvOS profiles renewed through
+  `2027-01-03T09:05:40Z`-`:42Z`, identity reused), `samsung-tv` (expected
+  `IMP-SIGN-002` warning) and `lg-webos` (expected `/deviceInfo` denial);
+  iPhone `192.168.93.21` did not ping. LG webOS `192.168.93.35`: built-in
+  `browser` still had 0 CDP page targets, and `dev/listApps` exposed only two
+  inspectable developer apps, `com.impresario.stub` and `com.intigral.webtv`
+  ("stc tv"). Using the real installed developer app `com.intigral.webtv`
+  (`stc-tv` with temp `webos.id`), `/api/app stc-tv` returned 409 designed,
+  `/api/attach` returned 200 settling 64 nodes rev 14 with the real `STC stg`
+  page target and a 1920x1080 STC TV login-screen PNG (1,731,099 bytes),
+  `role=button[name="Explore"]` was unique/visible/stable `e31`, live
+  Playwright browser-shell passed 11/11 checks, `/api/attach stub` returned
+  200 at 28 nodes rev 15 (`role=heading[name="Impresario remote stub"]` `e5`)
+  and detach returned 200; inspector stopped and port 7334 closed. This closes
+  the LG webOS real second-app gap in `INS-R15`. Tizen `192.168.93.17`:
+  `stc-tv` attached at 15 nodes rev 3 after two transient 503 SDB auth
+  failures; `youtube` re-attach still returned 503 `device closed 'shell:0
+  debug 9Ur5IzDKqV.TizenYouTube' before OKAY`; `0 vd_applist` has 22 apps with
+  only STC TV `aMu5lvXNXE.JawwyTV` user-installed/debug-launchable (direct
+  `0 debug` launched pid 21868 on port 39607) while preinstalled
+  YouTube/Browser/Netflix and their numeric ids reject `0 debug`; the
+  remaining Tizen cross-app gap is blocked on a Samsung signing profile
+  (`IMP-SIGN-002`) or a second debug-launchable app. No authenticated STC TV
+  login or iPhone validation claimed.
 - **TUI removal, persistent web console, native installers, PR CI gate cleanup,
   warning/doc-staging fixes and release `master-20261225` (2026-12-25,
   PR #142/#143/#144, I-255/I-256/I-257/I-258/I-259/I-260, master CI green run
@@ -1283,30 +1312,37 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   browser-shell 10/10, DDI `24C101` imported from `27B52` assets), the
   2026-12-23 iOS keyboard focus/dismiss fix and validation (PR #138
   `6f5e7df`+`858c86e`, I-251; closes `INS-R16`/`INS-R17`), the 2026-12-23 iOS
-  Flutter Layer B acceptance (I-252; closes `INS-R1`), and dependency
-  merge evidence while keeping the INS-R15 gaps for Tizen cross-app and webOS
-  second app open. The only intentionally untracked file remains
+  Flutter Layer B acceptance (I-252; closes `INS-R1`), the 2026-12-27 LG webOS
+  real second-app validation (real `com.intigral.webtv`/`stc-tv`, closing the
+  webOS `INS-R15` gap; Tizen cross-app remains blocked), and dependency merge
+  evidence. The only intentionally untracked file remains
   `logos/impresario-big.png`.
 - **Open:** SEC-R4/SEC-R5, plus the inspector backlog now tracked in
   `INSPECTOR.md` (INS-R7/R11/R13/R15; `RD-7` done; `INS-R1` closed 2026-12-23
   by the iPhone Layer B QA-harness acceptance; `INS-R16`/`INS-R17` closed
-  2026-12-23). INS-R15 still needs
-  Tizen real cross-app re-attach (YouTube closes at `0 debug`; latest
-  2026-12-24 retry with master CI `51412319009`/`af8f06f` returned 503 SDB auth
-  `10054`) and a real second webOS app content switch (`browser` had 0 CDP page
-  targets on 2026-12-22 and again 503 on 2026-12-24). Apple browser-shell
-  and tvOS/iOS device-first validation now pass on `appletv` (29 nodes rev 1,
-  10/10 live browser-shell, detached cleanly) and on the iPhone at
-  `192.168.93.21`, including the iOS 27.3.1 update pass on production `stc tv`
-  and the newly installed Netflix (`com.netflix.Netflix`): device-first
-  no-app attach, `/api/attach` switching between `stc-tv` and `netflix` with
-  new session IDs, device-first reattach, fresh `--app netflix`/`--app stc-tv`
-  starts, live browser-shell 10/10 on STC TV, clean detach. Netflix launches to
-  its real welcome/Sign In screen; no credentials were available, so
-  authenticated Netflix browsing/streaming is not claimed (T3-R6 remains
-  deferred on credentials/content). Free-team Apple profiles now expire
-  `2026-12-31` (tvOS `12:04Z`, iOS `12:05Z`); iPhone `.21` is unavailable again
-  on 2026-12-24.
+  2026-12-23). The only remaining `INS-R15` device gap is Tizen real cross-app
+  re-attach: the 2026-12-27 installed-1.0.0 retry returned 503 `device closed
+  'shell:0 debug 9Ur5IzDKqV.TizenYouTube' before OKAY`, and direct SDB probes
+  showed STC TV is the only user-installed/debug-launchable app among 22 while
+  preinstalled YouTube/Browser/Netflix reject `0 debug`; it is blocked on a
+  Samsung signing profile (`IMP-SIGN-002`) or a second debug-launchable app.
+  The LG webOS real second-app gap closed 2026-12-27 using the real installed
+  developer app `com.intigral.webtv` (`stc-tv`; attached 64 nodes rev 14,
+  live browser-shell 11/11, return to `stub` 28 nodes rev 15, detach 200);
+  built-in `com.webos.app.browser` still has 0 CDP page targets and is not
+  claimed. Apple browser-shell and tvOS/iOS device-first validation pass on
+  `appletv` (29 nodes rev 1, 10/10 live browser-shell, detached cleanly) and on
+  the iPhone at `192.168.93.21`, including the iOS 27.3.1 update pass on
+  production `stc tv` and the newly installed Netflix
+  (`com.netflix.Netflix`): device-first no-app attach, `/api/attach` switching
+  between `stc-tv` and `netflix` with new session IDs, device-first reattach,
+  fresh `--app netflix`/`--app stc-tv` starts, live browser-shell 10/10 on STC
+  TV, clean detach. Netflix launches to its real welcome/Sign In screen; no
+  credentials were available, so authenticated Netflix browsing/streaming is
+  not claimed (T3-R6 remains deferred on credentials/content). Apple `default`
+  tvOS profiles were renewed on 2026-12-27 through `2027-01-03T09:05Z`;
+  `ios-523d45d` iOS profiles expire `2026-12-31T12:05Z`; iPhone `.21` is
+  unavailable (did not ping on 2026-12-24 or 2026-12-27).
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing-profile gap (`IMP-SIGN-002`, no install/uninstall claim) still
@@ -1316,30 +1352,40 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   browser-shell pass and again recovered `stc-tv` after a failed YouTube
   re-attach; the YouTube `0 debug` channel still fails on 2026-12-21b, while
   alias `stub-alt` re-attached after a 503 SDB `early eof` retry (15 nodes
-  rev 25). A 2026-12-22 retry with the `75d450a` CI artifact passed `device
-  check` twice but still failed YouTube (`device closed 'shell:0 debug
-  9Ur5IzDKqV.TizenYouTube' before OKAY`, plus SDB auth eof/10054) and `stc-tv`
-  re-attach (`os error 10054`), so real cross-app re-attach remains open.
-- **Next:** finish the remaining INS-R15 checks when the devices are
-  reachable: Tizen real cross-app re-attach (`youtube` `0
-  debug` channel or `browser`/`netflix`) and webOS real second-app content
-  switch. The 2026-12-23 keyboard validation left the iPhone at the empty
-  production STC TV login screen because no credentials were in the
+  rev 25). Retries with `75d450a` (2026-12-22), master CI `51412319009`
+  (2026-12-24) and installed 1.0.0 (2026-12-27; `stc-tv` attached at 15 nodes
+  rev 3 after two transient 503 SDB auth failures) all still failed YouTube at
+  `device closed 'shell:0 debug 9Ur5IzDKqV.TizenYouTube' before OKAY`.
+  Direct SDB probes on 2026-12-27 confirmed `0 vd_applist` has 22 apps and only
+  STC TV `aMu5lvXNXE.JawwyTV` is user-installed/debug-launchable (`0 debug`
+  launched pid 21868 on port 39607 after `0 was_kill`), while preinstalled
+  YouTube `9Ur5IzDKqV.TizenYouTube`, Browser `org.tizen.browser`, Netflix
+  `org.tizen.netflix-app` and their numeric ids reject `0 debug`, so real
+  cross-app re-attach remains open, blocked on `IMP-SIGN-002` or a second
+  debug-launchable Tizen app.
+- **Next:** the remaining `INS-R15` check is Tizen real cross-app re-attach
+  once a Samsung signing profile (`IMP-SIGN-002`) or a second
+  debug-launchable Tizen app is available. The LG webOS real second-app gap is
+  closed (2026-12-27 `com.intigral.webtv` pass); built-in webOS `browser`
+  remains non-debuggable. The 2026-12-23 keyboard validation left the iPhone at
+  the empty production STC TV login screen because no credentials were in the
   environment; when credentials are available, restore production login only
-  via env-fed helpers and verify profile picker/Home. On the iPhone,
-  Netflix (`com.netflix.Netflix`) is installed and launches to its real
-  welcome/Sign In screen but was not signed in, so authenticated Netflix
+  via env-fed helpers and verify profile picker/Home. On the iPhone, Netflix
+  (`com.netflix.Netflix`) is installed and launches to its real welcome/Sign
+  In screen but was not signed in, so authenticated Netflix
   browsing/streaming (T3-R6) remains blocked on account credentials/content;
   T3-R3 (local-network prompt permission reset/on-phone tap; the 2026-12-23
   Layer B bridge showed no prompt because permission was already granted),
   T3-R5 (FairPlay/DRM material) and T3-R6 remain deferred. The Flutter iOS QA
   harness was uninstalled and temporary branch/products cleaned up. The iOS
   27.3.1 DDI assets were imported from the generic `27B52` set into
-  `C:\Users\user\.impresario\apple\ddi\24C101` (complete). Free-team profiles
-  were renewed on 2026-12-24 through `2026-12-31T12:04Z`-`12:05Z`; renewal
-  needs `impresario apple signing provision --name default --platform tvos
-  --udid 1145997adadd761e5d0f48a33f8666e24c4d9491` and `--name ios-523d45d
-  --platform ios --udid 00008101-0016506A0CD0001E --with-stub` (the iPhone
-  pairing alias under the UDID was restored by `apple import-pair`). Clear the
-  SEC-R4/SEC-R5 upstream blockers (including rsa #31) before removing any
-  Dependabot ignore or audit allowlist entry.
+  `C:\Users\user\.impresario\apple\ddi\24C101` (complete). `default` tvOS
+  profiles were renewed on 2026-12-27 through `2027-01-03T09:05:40Z`-`:42Z`
+  (identity `14737F87C0645B68831D9AA806AAAADF` reused) and `ios-523d45d` iOS
+  profiles expire `2026-12-31T12:05:44Z`-`:47Z`; renewal needs `impresario
+  apple signing provision --name default --platform tvos --udid
+  1145997adadd761e5d0f48a33f8666e24c4d9491` and `--name ios-523d45d --platform
+  ios --udid 00008101-0016506A0CD0001E --with-stub` (the iPhone pairing alias
+  under the UDID was restored by `apple import-pair`). Clear the SEC-R4/SEC-R5
+  upstream blockers (including rsa #31) before removing any Dependabot ignore
+  or audit allowlist entry.
