@@ -434,9 +434,9 @@ The browser opens Samsung's normal account login; complete the login and any
 2FA there. Impresario does not read or store the Samsung password. The
 distributor certificate is requested with one `URN:tizen:deviceid=<DUID>` SAN
 per `--duid` (repeat the option or use a comma-separated list, up to 50).
-Samsung's callback for the 2026-10-29 test account omitted the email address;
-pass `--email` for accounts whose callback has no `email` field. The command
-still works without it when the callback supplies one.
+Samsung's callback for the 2026-10-29 and 2026-12-27 test accounts omitted the
+email address; pass `--email` for accounts whose callback has no `email` field.
+The command still works without it when the callback supplies one.
 
 To import an existing author/distributor pair instead:
 
@@ -450,7 +450,10 @@ impresario sign tizen profile show samsung
 
 The distributor certificate must contain the TV's DUID
 (`URN:tizen:deviceid=<DUID>`). `device check` prints the DUID and warns when
-the profile does not cover it or is expired.
+the profile does not cover it or is expired. On 2026-12-27 `profile create`
+created `samsung` for DUID `P7CIFS3MU3C26` (valid through
+`2027-12-27T11:15:27Z`), after which `app install stub --device samsung-tv` and
+`app check stub --device samsung-tv` passed (`docs/STATUS.md`).
 
 On 2026-10-25 a temporary **self-signed** profile passed the local profile and
 DUID checks and the TV accepted the upload and `0 vd_appinstall` command, but
