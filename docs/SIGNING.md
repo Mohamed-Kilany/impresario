@@ -133,8 +133,8 @@ The wizard:
 
 `--duid` is repeatable and accepts a comma-separated list (maximum 50 DUIDs).
 `--email` is normally unnecessary: the login response supplies the account
-email. Some accounts' callbacks omit it (the 2026-10-29 test account did), so
-pass `--email` for those.
+email. Some accounts' callbacks omit it (the 2026-10-29 and 2026-12-27 test
+accounts did), so pass `--email` for those.
 `--no-browser` prints the URL instead of opening a browser, `--refresh`
 bypasses the seven-day endpoint cache, and `--extension-url` points at a
 specific Certificate Extension ZIP. The login timeout defaults to 300 seconds.
@@ -145,11 +145,20 @@ existing OS-keychain profile import. No Samsung password is read or stored.
 
 On 2026-10-29 this flow created profile `samsung` for the attached TV's DUID,
 with author and distributor certificates valid to 2027-10-29, and the TV
-installed and launched the 105-step stub (`20261029-082529-96bd`). The TV
-limits package ids to 10 characters; longer ids fail with `[118, -4] Load
-archive info fail`, before signature validation. Certificate validation allows
-300 seconds of clock skew because Samsung issues `notBefore` at the issuance
-instant.
+installed and launched the 105-step stub (`20261029-082529-96bd`). It was
+validated live again on 2026-12-27 on the Tizen 9.0 TV (DUID
+`P7CIFS3MU3C26`): the Samsung browser login + 2FA callback omitted the email
+so `--email` was supplied, profile `samsung` was created with author and
+distributor valid until `2027-12-27T11:15:26Z`/`:27Z`, `device check` passed
+with DUID coverage, `app install stub --device samsung-tv` re-signed and
+installed `impresario.stub`, `app check stub` passed (exit 0), and real
+cross-app inspector re-attach between production STC TV and the signed stub
+passed (`docs/STATUS.md` 2026-12-27; ignored evidence
+`target/device-setup/live-20261227/evidence/tizen-signing/`; uninstall not
+claimed). The TV limits package ids to 10 characters; longer ids fail with
+`[118, -4] Load archive info fail`, before signature validation. Certificate
+validation allows 300 seconds of clock skew because Samsung issues `notBefore`
+at the issuance instant.
 
 The attached Tizen 9.0 TV reports DUID `P7CIFS3MU3C26` and requires signing.
 Its distributor certificate must carry that DUID in a

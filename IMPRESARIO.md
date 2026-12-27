@@ -94,9 +94,16 @@ next to it) instead of driving taps from the host.
   settling 64 nodes rev 14 with the real `STC stg` page target and a
   1920x1080 login-screen PNG (1,731,099 bytes), `role=button[name="Explore"]`
   unique/visible/stable `e31`, live Playwright browser-shell 11/11, return to
-  `stub` 28 nodes rev 15 and detach 200. Device-first/browser-shell passes
-  exist on Android TV, Android phone, Tizen, LG webOS, Apple TV and iPhone
-  (2026-12-18-27).
+  `stub` 28 nodes rev 15 and detach 200. On the same day the guided Samsung
+  account login created signing profile `samsung` for Tizen TV DUID
+  `P7CIFS3MU3C26` (author/distributor valid through
+  `2027-12-27T11:15:26Z`/`:27Z`), the re-signed `stub` installed and passed
+  `app check`, and real Tizen cross-app re-attach succeeded (`stc-tv` 99 nodes
+  rev 16 real Home with `role=heading[name="My profile"]` resolve unique `e96`
+  rev 17 before Tizen CDP degradation/`NO_SCREENSHOT`; `stub` 28 nodes rev 22
+  heading verify unique/visible/stable `e5` and 1920x1080 PNG 116,162 bytes,
+  detach 200). Device-first/browser-shell passes exist on Android TV, Android
+  phone, Tizen, LG webOS, Apple TV and iPhone (2026-12-18-27).
 - Open limits are tracked, not hidden: the Apple ID session was verified
   online on 2026-12-21 (token expires 2027-12-21); `default` tvOS profiles were
   renewed on 2026-12-27 through `2027-01-03T09:05Z` and `ios-523d45d` iOS
@@ -112,15 +119,13 @@ next to it) instead of driving taps from the host.
   welcome/Sign In screen but was not signed in (no credentials), so
   authenticated Netflix browsing/streaming is not claimed. The 2026-12-23
   iPhone Flutter Layer B QA-harness acceptance closed `INS-R1`; the 2026-12-27
-  LG webOS real-app pass closed the webOS gap in `INS-R15`. The remaining
-  `INS-R15` device gap is Tizen real cross-app re-attach, blocked because STC
-  TV is the only user-installed/debug-launchable app on the TV (preinstalled
-  YouTube/Browser/Netflix reject `0 debug`) and no Samsung signing profile is
-  imported (`IMP-SIGN-002`). Other open limits are Android USB, non-Windows
-  managed Chromium, a clean-VM check, `T3-R3`/`T3-R5`/`T3-R6`, and the nightly
-  fuzz target (the stable proptest suite covers never-panics). See the
-  current-gaps summary in `docs/STATUS.md`, `REMAINING-TASKS.md` and
-  `INSPECTOR.md` §8.
+  LG webOS real-app pass and Tizen signing/cross-app pass closed both gaps in
+  `INS-R15` (preinstalled YouTube/Browser/Netflix still reject `0 debug`, and
+  Tizen uninstall/authenticated STC TV login are not claimed). Other open
+  limits are Android USB, non-Windows managed Chromium, a clean-VM check,
+  `T3-R3`/`T3-R5`/`T3-R6`, and the nightly fuzz target (the stable proptest
+  suite covers never-panics). See the current-gaps summary in
+  `docs/STATUS.md`, `REMAINING-TASKS.md` and `INSPECTOR.md` §8.
 
 ## Pointers
 
