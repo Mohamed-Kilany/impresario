@@ -65,16 +65,20 @@ unrun checks stay `unverifiable`/not claimed.
   client-info normalization remain in place. Free-team profiles now expire
   `2026-12-31` and will need renewal again by then.
 - **iOS inspector P0 (2026-12-28, PR #158, I-261):** fixes for #150/#153/#154
-  are implemented (`d7747e7`, plus a numpad app-target fallback pending CI and
-  device verification) and CI/Apple Xcode passed; the full non-DRM production
-  `stc tv` validation was interrupted by device network loss after login,
-  profile tap, Home, Search and keyboard-hide checks passed. Remaining device
-  checks (Live TV/EPG/player, content detail, Downloads, More/Settings,
-  notifications, app switching/system ops, timeout auto-detach and
-  post-timeout/handshake reattach, numeric-keyboard `type`) are blocked on
-  network access; **#150/#153/#154 remain open**. PR #159 (`7a8253a`) updates
-  zbus 5.19.1/6.9.0 for `RUSTSEC-2026-0724`, which had failed the required
-  Rust advisories check on master and PRs #155-#158. Details:
+  were implemented (original `d7747e7`/`7403f4b`, rebased `2358be8`/`081408e`)
+  and merged as `462d593`; CI run `52349699005` (all jobs/`all checks`) and
+  Apple Xcode `52349699027` passed, and the numpad app-target fallback is
+  CI-verified but not device-verified. The full non-DRM production `stc tv`
+  validation was interrupted by device network loss after login, profile tap,
+  Home, Search and keyboard-hide checks passed. Remaining device checks (Live
+  TV/EPG/player, content detail, Downloads, More/Settings, notifications, app
+  switching/system ops, timeout auto-detach and post-timeout/handshake
+  reattach, numeric-keyboard `type`) are still blocked on network access;
+  #150/#153/#154 were closed by the merge but are not fully device-verified.
+  PR #159 merged as `045c349` (zbus 5.19.1/6.9.0 for
+  `RUSTSEC-2026-0724`); #155 (`934cfd5`), #156 (`d7bb443`) and #160
+  (`116e187`, nusb 0.2.10 plus `nusb::MaybeFuture` wait migration, superseding
+  closed #157) also merged. Details:
   `## iOS inspector P0 fixes and partial validation (2026-12-28)` below.
 - **Inspector:** a 2026-12-23 visual refresh (PR #140, I-253, mock UI only)
   modernized the embedded SPA tokens/layout and added a four-step scene
@@ -122,21 +126,21 @@ unrun checks stay `unverifiable`/not claimed.
   `HD-8`, and local `ai/` stack device evidence `AI-D1`..`AI-D6`.
 - **Security:** open `SEC-R4` (rsa 0.9.10 / Dependabot #31) and `SEC-R5`
   (curve25519-dalek 4.1.3); `.cargo/audit.toml` allowlists only
-  RUSTSEC-2026-0620 and RUSTSEC-2023-0071. The newly published
-  `RUSTSEC-2026-0724` (zbus 5.19.0/6.6.0) is fixed by PR #159 (`7a8253a`,
-  lockfile-only update to 5.19.1/6.9.0; audit passed). Dependabot PRs #155
-  (`taiki-e/install-action` 2.91.8) and #156 (thiserror 2.0.24 / uuid 1.30.0)
-  passed CI and were blocked only by that audit; #157 (`nusb` 0.2.10) also
-  needs a source migration to `nusb::MaybeFuture`. SEC-R1/SEC-R2/SEC-R3 are
-  closed (SEC-R3 closed by I-259, which removed the setup-swift action and its
-  stale ignore); the Rust advisory audit and full editor npm audit run in CI.
+  RUSTSEC-2026-0620 and RUSTSEC-2023-0071. `RUSTSEC-2026-0724` (zbus
+  5.19.0/6.6.0) was fixed by PR #159 merged as `045c349` (lockfile update to
+  zbus 5.19.1/6.9.0). Dependabot #155 (`taiki-e/install-action` 2.91.8) merged
+  as `934cfd5`, #156 (thiserror 2.0.24 / uuid 1.30.0) as `d7bb443`, and #160
+  (nusb 0.2.10 with `nusb::MaybeFuture::wait` in `adb.rs`, superseding closed
+  #157) as `116e187`. SEC-R1/SEC-R2/SEC-R3 are closed (SEC-R3 closed by
+  I-259, which removed the setup-swift action and its stale ignore); the Rust
+  advisory audit and full editor npm audit run in CI.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
 
 ## iOS inspector P0 fixes and partial validation (2026-12-28)
 
 No local build. PR #158 (`fix/ios-inspector-p0-150-153-154`) at `d7747e7`
-implements:
+(rebased as `2358be8`/`081408e`; merged as `462d593`) implements:
 
 - **#150 input:** iOS inspector taps and swipes use guarded coordinate helpers
   against captured frames (`XCUIShim.tapCoordinate`/`dragCoordinate`), never
@@ -169,10 +173,12 @@ checks`; Apple Xcode `52243563066` passed; manual CI `52243604274`
 and connector
 `DFE5034E6327DFF108A117336C4096B28F5EBF19880D6F8FDAFFD9C332D13342`.
 PR #158's dependency audit initially failed only on the new
-`RUSTSEC-2026-0724` (zbus 5.19.0/6.6.0). PR #159 (`7a8253a`) updates the
-lockfile to zbus 5.19.1 and 6.9.0; its Rust advisories job passed. Re-run PR
-#158 CI after merging PR #159 (or with the lockfile commit) to clear its
-required audit check.
+`RUSTSEC-2026-0724` (zbus 5.19.0/6.6.0). PR #159 (`7a8253a`) updated the
+lockfile to zbus 5.19.1 and 6.9.0 and merged as `045c349`; PR #158 was then
+rebased on master with the numpad fallback and merged as `462d593`, with CI
+run `52349699005` (all jobs/`all checks`) and Apple Xcode `52349699027`
+(Swift wire and unsigned tvOS/iOS build) green. Issues #150/#153/#154 were
+closed by the merge; the remaining device checks below stay unverified.
 
 Partial device validation used the CI Windows artifact, signing `ios-523d45d`
 and Apple Xcode `52243563066` products imported as `ios-p0-20261228` on the
@@ -214,8 +220,8 @@ designed 503, app switch/background/activate/terminate, device-first attach,
 clean detach and final `device check`), input-timeout auto-detach and
 post-timeout reattach (#153), fresh reattach after handshake timeouts (#154),
 and numeric-keyboard `type` via the app-target fallback are blocked on device
-network restoration. Issues #150/#153/#154 remain open until that pass
-completes. Evidence:
+network restoration. Issues #150/#153/#154 were closed by the PR #158 merge,
+but these device checks remain unverified. Evidence:
 `target/device-setup/ios-p0-20261228/evidence/` (ignored, `SUMMARY.md`,
 `home.png`, `status-after-network-loss.json`, logs).
 
