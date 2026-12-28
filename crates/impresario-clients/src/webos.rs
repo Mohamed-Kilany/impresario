@@ -204,12 +204,13 @@ fn webos_ssh_config() -> client::Config {
         ]),
         ..Preferred::default()
     };
-    client::Config {
-        nodelay: true,
-        inactivity_timeout: Some(Duration::from_secs(120)),
-        preferred,
-        ..Default::default()
-    }
+    // russh 0.67 made client::Config non_exhaustive, so start from Default and
+    // set only the fields this client overrides.
+    let mut config = client::Config::default();
+    config.nodelay = true;
+    config.inactivity_timeout = Some(Duration::from_secs(120));
+    config.preferred = preferred;
+    config
 }
 
 /// A connected webOS SSH session. Clones of the handle can open new channels
@@ -2357,11 +2358,10 @@ mod tests {
             use russh::keys::Algorithm;
             let host_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519)?;
             let state = Arc::new(FakeSshState::default());
-            let config = Arc::new(russh::server::Config {
-                inactivity_timeout: Some(Duration::from_secs(60)),
-                keys: vec![host_key.clone()],
-                ..Default::default()
-            });
+            let mut server_config = russh::server::Config::default();
+            server_config.inactivity_timeout = Some(Duration::from_secs(60));
+            server_config.keys = vec![host_key.clone()];
+            let config = Arc::new(server_config);
             let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
             let addr = listener.local_addr()?;
             let public_key = host_key.public_key().to_openssh()?;
