@@ -32,6 +32,16 @@ same signature and still returns a `rustls` 0.23 `CryptoProvider`; the bump
 moves the pure-Rust TLS backend off `rustls-webpki` 0.102.8 (five RUSTSEC
 advisories) to 0.103.16. No source file differs for this bump.
 
+## Bounded RSD DTX handshake retries (I-261)
+
+Issue #154 showed a wedged on-device `testmanagerd` leaving fresh inspectors
+stuck for minutes: `rsd_connect` retried the `testmanagerd-ctrl` handshake 5
+times at a 30 s timeout each. The retry loop now makes 2 attempts with a 15 s
+handshake timeout (bounded ~31 s total) and returns a clear error naming the
+service/label, attempt count, timeout and reconnect/retry guidance instead of a
+bare timeout. The successful handshake path and capabilities exchange are
+unchanged.
+
 ## Warning cleanup
 
 `src/http.rs` and `src/sni.rs` use `ClientConfig::builder_with_provider` and

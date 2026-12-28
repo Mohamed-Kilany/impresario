@@ -48,6 +48,9 @@ impl Default for RunnerOptions {
 pub struct RunnerSession {
     endpoint: String,
     task: Option<tokio::task::JoinHandle<Result<()>>>,
+    /// Last XCUITest failure, recorded when the runner task exits with an
+    /// error so the master can surface why the channel went away (#153).
+    failure: Arc<std::sync::Mutex<Option<String>>>,
 }
 
 impl std::fmt::Debug for RunnerSession {
@@ -72,6 +75,18 @@ impl RunnerSession {
         self.task
             .as_ref()
             .is_none_or(tokio::task::JoinHandle::is_finished)
+    }
+
+    /// Why the XCUITest runner stopped, when it exited unexpectedly.
+    #[must_use]
+    pub fn failure_reason(&self) -> Option<String> {
+        if let Some(reason) = self.failure.lock().ok().and_then(|slot| slot.clone()) {
+            return Some(reason);
+        }
+        if self.task.is_some() && self.is_finished() {
+            return Some("the XCUITest runner exited unexpectedly".to_string());
+        }
+        None
     }
 
     /// Stop the run by closing the tunnel.
@@ -106,7 +121,17 @@ pub async fn start(mut tunnel: AppleTunnel, options: RunnerOptions) -> Result<Ru
     let endpoint = format!("{host}:{}", options.agent_port);
     let port = options.agent_port;
     let startup_timeout = options.startup_timeout;
-    let task = tokio::spawn(async move { run(&mut tunnel, options).await });
+    let failure = Arc::new(std::sync::Mutex::new(None));
+    let failure_task = Arc::clone(&failure);
+    let task = tokio::spawn(async move {
+        let result = run(&mut tunnel, options).await;
+        if let Err(error) = &result {
+            if let Ok(mut slot) = failure_task.lock() {
+                *slot = Some(error.to_string());
+            }
+        }
+        result
+    });
 
     let started = Instant::now();
     loop {
@@ -133,6 +158,7 @@ pub async fn start(mut tunnel: AppleTunnel, options: RunnerOptions) -> Result<Ru
             return Ok(RunnerSession {
                 endpoint,
                 task: Some(task),
+                failure,
             });
         }
         if started.elapsed() >= startup_timeout {

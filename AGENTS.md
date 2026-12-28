@@ -202,7 +202,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-259). Track open non-inspector work by ID in
+  (current last id is I-261). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -238,8 +238,43 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-27)
+## Current state (last updated 2026-12-28)
 
+- **iOS inspector P0 fixes and partial validation (2026-12-28, PR #158,
+  I-261; device network lost mid-pass):** `d7747e7` implements guarded
+  coordinate-only iOS taps/swipes, history/live element fallbacks, remembered
+  editable for no-ref `type`/`clear`, additive `{"kind":"clear"}` mapped to
+  empty Type (Android and connector script v7 clear support), runner-failure
+  auto-detach with bound detach shutdown, and bounded RSD testmanagerd
+  handshake retries; a keyboard-only app-target fallback for numeric PIN/OTP
+  `type` was added after the session and is pending CI/device verification.
+  PR #158 CI `52243563065` (all jobs/`all checks`) and Apple Xcode
+  `52243563066` passed at `d7747e7`; manual CI `52243604274` built the
+  Windows artifact (`impresario.exe` SHA256
+  `6B59297A2D37FD9EBD0B2988623929AF6E6EA9677828B15C7982B31CF3540ECC`,
+  connector `DFE5034E6327DFF108A117336C4096B28F5EBF19880D6F8FDAFFD9C332D13342`).
+  With the iPhone13,2 iOS 27.3.1 at `192.168.93.21` (production `stc tv`,
+  signing `ios-523d45d`, Apple Xcode products `ios-p0-20261228`), the inspector
+  attached after the new-team developer app was trusted and verified landline
+  login, direct-ref/no-ref `type`, `clear`, keyboard Delete tap, numeric PIN
+  keypad taps -> profile picker, default profile-cell tap (no hittability
+  abort), promo Close -> Home (213 nodes rev 30, `testid=jawwy.homeheader.logo`
+  unique/visible/stable `e19`, 2,203,200-byte PNG), Search with `test` results
+  (135 nodes rev 34), clear, and keyboard hide (rev 40); after the device lost
+  network, `/api/status` reported `attached=false` with the clear dead-runner
+  auto-detach error. **#150/#153/#154 remain open:** full non-DRM production
+  flow (Live TV/EPG/player, content detail, Downloads, More/account/settings,
+  notifications designed 503, app switching/system ops, device-first attach,
+  detach/final device check), input-timeout auto-detach and post-timeout
+  reattach (#153), fresh reattach after handshake timeouts (#154) and numeric
+  keypad `type` were not completed. Separately, newly published
+  `RUSTSEC-2026-0724` (zbus 5.19.0/6.6.0) failed the required Rust advisories
+  check on master/PR #158 and Dependabot PRs #155-#157; PR #159 (`7a8253a`,
+  lockfile to zbus 5.19.1/6.9.0) passed the audit check and awaits CI/merge.
+  Dependabot #155 (taiki-e/install-action 2.91.8) and #156 (thiserror
+  2.0.24/uuid 1.30.0) passed CI and await the zbus fix; #157 (`nusb` 0.2.10)
+  also needs a `nusb::MaybeFuture` source migration. Evidence:
+  `target/device-setup/ios-p0-20261228/evidence/` (ignored, `SUMMARY.md`).
 - **LG webOS second-app and Tizen signing/cross-app validation (2026-12-27,
   installed 1.0.0 binaries from `master-20261225`, no local build, evidence
   `target/device-setup/live-20261227/evidence/`, ignored):** `impresario.exe`
@@ -1379,8 +1414,14 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   loading PNG (1,957,432 bytes) right after the `stc-tv` re-attach plus a
   1920x1080 PNG on `stub` (116,162 bytes) but `NO_SCREENSHOT` after CDP degraded
   on STC TV Home. Renew the profile before `2027-12-27T11:15Z`.
-- **Next:** `INS-R15` is done on both LG webOS and Tizen (2026-12-27); remaining
-  open inspector items are INS-R7/R11/R13. The 2026-12-23 keyboard validation
+- **Next:** first, when device network returns, finish the full non-DRM
+  production `stc tv` iOS validation (including timeout auto-detach/
+  reattach, handshake-timeout reattach and numeric-keypad `type`), then close
+  #150/#153/#154 only after that pass; merge PR #159 (zbus
+  RUSTSEC-2026-0724) and rebase/review Dependabot #155-#157 (migrate #157 to
+  `nusb::MaybeFuture`), then rebase PR #158 on master so its required audit
+  check is green. `INS-R15` is done on both LG webOS and Tizen (2026-12-27);
+  remaining open inspector items are INS-R7/R11/R13. The 2026-12-23 keyboard validation
   left the iPhone at the empty production STC TV login screen because no
   credentials were in the environment; when credentials are available, restore
   production login only via env-fed helpers and verify profile picker/Home. On

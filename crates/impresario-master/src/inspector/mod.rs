@@ -66,6 +66,8 @@ pub const DEFAULT_LISTEN: &str = "127.0.0.1";
 const MAX_CONNECTIONS: usize = 64;
 const IO_TIMEOUT: Duration = Duration::from_secs(30);
 const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(20);
+/// Detach must never hang behind a wedged agent session or tunnel cleanup.
+const DETACH_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
 /// Scene files are small; a quarter-second poll is cheap and keeps the
 /// external-edit notice prompt without pulling in another file-watching crate.
 const SCENE_WATCH_POLL: Duration = Duration::from_millis(250);
@@ -1171,6 +1173,13 @@ impl Actor {
                 .unwrap_or_else(|| "the device was taken by a run during attach".to_string()));
         }
         if let Err(error) = self.poll(false).await {
+            if self.attachment.is_none() {
+                // The initial snapshot timed out (or the runner died): the
+                // poll already detached the broken session, so report attach
+                // failure with the clear error on status instead of leaving
+                // a half-attached inspector (#153/#154).
+                return Err(error);
+            }
             let mut status = self.shared.status();
             status.error = Some(error);
             self.shared.set_status(status);
@@ -1194,12 +1203,25 @@ impl Actor {
         // acquisition already in flight will see the cleared `alive` flag and
         // will not publish after `latest` is reset below.
         drop(watch);
-        if let Some(session) = app_session.as_ref() {
-            let _ = session.shutdown(false).await;
-        } else {
-            let _ = agent.shutdown_session(&session_id, false).await;
+        let shutdown = async {
+            if let Some(session) = app_session.as_ref() {
+                let _ = session.shutdown(false).await;
+            } else {
+                let _ = agent.shutdown_session(&session_id, false).await;
+            }
+        };
+        if tokio::time::timeout(DETACH_SHUTDOWN_TIMEOUT, shutdown)
+            .await
+            .is_err()
+        {
+            tracing::warn!("timed out stopping the agent session during detach");
         }
-        let _ = transport.teardown().await;
+        if tokio::time::timeout(DETACH_SHUTDOWN_TIMEOUT, transport.teardown())
+            .await
+            .is_err()
+        {
+            tracing::warn!("timed out tearing down the device transport during detach");
+        }
         // A detached inspector has no current screen: the next attach must
         // start from a full snapshot, and /api/snapshot must not serve the
         // previous device's tree. The published revision itself stays
@@ -1363,10 +1385,48 @@ impl Actor {
         Ok(())
     }
 
+    /// Detach after a fatal session failure and keep a clear status error so
+    /// the next call reports the dropped channel instead of hanging (#153).
+    async fn detach_with_error(&mut self, message: String) -> String {
+        self.detach().await;
+        let detail = format!("{message}; the inspector detached to recover. Re-attach to retry");
+        let mut status = self.shared.status();
+        status.error = Some(detail.clone());
+        self.shared.set_status(status);
+        detail
+    }
+
+    fn transport_failure(&self) -> Option<String> {
+        self.attachment
+            .as_ref()
+            .and_then(|attachment| attachment.transport.failure_reason())
+    }
+
+    async fn check_transport(&mut self) -> Result<(), String> {
+        let Some(reason) = self.transport_failure() else {
+            return Ok(());
+        };
+        let message = self
+            .detach_with_error(format!("the device runner stopped: {reason}"))
+            .await;
+        Err(message)
+    }
+
+    async fn rpc_error(&mut self, error: String) -> String {
+        match self.transport_failure() {
+            Some(reason) => {
+                self.detach_with_error(format!("{error}; device runner stopped: {reason}"))
+                    .await
+            }
+            None => error,
+        }
+    }
+
     /// Reject device-changing actions while a run owns the device read-only
     /// (mirrors the input path's `LEASE_READONLY`).
     async fn ensure_interactive(&mut self, what: &str) -> Result<(), String> {
         self.sync_lease().await?;
+        self.check_transport().await?;
         if let Some(lease) = self.shared.status().lease {
             if lease.mode == "readonly" {
                 let owner = lease.owner.unwrap_or_else(|| "a run".to_string());
@@ -1482,8 +1542,9 @@ impl Actor {
     }
 
     async fn poll(&mut self, include_screenshot: bool) -> Result<(), String> {
+        self.check_transport().await?;
         let (inspector, session_id, device, bridge) = self.connection()?;
-        Snapshotter {
+        let result = Snapshotter {
             shared: Arc::clone(&self.shared),
             inspector,
             session_id,
@@ -1492,7 +1553,12 @@ impl Actor {
             alive: Arc::new(AtomicBool::new(true)),
         }
         .poll(include_screenshot)
-        .await
+        .await;
+        match result {
+            Ok(()) => Ok(()),
+            Err(error) if error.contains("timed out") => Err(self.detach_with_error(error).await),
+            Err(error) => Err(self.rpc_error(error).await),
+        }
     }
 
     /// Acquisition taken by the actor ticker. While in-page push is proven
@@ -1501,6 +1567,7 @@ impl Actor {
     /// reconciliation still runs on every tick (INS-R2).
     async fn tick(&mut self) -> Result<(), String> {
         self.sync_lease().await?;
+        self.check_transport().await?;
         let Some(attachment) = self.attachment.as_ref() else {
             return Ok(());
         };
@@ -1515,6 +1582,7 @@ impl Actor {
         mut request: pb::InspectorInputRequest,
     ) -> Result<pb::InspectorInputResponse, String> {
         self.sync_lease().await?;
+        self.check_transport().await?;
         if let Some(lease) = self.shared.status().lease {
             if lease.mode == "readonly" {
                 let owner = lease.owner.unwrap_or_else(|| "a run".to_string());
@@ -1552,10 +1620,17 @@ impl Actor {
             }
         }
         let response =
-            tokio::time::timeout(SNAPSHOT_TIMEOUT, inspector.input(&session_id, request))
+            match tokio::time::timeout(SNAPSHOT_TIMEOUT, inspector.input(&session_id, request))
                 .await
-                .map_err(|_| "input action timed out".to_string())?
-                .map_err(|error| error.to_string())?;
+            {
+                Ok(Ok(response)) => response,
+                Ok(Err(error)) => return Err(self.rpc_error(error.to_string()).await),
+                Err(_) => {
+                    return Err(self
+                        .detach_with_error("input action timed out".to_string())
+                        .await)
+                }
+            };
         if let Err(error) = self.poll(false).await {
             tracing::debug!(%error, "post-input snapshot failed");
         }
@@ -1566,6 +1641,7 @@ impl Actor {
     /// screenshot independently; avoiding a full traversal keeps the device
     /// actor free for snapshot polls (TASK-INSPECTOR 6 / 10.2).
     async fn screenshot(&mut self) -> Result<pb::InspectorSnapshotResponse, String> {
+        self.check_transport().await?;
         let (inspector, session_id, _, _) = self.connection()?;
         let request = pb::InspectorSnapshotRequest {
             include_system_ui: false,
@@ -1581,10 +1657,14 @@ impl Actor {
             // it does not select a capture bundle (I-230).
             app_ids: Vec::new(),
         };
-        tokio::time::timeout(SNAPSHOT_TIMEOUT, inspector.snapshot(&session_id, request))
-            .await
-            .map_err(|_| "screenshot acquisition timed out".to_string())?
-            .map_err(|error| error.to_string())
+        match tokio::time::timeout(SNAPSHOT_TIMEOUT, inspector.snapshot(&session_id, request)).await
+        {
+            Ok(Ok(response)) => Ok(response),
+            Ok(Err(error)) => Err(self.rpc_error(error.to_string()).await),
+            Err(_) => Err(self
+                .detach_with_error("screenshot acquisition timed out".to_string())
+                .await),
+        }
     }
 }
 

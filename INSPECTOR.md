@@ -350,6 +350,57 @@ Open items first; completed items are kept as one-line evidence records.
 
 ### 8.1 Device evidence kept for acceptance
 
+- **iOS inspector P0 fixes and partial device validation (2026-12-28, PR #158,
+  I-261; device network lost mid-pass):** iPhone13,2, iOS 27.3.1 (`24C101`),
+  UDID `00008101-0016506A0CD0001E` at `192.168.93.21`, production `stc tv`
+  (`net.gadm.tv`, no stub), signing `ios-523d45d`, Apple Xcode `52243563066`
+  products imported as `ios-p0-20261228`. Manual CI `52243604274`
+  (`build_windows_artifact=true`) Windows artifact: `impresario.exe` SHA256
+  `6B59297A2D37FD9EBD0B2988623929AF6E6EA9677828B15C7982B31CF3540ECC`,
+  connector `DFE5034E6327DFF108A117336C4096B28F5EBF19880D6F8FDAFFD9C332D13342`;
+  no local build. PR #158 CI `52243563065` (all jobs and `all checks`
+  success) and Apple Xcode `52243563066` passed at `d7747e7`; the dependency
+  audit failed only on the newly published `RUSTSEC-2026-0724` (zbus
+  5.19.0/6.6.0), fixed separately by PR #159 (`7a8253a`, zbus 5.19.1/6.9.0,
+  audit passed). Device `device check iphone` passed; after uninstalling the
+  stale old-team host app, the clean install was blocked by iOS's untrusted
+  developer prompt until the user trusted Apple Development
+  `devkilany@gmail.com (862DVHG94S)`. Inspector `--device iphone --app stc-tv
+  --port 7311 --plain` attached first attempt to session
+  `8294c80c-d84c-4eb8-9e6e-c5060d54b030` (40 nodes rev 3, production login).
+  Verified only through inspector HTTP API (credentials supplied at runtime,
+  redacted): Landline/Baity 5G tab tap 200; login `text_box` `e31` tap 200
+  (1664 ms, keyboard open, node reported `focused=false`); direct-ref `type`
+  200 (2156 ms, field `value` matched); new `{"kind":"clear","ref":"e32"}`
+  200 (3588 ms, field emptied); keyboard Delete key tap 200 (1660 ms, no
+  503); no-ref `type` 200 (1811 ms, matched); Login button tap 200 -> numeric
+  OTP/PIN screen (`jawwy.login.pincodeView`, 57 nodes rev 18); four numeric
+  keyboard key taps returned 200 (1406-1648 ms) and advanced to `Who's
+  watching?` (47 nodes rev 25, profiles `default`/`kids`/`ab`); default
+  profile cell tap 200 (4769 ms, no hittability abort, promo overlay); promo
+  Close 200 -> production Home 213 nodes rev 30; `testid=jawwy.homeheader.logo`
+  resolve/verify unique/visible/stable `e19`; screenshot 200 `image/png`
+  2,203,200 bytes (`home.png`); Search tab tap 200 (3332 ms, 118 nodes rev
+  31); search field tap 200, no-ref `type test` 200 (2078 ms) -> real results
+  (`Mintaqa Amina: Medical Test`, `Beta Test`, `Goat Girl: Put To The Test`,
+  etc., 135 nodes rev 34); clear on search 200 (4142 ms); direct-ref `type`
+  `test` 200 (3128 ms); `{"kind":"keyboard"}` 200 (9802 ms, keyboard hidden,
+  rev 40). The network then dropped (`Test-Connection 192.168.93.21` false);
+  before local cleanup `/api/status` reported `attached=false`, `nodes=0`,
+  `app=null` and `error="the device runner stopped: XCUITest run: test runner
+  disconnected before the test plan completed; the inspector detached to
+  recover. Re-attach to retry"` (`status-after-network-loss.json`), evidencing
+  the dead-runner auto-detach path. Local inspector stopped, port 7311
+  closed. **Not verified (device offline):** full non-DRM production flow
+  (Live TV EPG/player overlay, content detail, Downloads, More/My
+  Account/Settings, notifications designed 503, app switches, background/
+  activate/terminate, device-first attach, clean detach and final device
+  check); input-timeout auto-detach and post-timeout reattach (#153); fresh
+  reattach after handshake timeouts (#154); and numeric-keyboard `type` via
+  the new iOS app-target fallback added after the network loss. Issues
+  #150/#153/#154 remain **open** until the full pass completes. Evidence:
+  `target/device-setup/ios-p0-20261228/evidence/` (ignored, `SUMMARY.md`,
+  `home.png`, `status-after-network-loss.json`, logs).
 - **LG webOS second-app and Tizen signing/cross-app validation (2026-12-27,
   installed 1.0.0 binaries, no local build):** installed `impresario.exe` SHA256
   `1786FBC80A1E45D972F5F5E6D2653A16FCF2287B2F93608CCDF45A236E33D561` and
@@ -1098,8 +1149,27 @@ Source comments that still cite `TASK-INSPECTOR` section numbers (for example
 fallback) map to the architecture and feature sections of this document; they
 are historical references, not a second spec.
 
-## 11. Current state (last updated 2026-12-27)
+## 11. Current state (last updated 2026-12-28)
 
+- **iOS inspector P0 partial validation (2026-12-28, PR #158, I-261; device
+  network lost mid-pass):** fixes for #150/#153/#154 are implemented on
+  `fix/ios-inspector-p0-150-153-154` (`d7747e7`, plus a numpad app-target
+  fallback pending CI/device verification): coordinate-only guarded iOS
+  taps/swipes, history/live element fallbacks, remembered editable for no-ref
+  type/clear, `{"kind":"clear"}` mapped to empty Type (with Android and
+  connector clear support), runner-health auto-detach with clear errors,
+  bounded detach, and bounded RSD handshake retries. On the iPhone iOS 27.3.1
+  against production `stc tv`, the CI artifact verified login via landline +
+  numeric keypad PIN, direct-ref/no-ref `type`, `clear`, keyboard Delete tap,
+  profile-cell tap without runner death, production Home with locator
+  resolve/verify + 2.2 MB PNG, Search with `test` results, and keyboard hide;
+  after network loss `/api/status` showed the clear runner-disconnect
+  auto-detach error. The full non-DRM production flow, timeout auto-detach
+  (#153), handshake-timeout reattach (#154) and numeric-keyboard `type`
+  fallback were not device-verified; **#150/#153/#154 remain open**. PR #158
+  is green except the new zbus advisory, fixed separately by PR #159
+  (`7a8253a`). Details/evidence: §8.1,
+  `target/device-setup/ios-p0-20261228/evidence/` (ignored).
 - **Device validation (2026-12-27, installed 1.0.0 binaries, no local
   build):** `device check` passed for `appletv` (after renewing `default` tvOS
   profiles through `2027-01-03T09:05:40Z`-`:42Z`, identity
