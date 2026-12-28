@@ -24,6 +24,7 @@ use libadb::transport::nusb::Nusb;
 use libadb::transport::runtime::{Runtime, Tokio};
 use libadb::transport::tls::MaybeTls;
 use libadb::{Connection, Feature};
+use nusb::MaybeFuture;
 
 /// Default port for classic (non-TLS) ADB over TCP.
 pub const DEFAULT_TCP_PORT: u16 = 5555;
@@ -779,6 +780,7 @@ pub struct UsbAndroidDevice {
 /// the device is in charging-only mode or the OEM driver is unavailable.
 pub fn discover_usb() -> Result<Vec<UsbAndroidDevice>, AdbError> {
     let devices = nusb::list_devices()
+        .wait()
         .map_err(|error| AdbError::Protocol(format!("USB enumeration failed: {error}")))?;
     let mut found = Vec::new();
     for device in devices {
