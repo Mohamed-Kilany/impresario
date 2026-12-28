@@ -43,14 +43,14 @@ pub const DEFAULT_WATCH_TIMEOUT_MS: u32 = 5_000;
 pub const MAX_WATCH_TIMEOUT_MS: u32 = 30_000;
 
 /// The ES5-only inspector helper. Assigns `window.__impresarioInspector`
-/// exactly once and exposes `snapshot`, `tap`, `scroll`, `prepareType` and
-/// `hideKeyboard`.
+/// exactly once and exposes `snapshot`, `tap`, `scroll`, `prepareType`,
+/// `clearText` and `hideKeyboard`.
 ///
 /// The script must run on Chromium 38 (old TV browsers): no arrow functions,
 /// block scoping, template strings, `async`/`await`, optional chaining or
 /// spread. `inspector_script_is_es5` enforces this in CI.
 pub const INSPECTOR_SCRIPT: &str = r##"window.__impresarioInspector = (function () {
-  if (window.__impresarioInspector && window.__impresarioInspector.version >= 6) {
+  if (window.__impresarioInspector && window.__impresarioInspector.version >= 7) {
     return window.__impresarioInspector;
   }
   var state = {
@@ -904,6 +904,43 @@ pub const INSPECTOR_SCRIPT: &str = r##"window.__impresarioInspector = (function 
     } catch (error) { }
     return { ok: true };
   }
+  function clearText() {
+    var el = activeElementDeep();
+    if (!el) { return { ok: false, error: 'no focused element to clear' }; }
+    try { if (el.focus) { el.focus(); } } catch (error) { }
+    var changed = false;
+    try {
+      if (el.isContentEditable) {
+        if (el.textContent !== '') { el.textContent = ''; changed = true; }
+      } else if (el.value != null) {
+        if (String(el.value) !== '') {
+          var proto = Object.getPrototypeOf(el);
+          var desc = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : null;
+          if (desc && desc.set) { desc.set.call(el, ''); } else { el.value = ''; }
+          changed = true;
+        }
+      } else {
+        return { ok: false, error: 'the focused node does not hold text' };
+      }
+    } catch (error) {
+      return { ok: false, error: 'clearing the field failed: ' + String(error) };
+    }
+    var doc = ownerDocument(el);
+    try {
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    } catch (error) {
+      try {
+        var inputEvent = doc.createEvent('Event');
+        inputEvent.initEvent('input', true, true);
+        el.dispatchEvent(inputEvent);
+        var changeEvent = doc.createEvent('Event');
+        changeEvent.initEvent('change', true, true);
+        el.dispatchEvent(changeEvent);
+      } catch (ignored) { }
+    }
+    return { ok: true, changed: changed };
+  }
   function hideKeyboard() {
     var el = activeElementDeep();
     if (el && el.blur) {
@@ -996,11 +1033,12 @@ pub const INSPECTOR_SCRIPT: &str = r##"window.__impresarioInspector = (function 
     return { ok: true };
   }
   return {
-    version: 6,
+    version: 7,
     snapshot: snapshot,
     tap: tap,
     scroll: scroll,
     prepareType: prepareType,
+    clearText: clearText,
     hideKeyboard: hideKeyboard,
     selectorFor: selectorFor,
     releaseSelector: releaseSelector,
@@ -1013,7 +1051,7 @@ pub const INSPECTOR_SCRIPT: &str = r##"window.__impresarioInspector = (function 
 #[must_use]
 pub fn inject_expression() -> String {
     format!(
-        "if (!window.__impresarioInspector || window.__impresarioInspector.version < 6) {{ {INSPECTOR_SCRIPT} }} \
+        "if (!window.__impresarioInspector || window.__impresarioInspector.version < 7) {{ {INSPECTOR_SCRIPT} }} \
          if (window.__impresarioInspector && window.__impresarioInspector.installChangeWatch) \
          {{ window.__impresarioInspector.installChangeWatch(); }} true"
     )
@@ -1331,7 +1369,14 @@ pub async fn input(
             );
             let result: serde_json::Value = executor.evaluate_json(&expression, &cancel).await?;
             ensure_js_ok(&result)?;
-            if !request.text.is_empty() {
+            if request.text.is_empty() {
+                // Explicit clear (`/api/input {"kind":"clear"}` maps to empty
+                // Type text) empties the focused field and fires input/change.
+                let result: serde_json::Value = executor
+                    .evaluate_json("window.__impresarioInspector.clearText()", &cancel)
+                    .await?;
+                ensure_js_ok(&result)?;
+            } else {
                 executor
                     .backend()
                     .insert_text(&request.text)
@@ -2056,6 +2101,7 @@ mod tests {
             "tap",
             "scroll",
             "prepareType",
+            "clearText",
             "hideKeyboard",
             "selectorFor",
             "releaseSelector",

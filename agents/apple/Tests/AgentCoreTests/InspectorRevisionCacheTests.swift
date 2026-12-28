@@ -29,6 +29,37 @@ final class InspectorRevisionCacheTests: XCTestCase {
         XCTAssertEqual(try? cache.resolve(revision: 3, nodeID: 10), 300)
     }
 
+    func testLatestHandleFallsBackToThePreviousRevision() {
+        var cache = InspectorRevisionCache<String>()
+        cache.store(revision: 1, handles: [10: "field"])
+        cache.store(revision: 2, handles: [11: "keyboard-key"])
+
+        XCTAssertEqual(cache.latestHandle(for: 10), "field")
+        XCTAssertEqual(cache.latestHandle(for: 11), "keyboard-key")
+        XCTAssertEqual(
+            cache.latestHandle(for: 2, matching: { $0.hasPrefix("field") }),
+            nil
+        )
+        cache.store(revision: 3, handles: [
+            10: "keyboard-key", 11: "other", 12: "field",
+        ])
+        XCTAssertEqual(cache.latestHandle(for: 10), "keyboard-key")
+        XCTAssertEqual(cache.latestHandle(for: 1), nil)
+        XCTAssertNil(cache.latestHandle(for: 0))
+    }
+
+    func testLatestHandleCanFilterToEditableHandles() {
+        var cache = InspectorRevisionCache<String>()
+        cache.store(revision: 1, handles: [10: "text_field"])
+        cache.store(revision: 2, handles: [10: "key"])
+
+        XCTAssertEqual(
+            cache.latestHandle(for: 10, matching: { $0 == "text_field" }),
+            "text_field"
+        )
+        XCTAssertNil(cache.latestHandle(for: 10, matching: { $0 == "button" }))
+    }
+
     func testUnknownNodeInAKnownRevisionIsStale() {
         var cache = InspectorRevisionCache<Int>()
         cache.store(revision: 5, handles: [1: 11])

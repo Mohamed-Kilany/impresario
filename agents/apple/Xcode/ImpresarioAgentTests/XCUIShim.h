@@ -48,6 +48,20 @@ NS_ASSUME_NONNULL_BEGIN
              error:(NSString *_Nullable *_Nullable)error
     NS_SWIFT_NAME(tap(_:error:));
 
+/// A coordinate tap wrapped in the exception guard. Inspector taps use
+/// captured frames so a stale or non-hittable element never runs
+/// `isHittable`/element tap on the XCTest main thread (issues #150/#153).
++ (BOOL)tapCoordinate:(XCUICoordinate *)coordinate
+                error:(NSString *_Nullable *_Nullable)error
+    NS_SWIFT_NAME(tapCoordinate(_:error:));
+
+/// A coordinate drag wrapped in the exception guard.
++ (BOOL)dragCoordinate:(XCUICoordinate *)from
+          toCoordinate:(XCUICoordinate *)to
+              duration:(NSTimeInterval)duration
+                 error:(NSString *_Nullable *_Nullable)error
+    NS_SWIFT_NAME(dragCoordinate(_:to:duration:error:));
+
 + (BOOL)pressElement:(XCUIElement *)element
          forDuration:(NSTimeInterval)duration
                error:(NSString *_Nullable *_Nullable)error

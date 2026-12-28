@@ -80,6 +80,33 @@ static BOOL IMFail(NSString *_Nullable *_Nullable error, NSString *reason) {
 #endif
 }
 
++ (BOOL)tapCoordinate:(XCUICoordinate *)coordinate error:(NSString *_Nullable *_Nullable)error {
+#if TARGET_OS_TV
+    (void)coordinate;
+    return IMFail(error, @"tap is unavailable on tvOS; use focus and Select");
+#else
+    return IMPRunCatching(error, ^{
+        [coordinate tap];
+    });
+#endif
+}
+
++ (BOOL)dragCoordinate:(XCUICoordinate *)from
+          toCoordinate:(XCUICoordinate *)to
+              duration:(NSTimeInterval)duration
+                 error:(NSString *_Nullable *_Nullable)error {
+#if TARGET_OS_TV
+    (void)from;
+    (void)to;
+    (void)duration;
+    return IMFail(error, @"touch drags are unavailable on tvOS; use the remote");
+#else
+    return IMPRunCatching(error, ^{
+        [from pressForDuration:duration thenDragToCoordinate:to];
+    });
+#endif
+}
+
 + (BOOL)pressElement:(XCUIElement *)element
          forDuration:(NSTimeInterval)duration
                error:(NSString *_Nullable *_Nullable)error {

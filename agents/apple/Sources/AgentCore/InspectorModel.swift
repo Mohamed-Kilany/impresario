@@ -239,6 +239,36 @@ public struct InspectorRevisionCache<Handle> {
         revisions.first(where: { $0.revision == revision })?.handles
     }
 
+    /// Resolve a node id against the newest cached revision that contains it.
+    ///
+    /// Inspector input actions carry only a node id (no revision); after the
+    /// keyboard opens the tree re-indexes and the latest capture may no longer
+    /// contain a ref issued just before it (#150). Callers still validate the
+    /// handle's captured role and frame before acting on it.
+    public func latestHandle(for nodeID: UInt64) -> Handle? {
+        guard nodeID != 0 else { return nil }
+        for entry in revisions.reversed() {
+            if let handle = entry.handles[nodeID] {
+                return handle
+            }
+        }
+        return nil
+    }
+
+    /// Newest cached handle for `nodeID` that satisfies `predicate`.
+    public func latestHandle(
+        for nodeID: UInt64,
+        matching predicate: (Handle) -> Bool
+    ) -> Handle? {
+        guard nodeID != 0 else { return nil }
+        for entry in revisions.reversed() {
+            if let handle = entry.handles[nodeID], predicate(handle) {
+                return handle
+            }
+        }
+        return nil
+    }
+
     /// Resolve a node id against a revision. Returns `nil` for the explicit
     /// miss and throws `STALE_ELEMENT` when the revision is evicted or the id
     /// was pruned from it.

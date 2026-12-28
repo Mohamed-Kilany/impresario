@@ -278,6 +278,14 @@ pub trait DeviceTransport: Send {
         Ok(None)
     }
 
+    /// A fatal transport-session failure, when the underlying runner died.
+    /// The master checks this after every inspector RPC so a dropped runner
+    /// is reported and detached instead of leaving later calls to time out
+    /// (#153).
+    fn failure_reason(&self) -> Option<String> {
+        None
+    }
+
     /// Host-side log sources this transport manages.
     fn log_sources(&self) -> Vec<LogSource>;
 
@@ -1646,6 +1654,12 @@ impl DeviceTransport for AppleTransport {
         }
         self.endpoint = None;
         Ok(())
+    }
+
+    fn failure_reason(&self) -> Option<String> {
+        self.session
+            .as_ref()
+            .and_then(PreparedDevice::failure_reason)
     }
 
     fn log_sources(&self) -> Vec<LogSource> {
