@@ -1705,6 +1705,8 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         let element: XCUIElement
         #if os(tvOS)
         var sessionOpened = false
+        #else
+        var appKeyboardTarget = false
         #endif
         if nodeId != 0 {
             guard let handle = inspectorHandle(nodeId) else {
@@ -1817,6 +1819,12 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                       live.exists {
                 try ensureEditable(live)
                 element = live
+            } else if keyboardVisibleLocked() {
+                // Numeric PIN/OTP screens can own a live keyboard without
+                // exposing an editable accessibility element. `typeText` on
+                // the application proxy targets the focused input (#150).
+                element = app
+                appKeyboardTarget = true
             } else {
                 throw AgentError.notInteractable(
                     "no editable element has keyboard focus; focus a text field first"
@@ -1834,6 +1842,11 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
             #if os(tvOS)
             try clearTVText(of: target, fallback: "")
             #else
+            if appKeyboardTarget {
+                throw AgentError.notInteractable(
+                    "clearing the focused input is unavailable: no editable accessibility element is exposed"
+                )
+            }
             try clearText(of: target, fallback: "")
             #endif
             typedIntoField = true
