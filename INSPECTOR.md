@@ -359,10 +359,13 @@ Open items first; completed items are kept as one-line evidence records.
   `6B59297A2D37FD9EBD0B2988623929AF6E6EA9677828B15C7982B31CF3540ECC`,
   connector `DFE5034E6327DFF108A117336C4096B28F5EBF19880D6F8FDAFFD9C332D13342`;
   no local build. PR #158 CI `52243563065` (all jobs and `all checks`
-  success) and Apple Xcode `52243563066` passed at `d7747e7`; the dependency
-  audit failed only on the newly published `RUSTSEC-2026-0724` (zbus
-  5.19.0/6.6.0), fixed separately by PR #159 (`7a8253a`, zbus 5.19.1/6.9.0,
-  audit passed). Device `device check iphone` passed; after uninstalling the
+  success) and Apple Xcode `52243563066` passed at the original
+  device-validation commit `d7747e7`; after rebasing on master and adding the
+  numpad fallback, PR #158 merged as `462d593` with CI run `52349699005`
+  (all jobs and `all checks`) and Apple Xcode `52349699027` (Swift wire and
+  unsigned tvOS/iOS build) green. The dependency audit failed only on the
+  newly published `RUSTSEC-2026-0724` (zbus 5.19.0/6.6.0), fixed by PR #159
+  merged as `045c349` (zbus 5.19.1/6.9.0). Device `device check iphone` passed; after uninstalling the
   stale old-team host app, the clean install was blocked by iOS's untrusted
   developer prompt until the user trusted Apple Development
   `devkilany@gmail.com (862DVHG94S)`. Inspector `--device iphone --app stc-tv
@@ -398,7 +401,8 @@ Open items first; completed items are kept as one-line evidence records.
   check); input-timeout auto-detach and post-timeout reattach (#153); fresh
   reattach after handshake timeouts (#154); and numeric-keyboard `type` via
   the new iOS app-target fallback added after the network loss. Issues
-  #150/#153/#154 remain **open** until the full pass completes. Evidence:
+  #150/#153/#154 were closed by the PR #158 merge, but this full pass remains
+  unverified because the device stayed offline. Evidence:
   `target/device-setup/ios-p0-20261228/evidence/` (ignored, `SUMMARY.md`,
   `home.png`, `status-after-network-loss.json`, logs).
 - **LG webOS second-app and Tizen signing/cross-app validation (2026-12-27,
@@ -1152,23 +1156,25 @@ are historical references, not a second spec.
 ## 11. Current state (last updated 2026-12-28)
 
 - **iOS inspector P0 partial validation (2026-12-28, PR #158, I-261; device
-  network lost mid-pass):** fixes for #150/#153/#154 are implemented on
-  `fix/ios-inspector-p0-150-153-154` (`d7747e7`, plus a numpad app-target
-  fallback pending CI/device verification): coordinate-only guarded iOS
-  taps/swipes, history/live element fallbacks, remembered editable for no-ref
-  type/clear, `{"kind":"clear"}` mapped to empty Type (with Android and
-  connector clear support), runner-health auto-detach with clear errors,
-  bounded detach, and bounded RSD handshake retries. On the iPhone iOS 27.3.1
-  against production `stc tv`, the CI artifact verified login via landline +
-  numeric keypad PIN, direct-ref/no-ref `type`, `clear`, keyboard Delete tap,
-  profile-cell tap without runner death, production Home with locator
-  resolve/verify + 2.2 MB PNG, Search with `test` results, and keyboard hide;
-  after network loss `/api/status` showed the clear runner-disconnect
-  auto-detach error. The full non-DRM production flow, timeout auto-detach
-  (#153), handshake-timeout reattach (#154) and numeric-keyboard `type`
-  fallback were not device-verified; **#150/#153/#154 remain open**. PR #158
-  is green except the new zbus advisory, fixed separately by PR #159
-  (`7a8253a`). Details/evidence: §8.1,
+  network lost mid-pass):** fixes for #150/#153/#154 were merged as `462d593`
+  (original branch commits `d7747e7`/`7403f4b`, rebased `2358be8`/`081408e`;
+  the numpad app-target fallback is CI-verified but pending device
+  verification): coordinate-only guarded iOS taps/swipes, history/live
+  element fallbacks, remembered editable for no-ref type/clear,
+  `{"kind":"clear"}` mapped to empty Type (with Android and connector clear
+  support), runner-health auto-detach with clear errors, bounded detach, and
+  bounded RSD handshake retries. On the iPhone iOS 27.3.1 against production
+  `stc tv`, the CI artifact verified login via landline + numeric keypad PIN,
+  direct-ref/no-ref `type`, `clear`, keyboard Delete tap, profile-cell tap
+  without runner death, production Home with locator resolve/verify + 2.2 MB
+  PNG, Search with `test` results, and keyboard hide; after network loss
+  `/api/status` showed the clear runner-disconnect auto-detach error. The full
+  non-DRM production flow, timeout auto-detach (#153), handshake-timeout
+  reattach (#154) and numeric-keyboard `type` fallback were not device-verified;
+  #150/#153/#154 were closed by the PR merge and the remaining device checks
+  stay unverified in §8.1. PR #158 CI `52349699005` and Apple Xcode
+  `52349699027` passed at `462d593`; the zbus `RUSTSEC-2026-0724` fix merged
+  as `045c349`. Details/evidence: §8.1,
   `target/device-setup/ios-p0-20261228/evidence/` (ignored).
 - **Device validation (2026-12-27, installed 1.0.0 binaries, no local
   build):** `device check` passed for `appletv` (after renewing `default` tvOS

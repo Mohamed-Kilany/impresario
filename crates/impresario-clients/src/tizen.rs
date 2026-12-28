@@ -18,7 +18,7 @@ use impresario_core::home::Home;
 use impresario_core::platforms::Platform;
 use rsa::pkcs8::{DecodePrivateKey, EncodePrivateKey};
 use rsa::traits::PublicKeyParts;
-use rsa::{BigUint, RsaPrivateKey};
+use rsa::{BoxedUint, PrivateKey};
 use sha1::Sha1;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -297,7 +297,7 @@ impl SdbConnection {
         Ok(connection)
     }
 
-    async fn handshake(&mut self, key: &RsaPrivateKey, host: &str) -> Result<(), TizenError> {
+    async fn handshake(&mut self, key: &PrivateKey, host: &str) -> Result<(), TizenError> {
         let banner = format!("host::impresario-sdb:{}", std::env::consts::OS);
         self.write_frame(&SdbFrame {
             command: CMD_CNXN,
@@ -675,16 +675,16 @@ fn next_local_id() -> u32 {
     NEXT.fetch_add(1, Ordering::Relaxed).max(1)
 }
 
-fn load_or_create_key(home: &Home) -> Result<(RsaPrivateKey, PathBuf), TizenError> {
+fn load_or_create_key(home: &Home) -> Result<(PrivateKey, PathBuf), TizenError> {
     let path = home.keys_dir().join("tizen_adbkey");
     if path.is_file() {
         let bytes = std::fs::read(&path)?;
-        let key = RsaPrivateKey::from_pkcs8_der(&bytes)
+        let key = PrivateKey::from_pkcs8_der(&bytes)
             .map_err(|error| TizenError::Auth(format!("parse {}: {error}", path.display())))?;
         return Ok((key, path));
     }
-    let mut rng = rsa::rand_core::OsRng;
-    let key = RsaPrivateKey::new(&mut rng, 2048)
+    let mut rng = rsa::rand_core::UnwrapErr(getrandom::SysRng);
+    let key = PrivateKey::new(&mut rng, 2048)
         .map_err(|error| TizenError::Auth(format!("generate RSA key: {error}")))?;
     let der = key
         .to_pkcs8_der()
@@ -702,7 +702,7 @@ fn load_or_create_key(home: &Home) -> Result<(RsaPrivateKey, PathBuf), TizenErro
     Ok((key, path))
 }
 
-fn sign_token(key: &RsaPrivateKey, token: &[u8]) -> Result<Vec<u8>, TizenError> {
+fn sign_token(key: &PrivateKey, token: &[u8]) -> Result<Vec<u8>, TizenError> {
     use rsa::pkcs1v15::SigningKey;
     use rsa::signature::{SignatureEncoding, Signer};
     let signing_key = SigningKey::<Sha1>::new(key.clone());
@@ -711,10 +711,10 @@ fn sign_token(key: &RsaPrivateKey, token: &[u8]) -> Result<Vec<u8>, TizenError> 
 
 /// Android's custom RSAPublicKey blob (little-endian modulus, n0inv, rr and
 /// exponent), as SDB expects in an AUTH publickey reply.
-fn android_public_key(key: &RsaPrivateKey) -> Result<Vec<u8>, TizenError> {
+fn android_public_key(key: &PrivateKey) -> Result<Vec<u8>, TizenError> {
     const MODULUS: usize = 256;
     let n = key.n();
-    let modulus_be = n.to_bytes_be();
+    let modulus_be = n.to_be_bytes_trimmed_vartime();
     if modulus_be.len() > MODULUS {
         return Err(TizenError::Auth("RSA key is larger than 2048 bits".into()));
     }
@@ -730,16 +730,18 @@ fn android_public_key(key: &RsaPrivateKey) -> Result<Vec<u8>, TizenError> {
     }
     let n0 = u32::from_le_bytes(least);
     let n0inv = 0u32.wrapping_sub(inverse_mod_2_32(n0));
-    let exponent = key.e().to_bytes_be();
+    let exponent = key.e().to_be_bytes_trimmed_vartime();
     let exponent = exponent
         .iter()
         .fold(0u32, |value, byte| (value << 8) | u32::from(*byte));
-    let rr = (BigUint::from(1u8) << (MODULUS * 16)) % n;
+    let rr_wide = BoxedUint::one_with_precision(MODULUS as u32 * 16 + 1).shl((MODULUS * 16) as u32);
+    let rr = rr_wide.rem(n);
     let mut rr_le = vec![0u8; MODULUS];
-    for (index, byte) in rr.to_bytes_le().iter().enumerate().take(MODULUS) {
-        if let Some(slot) = rr_le.get_mut(index) {
-            *slot = *byte;
-        }
+    for (slot, byte) in rr_le
+        .iter_mut()
+        .zip(rr.to_le_bytes_trimmed_vartime().iter())
+    {
+        *slot = *byte;
     }
     let mut output = Vec::with_capacity(4 + 4 + MODULUS + MODULUS + 4);
     output.extend_from_slice(&((MODULUS / 4) as u32).to_le_bytes());

@@ -31,8 +31,6 @@ russh-sftp.workspace = true
 rsa.workspace = true
 p256.workspace = true
 p384.workspace = true
-rsa-russh.workspace = true
-pkcs1-russh.workspace = true
 aes.workspace = true
 cbc.workspace = true
 md-5.workspace = true
@@ -52,6 +50,7 @@ ureq.workspace = true
 url.workspace = true
 zeroize.workspace = true
 rcgen.workspace = true
+getrandom.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

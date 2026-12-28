@@ -365,12 +365,7 @@ mod tests {
         let expected_public = &KEY[KEY.len() - 65..];
 
         let key = InMemoryPrivateKey::from_pkcs8_der(KEY).unwrap();
-        assert_eq!(
-            rsa::pkcs8::EncodePrivateKey::to_pkcs8_der(&key)
-                .unwrap()
-                .as_bytes(),
-            KEY
-        );
+        assert_eq!(key.to_pkcs8_der_vec().unwrap(), KEY);
         assert_eq!(key.public_key_data().as_ref(), expected_public);
 
         let pair = InMemorySigningKeyPair::try_from(key).unwrap();

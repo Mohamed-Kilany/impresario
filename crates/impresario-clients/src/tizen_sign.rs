@@ -24,31 +24,10 @@ use impresario_core::home::Home;
 use p12_keystore::{Certificate, KeyStore, Pkcs12ImportPolicy};
 use rsa::pkcs1v15::{Signature as RsaSignature, SigningKey, VerifyingKey};
 use rsa::pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePublicKey};
-use rsa::signature::{SignatureEncoding, Signer, Verifier};
-use rsa::{RsaPrivateKey, RsaPublicKey};
-// p256 0.14 and p384 0.14 use signature 3 / pkcs8 0.11 while rsa 0.9 still
-// uses signature 2 / pkcs8 0.10. Import the p256 traits explicitly so its key
-// parsing, signing and verification resolve against the right crate versions.
-use p256::ecdsa::signature::hazmat::{
-    PrehashSigner as P256PrehashSigner, PrehashVerifier as P256PrehashVerifier,
-};
-use p256::pkcs8::{
-    DecodePrivateKey as P256DecodePrivateKey, DecodePublicKey as P256DecodePublicKey,
-    EncodePublicKey as P256EncodePublicKey,
-};
-use p384::ecdsa::signature::hazmat::{
-    PrehashSigner as P384PrehashSigner, PrehashVerifier as P384PrehashVerifier,
-};
-use p384::pkcs8::{
-    DecodePrivateKey as P384DecodePrivateKey, DecodePublicKey as P384DecodePublicKey,
-    EncodePublicKey as P384EncodePublicKey,
-};
-// RSA 0.9's PKCS#1 v1.5 signing/verifying types are generic over digest 0.10,
-// while the workspace `sha2` moved to 0.11. Take SHA-2 from rsa's re-export so
-// the RSA types and the hashes share one digest version; the digest bytes are
-// identical and the golden vectors below pin the resulting signatures. Moving
-// to rsa 0.10 (digest 0.11) is a separate crypto migration.
 use rsa::sha2::{Digest as _, Sha256, Sha512};
+use rsa::signature::hazmat::{PrehashSigner as _, PrehashVerifier as _};
+use rsa::signature::{SignatureEncoding, Signer, Verifier};
+use rsa::{PrivateKey, PublicKey};
 use serde::{Deserialize, Serialize};
 use ua_cryptography_xml_c14n::{canonicalize, Algorithm as C14nAlgorithm, DocumentText};
 use x509_parser::extensions::GeneralName;
@@ -137,20 +116,20 @@ pub struct WgtInfo {
 /// carry RSA or NIST P-256/P-384 keys; signatures are always SHA-512 and
 /// ECDSA signatures are emitted as raw `r||s`, as XML-DSig requires.
 enum SigningKeyMaterial {
-    Rsa(Box<RsaPrivateKey>),
+    Rsa(Box<PrivateKey>),
     P256(p256::SecretKey),
     P384(p384::SecretKey),
 }
 
 impl SigningKeyMaterial {
     fn load(der: &[u8]) -> Result<Self, SignError> {
-        if let Ok(key) = RsaPrivateKey::from_pkcs8_der(der) {
+        if let Ok(key) = PrivateKey::from_pkcs8_der(der) {
             return Ok(Self::Rsa(Box::new(key)));
         }
-        if let Ok(key) = <p256::SecretKey as P256DecodePrivateKey>::from_pkcs8_der(der) {
+        if let Ok(key) = p256::SecretKey::from_pkcs8_der(der) {
             return Ok(Self::P256(key));
         }
-        if let Ok(key) = <p384::SecretKey as P384DecodePrivateKey>::from_pkcs8_der(der) {
+        if let Ok(key) = p384::SecretKey::from_pkcs8_der(der) {
             return Ok(Self::P384(key));
         }
         Err(SignError::UnsupportedKey(
@@ -166,11 +145,15 @@ impl SigningKeyMaterial {
                 .map_err(|error| SignError::UnsupportedKey(error.to_string()))?
                 .as_bytes()
                 .to_vec(),
-            Self::P256(key) => P256EncodePublicKey::to_public_key_der(&key.public_key())
+            Self::P256(key) => key
+                .public_key()
+                .to_public_key_der()
                 .map_err(|error| SignError::UnsupportedKey(error.to_string()))?
                 .as_bytes()
                 .to_vec(),
-            Self::P384(key) => P384EncodePublicKey::to_public_key_der(&key.public_key())
+            Self::P384(key) => key
+                .public_key()
+                .to_public_key_der()
                 .map_err(|error| SignError::UnsupportedKey(error.to_string()))?
                 .as_bytes()
                 .to_vec(),
@@ -194,17 +177,17 @@ impl SigningKeyMaterial {
             Self::P256(key) => {
                 let signing_key = p256::ecdsa::SigningKey::from(key);
                 let digest = Sha512::digest(data);
-                let signature: p256::ecdsa::Signature =
-                    P256PrehashSigner::sign_prehash(&signing_key, &digest)
-                        .map_err(|error| SignError::UnsupportedKey(error.to_string()))?;
+                let signature: p256::ecdsa::Signature = signing_key
+                    .sign_prehash(&digest)
+                    .map_err(|error| SignError::UnsupportedKey(error.to_string()))?;
                 Ok(signature.to_bytes().to_vec())
             }
             Self::P384(key) => {
                 let signing_key = p384::ecdsa::SigningKey::from(key);
                 let digest = Sha512::digest(data);
-                let signature: p384::ecdsa::Signature =
-                    P384PrehashSigner::sign_prehash(&signing_key, &digest)
-                        .map_err(|error| SignError::UnsupportedKey(error.to_string()))?;
+                let signature: p384::ecdsa::Signature = signing_key
+                    .sign_prehash(&digest)
+                    .map_err(|error| SignError::UnsupportedKey(error.to_string()))?;
                 Ok(signature.to_bytes().to_vec())
             }
         }
@@ -908,7 +891,7 @@ fn verify_signature(
     match signature_method {
         RSA_SHA512 => {
             let public =
-                RsaPublicKey::from_public_key_der(parsed.public_key().raw).map_err(|error| {
+                PublicKey::from_public_key_der(parsed.public_key().raw).map_err(|error| {
                     SignError::Invalid(format!("{expected_id}: RSA public key: {error}"))
                 })?;
             let signature = RsaSignature::try_from(signature.as_slice()).map_err(|error| {
@@ -924,24 +907,17 @@ fn verify_signature(
         ECDSA_SHA512 => {
             let digest = Sha512::digest(&canonical);
             let verified = if let Ok(public) =
-                <p256::ecdsa::VerifyingKey as P256DecodePublicKey>::from_public_key_der(
-                    parsed.public_key().raw,
-                ) {
+                p256::ecdsa::VerifyingKey::from_public_key_der(parsed.public_key().raw)
+            {
                 p256::ecdsa::Signature::from_slice(&signature)
                     .ok()
-                    .is_some_and(|signature| {
-                        P256PrehashVerifier::verify_prehash(&public, &digest, &signature).is_ok()
-                    })
+                    .is_some_and(|signature| public.verify_prehash(&digest, &signature).is_ok())
             } else if let Ok(public) =
-                <p384::ecdsa::VerifyingKey as P384DecodePublicKey>::from_public_key_der(
-                    parsed.public_key().raw,
-                )
+                p384::ecdsa::VerifyingKey::from_public_key_der(parsed.public_key().raw)
             {
                 p384::ecdsa::Signature::from_slice(&signature)
                     .ok()
-                    .is_some_and(|signature| {
-                        P384PrehashVerifier::verify_prehash(&public, &digest, &signature).is_ok()
-                    })
+                    .is_some_and(|signature| public.verify_prehash(&digest, &signature).is_ok())
             } else {
                 return Err(SignError::Invalid(format!(
                     "{expected_id}: certificate is not a P-256 or P-384 key"
@@ -1550,7 +1526,8 @@ mod tests {
     ) -> Result<(Vec<u8>, String), Box<dyn std::error::Error>> {
         use rcgen::{KeyPair, PKCS_RSA_SHA256};
         use rsa::pkcs8::EncodePrivateKey as _;
-        let rsa_key = RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048)?;
+        let rsa_key =
+            rsa::PrivateKey::new(&mut rsa::rand_core::UnwrapErr(getrandom::SysRng), 2048)?;
         let rsa_der = rsa_key.to_pkcs8_der()?;
         let pem = format!(
             "-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n",

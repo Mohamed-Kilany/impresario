@@ -102,19 +102,16 @@ Device evidence for the local stack remains deferred:
 
 ## 6. Security and dependency automation
 
-Open items (narrow, commented allowlist in `.cargo/audit.toml`; audit runs on
-PRs, weekly and manually, passes on the known set and fails on any new
-advisory):
-
-| ID | Remaining item | Source | Device-feasible now | Status |
-|---|---|---|---|---|
-| SEC-R4 | `apple-codesign`/`idevice`/`libadb`/direct pin residual advisory: `rsa` 0.9.10 (`RUSTSEC-2023-0071`, also Dependabot #31, medium, GHSA-c38w-74pg-36hr / CVE-2023-49092) | I-225, I-233, I-244, I-245, `.cargo/audit.toml` | Code + upstream | open - patched only in `rsa` 0.10.0; latest `apple-codesign` 0.29.0, `idevice` 0.1.68 and `libadb` 0.9.0 still require `rsa ^0.9`, and our direct `=0.9.10` signs/provisions Tizen/Apple. The zip 2.6.1, ruzstd 0.7.3 and crypto-bigint 0.5.5 advisories were removed by I-233/I-244/I-245 (allowlist 33-entry baseline -> 2 entries). Revisit on upstream releases or a deliberate rsa 0.10 migration |
-| SEC-R5 | `curve25519-dalek` 4.1.3 (`RUSTSEC-2026-0620`) via `libadb` 0.6 pairing, apple-codesign's spake2/x25519-dalek and ed25519-dalek 2.x | I-225, `.cargo/audit.toml` | Code + upstream | open - no patched 4.x release; the fix is 5.1.0 and is blocked until libadb/apple-codesign migrate. Allowlisted and removed when the graph moves |
+No open items as of 2026-12-28. `.cargo/audit.toml` has an empty
+`ignore = []` baseline (I-262); the `dependency-audit.yml` / Rust advisories
+job runs on PRs, weekly and manually and fails on any advisory.
 
 Closed security records kept for references:
-- **SEC-R1** - Rust advisory baseline triaged from 33 entries/24 IDs to the 2 allowlisted advisories above; the `dependency-audit.yml` / Rust advisories job runs on PRs, weekly and manually. See `.cargo/audit.toml` and I-224/I-225/I-233/I-244/I-245.
+- **SEC-R1** - Rust advisory baseline triaged from 33 entries/24 IDs to the 2 allowlisted advisories; the `dependency-audit.yml` / Rust advisories job runs on PRs, weekly and manually. See `.cargo/audit.toml` and I-224/I-225/I-233/I-244/I-245.
 - **SEC-R2** - editor dev-tooling advisories closed via npm overrides (I-234) and semver override PR #87 (`70aa19c`, 2026-12-17); the full `npm audit --audit-level=high` gate runs in the main `editor` CI job and SEC-R2 is complete (I-235).
 - **SEC-R3** - blocked dependency migrations completed: `rustls` 0.23.49 on the *ring* provider (I-246; ignore removed), `yaml-edit` `=0.3.6` CST API (I-243; ignore removed), `@types/vscode`/`engines.vscode` moved together to 1.150.0 (I-242; ignore kept because the two must move together), and setup-swift v3 is no longer used: CI installs Swift 6.2.1 directly with the swift.org key/signature check and the stale Dependabot ignore was removed (I-259).
+- **SEC-R4** - `rsa` 0.9.10 (RUSTSEC-2023-0071, Dependabot #31, GHSA-c38w-74pg-36hr / CVE-2023-49092) removed by moving the workspace, vendored `apple-codesign`/`idevice` and newly vendored `libadb` 0.6.0 to `rsa =0.10.0` (I-262, PR #162); the `rsa` Dependabot ignore and the RUSTSEC-2023-0071 allowlist entry were removed. Earlier related closures: zip 2.6.1 (I-233), ruzstd 0.7.3 (I-244), crypto-bigint 0.5.5 (I-245).
+- **SEC-R5** - `curve25519-dalek` 4.1.3 (RUSTSEC-2026-0620) removed by moving `libadb` pairing, vendored `apple-codesign`'s `spake2` 0.5.0-pre.0 and vendored `idevice`'s `ed25519-dalek`/`x25519-dalek` 3 to `curve25519-dalek` 5.1.1 (I-262, PR #162); the RUSTSEC-2026-0620 allowlist entry was removed.
 
 ## 7. History
 

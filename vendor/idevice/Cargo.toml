@@ -345,7 +345,7 @@ features = [
 optional = true
 
 [dependencies.ed25519-dalek]
-version = "2"
+version = "3"
 features = ["rand_core"]
 optional = true
 
@@ -401,8 +401,8 @@ version = "0.1.6"
 version = "0.10"
 
 [dependencies.rsa]
-version = "0.9"
-features = ["sha2"]
+version = "=0.10.0"
+features = ["pkcs1v15"]
 optional = true
 
 [dependencies.rustls]
@@ -479,7 +479,7 @@ version = "1"
 optional = true
 
 [dependencies.x25519-dalek]
-version = "2"
+version = "3"
 optional = true
 
 [dependencies.x509-cert]

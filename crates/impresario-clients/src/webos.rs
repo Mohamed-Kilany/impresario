@@ -1611,9 +1611,9 @@ where
 }
 
 fn private_key_from_pkcs1_der(der: &[u8]) -> Result<PrivateKey, WebOsError> {
-    use pkcs1_russh::DecodeRsaPrivateKey as _;
+    use rsa::pkcs1::DecodeRsaPrivateKey as _;
     use russh::keys::ssh_key::private::{KeypairData, RsaKeypair};
-    let key = rsa_russh::PrivateKey::from_pkcs1_der(der)
+    let key = rsa::PrivateKey::from_pkcs1_der(der)
         .map_err(|error| WebOsError::Passphrase(format!("parse PKCS#1 RSA key: {error}")))?;
     let pair = RsaKeypair::try_from(key)
         .map_err(|error| WebOsError::Passphrase(format!("convert RSA key: {error}")))?;

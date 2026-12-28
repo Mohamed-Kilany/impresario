@@ -57,12 +57,6 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     ignore:
-      # rsa 0.10 is a breaking crypto/digest migration (SEC-R4) that changes
-      # the rsa 0.9 API used by the Apple/Tizen signing code and by
-      # apple-codesign, idevice and libadb. Keep the remaining Cargo.lock
-      # alert tracked in .cargo/audit.toml until that migration; a drive-by
-      # bump would not compile.
-      - dependency-name: "rsa"
       # ureq 3 is a breaking API migration (removed AgentBuilder/into_reader/
       # set) and defaults rustls to aws-lc-rs, adding the CMake/C aws-lc-sys
       # build the ring-only policy (I-246) avoids. Stay on 2.12.1 until a
