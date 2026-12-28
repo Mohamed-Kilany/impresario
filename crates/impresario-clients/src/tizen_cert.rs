@@ -31,8 +31,7 @@ use p12_keystore::{
 };
 use rcgen::{CertificateParams, DnType, DnValue, KeyPair, SanType, PKCS_RSA_SHA512};
 use rsa::pkcs8::{EncodePrivateKey, LineEnding};
-use rsa::rand_core::OsRng;
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey as RsaPrivateKey;
 use serde::{Deserialize, Serialize};
 use url::form_urlencoded;
 use x509_parser::prelude::*;
@@ -253,7 +252,7 @@ pub fn create_profile(home: &Home, options: &CreateOptions) -> Result<ProfileRec
         }
     }
 
-    let password = random_password();
+    let password = random_password()?;
     let author_p12 = build_pkcs12(&author.key_der, &author_chain, &password, "usercertificate")?;
     let distributor_p12 = build_pkcs12(
         &distributor.key_der,
@@ -921,7 +920,7 @@ fn generate_material(
     duids: &[String],
     distributor: bool,
 ) -> Result<GeneratedMaterial, CertError> {
-    let key = RsaPrivateKey::new(&mut OsRng, 2048)
+    let key = RsaPrivateKey::new(&mut rsa::rand_core::UnwrapErr(getrandom::SysRng), 2048)
         .map_err(|error| CertError::Config(format!("generate RSA key: {error}")))?;
     let pem = key
         .to_pkcs8_pem(LineEnding::LF)
@@ -978,7 +977,7 @@ fn request_certificate(
     csr_pem: &str,
     distributor: bool,
 ) -> Result<Vec<u8>, CertError> {
-    let boundary = format!("----impresario-{}", random_hex());
+    let boundary = format!("----impresario-{}", random_hex()?);
     let mut body = Vec::new();
     add_form_field(&mut body, &boundary, "access_token", access_token);
     add_form_field(&mut body, &boundary, "user_id", user_id);
@@ -1174,22 +1173,24 @@ fn build_pkcs12(
         .map_err(|error| CertError::Certificate(format!("write PKCS#12: {error}")))
 }
 
-fn random_password() -> String {
+fn random_password() -> Result<String, CertError> {
     let mut bytes = [0u8; 32];
-    use rsa::rand_core::RngCore;
-    OsRng.fill_bytes(&mut bytes);
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+    getrandom::fill(&mut bytes).map_err(|error| {
+        CertError::Certificate(format!("system random for PKCS#12 password: {error}"))
+    })?;
+    Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
 }
 
-fn random_hex() -> String {
+fn random_hex() -> Result<String, CertError> {
     let mut bytes = [0u8; 16];
-    use rsa::rand_core::RngCore;
-    OsRng.fill_bytes(&mut bytes);
+    getrandom::fill(&mut bytes).map_err(|error| {
+        CertError::Certificate(format!("system random for OAuth state: {error}"))
+    })?;
     let mut value = String::with_capacity(32);
     for byte in bytes {
         let _ = write!(value, "{byte:02x}");
     }
-    value
+    Ok(value)
 }
 
 fn now_unix_seconds() -> u64 {
@@ -1252,7 +1253,8 @@ mod tests {
     }
 
     fn test_certificate_der() -> Vec<u8> {
-        let key = RsaPrivateKey::new(&mut OsRng, 2048).unwrap();
+        let key =
+            RsaPrivateKey::new(&mut rsa::rand_core::UnwrapErr(getrandom::SysRng), 2048).unwrap();
         let pem = key.to_pkcs8_pem(LineEnding::LF).unwrap();
         let key_pair = KeyPair::from_pem_and_sign_algo(pem.as_str(), &PKCS_RSA_SHA512).unwrap();
         let params = CertificateParams::new(Vec::<String>::new()).unwrap();
@@ -1355,7 +1357,8 @@ mod tests {
 
     #[test]
     fn builds_legacy_pkcs12_that_imports() {
-        let key = RsaPrivateKey::new(&mut OsRng, 2048).unwrap();
+        let key =
+            RsaPrivateKey::new(&mut rsa::rand_core::UnwrapErr(getrandom::SysRng), 2048).unwrap();
         let pem = key.to_pkcs8_pem(LineEnding::LF).unwrap();
         let key_pair = KeyPair::from_pem_and_sign_algo(pem.as_str(), &PKCS_RSA_SHA512).unwrap();
         let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
@@ -1415,7 +1418,8 @@ mod tests {
 
     #[test]
     fn parses_pem_and_der_certificates() {
-        let key = RsaPrivateKey::new(&mut OsRng, 2048).unwrap();
+        let key =
+            RsaPrivateKey::new(&mut rsa::rand_core::UnwrapErr(getrandom::SysRng), 2048).unwrap();
         let pem = key.to_pkcs8_pem(LineEnding::LF).unwrap();
         let key_pair = KeyPair::from_pem_and_sign_algo(pem.as_str(), &PKCS_RSA_SHA512).unwrap();
         let params = CertificateParams::new(Vec::<String>::new()).unwrap();

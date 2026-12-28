@@ -65,7 +65,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "ans
 
 # Local background jobs and IPC (S-5).
 interprocess = "=2.4.11"
-getrandom = "=0.4.4"
+getrandom = { version = "=0.4.4", features = ["sys_rng"] }
 libc = "=0.2.192"
 
 # networking / websockets
@@ -88,20 +88,15 @@ zip = { version = "=9.10.1", default-features = false, features = ["deflate-flat
 # older LG webOS SSH servers (OpenSSH 6.1 only offers NISTP ECDH and AES-CTR).
 russh = { version = "=0.66.2", default-features = false, features = ["ring", "rsa", "flate2", "kex-ecdh", "cipher-aes-ctr"] }
 russh-sftp = "=3.0.1"
-rsa = { version = "=0.9.10", features = ["sha2"] }
-# Tizen WGT ECDSA signing (P-256/P-384). p256 0.14 and p384 0.14 use the
-# signature 3 / pkcs8 0.11 traits while rsa 0.9 still uses signature 2 /
-# pkcs8 0.10; tizen_sign imports both families and emits raw r||s directly.
+rsa = { version = "=0.10.0", features = ["pkcs1v15"] }
+# Tizen WGT ECDSA signing (P-256/P-384). p256 0.14, p384 0.14 and rsa 0.10
+# all use signature 3 / pkcs8 0.11; tizen_sign emits raw r||s directly.
 p256 = { version = "=0.14.0", features = ["ecdsa", "pkcs8"] }
 p384 = { version = "=0.14.0", features = ["ecdsa", "pkcs8"] }
-# russh/ssh-key use the 0.10 line; alias it so the webOS dev-key fallback can
-# build an ssh-key RsaKeypair without a second graph.
-rsa-russh = { package = "rsa", version = "=0.10.0" }
-pkcs1-russh = { package = "pkcs1", version = "=0.8.0" }
 aes = "=0.8.4"
 cbc = { version = "=0.1.2", features = ["alloc"] }
 md-5 = "=0.11.0"
-sha1 = "=0.10.6"
+sha1 = "=0.11.0"
 flate2 = "=1.1.11"
 tar = "=0.4.47"
 ar = "=0.9.0"
@@ -152,3 +147,4 @@ lto = "thin"
 srp = { path = "vendor/srp" }
 idevice = { path = "vendor/idevice" }
 apple-codesign = { path = "vendor/apple-codesign" }
+libadb = { path = "vendor/libadb" }

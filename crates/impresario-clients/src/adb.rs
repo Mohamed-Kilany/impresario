@@ -11,9 +11,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use getrandom::rand_core::UnwrapErr;
+use getrandom::SysRng;
 use impresario_core::config::{DeviceConfig, TransportKind};
 use impresario_core::home::Home;
-use libadb::keys::rsa::rand_core::OsRng;
 use libadb::keys::{store, AdbKey};
 use libadb::shell::v2::{self as shell_v2, Frame};
 use libadb::sync;
@@ -310,7 +311,7 @@ impl AdbClient {
     /// creates a fresh connection; the key on disk is reused.
     pub async fn connect(&self) -> Result<AdbConnection, AdbError> {
         let key = load_or_generate_key(&self.key_dir)?;
-        let identity = TlsIdentity::from_key(&key, &mut OsRng)
+        let identity = TlsIdentity::from_key(&key, &mut UnwrapErr(SysRng))
             .map_err(|error| AdbError::Key(format!("cannot build the TLS identity: {error}")))?;
         let tls = TlsClientConfig::adb(&identity)
             .map_err(|error| AdbError::Key(format!("cannot configure ADB TLS: {error}")))?;
@@ -619,13 +620,13 @@ fn load_or_generate_key(key_dir: &Path) -> Result<AdbKey, AdbError> {
     })?;
     let private = key_dir.join("adbkey");
     if private.exists() {
-        let key = store::load(key_dir, &mut OsRng, &key_comment())
+        let key = store::load(key_dir, &mut UnwrapErr(SysRng), &key_comment())
             .map_err(|error| AdbError::Key(error.to_string()))?;
         write_public_key_if_missing(key_dir, &key)?;
         return Ok(key);
     }
 
-    let key = AdbKey::generate(&mut OsRng, &key_comment())
+    let key = AdbKey::generate(&mut UnwrapErr(SysRng), &key_comment())
         .map_err(|error| AdbError::Key(format!("cannot generate the ADB host key: {error}")))?;
     let pem = key
         .to_pkcs8_pem()
@@ -675,7 +676,7 @@ fn load_or_generate_key(key_dir: &Path) -> Result<AdbKey, AdbError> {
     };
     let _ = std::fs::remove_file(&temporary);
     if !published {
-        let key = store::load(key_dir, &mut OsRng, &key_comment())
+        let key = store::load(key_dir, &mut UnwrapErr(SysRng), &key_comment())
             .map_err(|error| AdbError::Key(error.to_string()))?;
         write_public_key_if_missing(key_dir, &key)?;
         return Ok(key);
@@ -742,7 +743,7 @@ pub async fn pair_wireless(target: &str, code: &str, key_dir: &Path) -> Result<S
         )));
     };
     let key = load_or_generate_key(key_dir)?;
-    let identity = TlsIdentity::from_key(&key, &mut OsRng)
+    let identity = TlsIdentity::from_key(&key, &mut UnwrapErr(SysRng))
         .map_err(|error| AdbError::Key(format!("cannot build the TLS identity: {error}")))?;
     let tls = TlsClientConfig::adb(&identity)
         .map_err(|error| AdbError::Key(format!("cannot configure ADB TLS: {error}")))?;
@@ -753,7 +754,7 @@ pub async fn pair_wireless(target: &str, code: &str, key_dir: &Path) -> Result<S
             message: error.to_string(),
         })?;
     let mut transport = MaybeTls::plain(socket);
-    let paired = pair(&mut transport, &tls, &key, code, &mut OsRng)
+    let paired = pair(&mut transport, &tls, &key, code, &mut UnwrapErr(SysRng))
         .await
         .map_err(|error| AdbError::Connect {
             target: target.to_string(),

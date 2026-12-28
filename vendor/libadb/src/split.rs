@@ -1,0 +1,1763 @@
+//! Full-duplex Reader/Writer pair for a Connection whose transport is
+//! [`Splittable`](crate::Splittable).
+//!
+//! `Reader` owns the read half and drives packet reception; `Writer`
+//! owns a cheap handle to the shared write-half + channel table and can
+//! be cloned for use from other threads/tasks. Read-path and write-path
+//! never hold the same mutex concurrently, so a thread blocked in
+//! [`Reader::read_channel`] does not prevent another thread from calling
+//! [`Writer::write_channel`] or [`Writer::close_channel`].
+//!
+//! Available under the `split` feature (implied by every runtime
+//! feature: `tokio`, `smol`, `nusb`, `rusb`). Pulls `std` into the
+//! build for its sync primitives; a pure `no_std` variant would need a
+//! no_std Mutex implementation and is not yet provided.
+//!
+//! # Close ↔ read coordination
+//!
+//! Because only the `Reader` drives packet reception, calling
+//! [`Writer::close_channel`] does not by itself wake a concurrent
+//! [`Reader::read_channel`] parked on the same channel: the reader
+//! unblocks only once it receives the device's echoed `CLSE` packet.
+//! If the device is slow or non-conformant and never echoes the close,
+//! an in-flight `read_channel` can remain blocked until the transport
+//! itself fails. Drop the `Reader` (or fail the transport) to unblock
+//! such a reader unconditionally.
+
+#![cfg(feature = "split")]
+
+use alloc::sync::Arc;
+use async_lock::Mutex as AsyncMutex;
+use bytes::BytesMut;
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use embedded_io::ErrorType;
+use embedded_io_async::{Read, Write};
+use event_listener::{Event, EventListener};
+use std::sync::Mutex;
+
+use alloc::collections::VecDeque;
+use alloc::vec::Vec;
+
+use crate::base::channel::{
+    channel_ids_of, clse_closes, dispatch_packet, slot_for_mut, ChannelId, ChannelSlot,
+    ChannelState, DispatchOutcome, PendingOpen,
+};
+use crate::base::connection::{
+    ConnectionConfig, DEFAULT_MAX_CHANNELS, DEFAULT_MAX_FEATURES, DEFAULT_MAX_PROPERTIES,
+};
+use crate::base::error::Error;
+use crate::base::protocol::command::Command;
+use crate::base::protocol::Checksum;
+use crate::base::protocol::Packet;
+use crate::base::wire::{recv_pkt, send_okay_to, send_pkt, send_raw, DesyncFlag};
+use crate::device_banner::DeviceBanner;
+
+pub(crate) struct FlowSignal {
+    event: Event,
+}
+
+impl FlowSignal {
+    pub(crate) const fn new() -> Self {
+        Self {
+            event: Event::new(),
+        }
+    }
+
+    fn listen(&self) -> EventListener {
+        self.event.listen()
+    }
+
+    /// Wake every writer parked on this channel.
+    ///
+    /// Waking is only a prompt to look again: admission is decided by
+    /// the slot's send queue, so writers that are not at its head check
+    /// their place and park right back. That keeps credit impossible to
+    /// lose to a missed or stolen notification — order lives in data
+    /// under the channels mutex, not in wake delivery.
+    fn wake(&self) {
+        self.event.notify(usize::MAX);
+    }
+}
+
+pub(crate) struct Shared<WH, const MC: usize, const MP: usize, const MF: usize> {
+    pub(crate) write_half: AsyncMutex<WH>,
+    pub(crate) channels: Mutex<[Option<ChannelSlot>; MC]>,
+    pub(crate) signals: [FlowSignal; MC],
+    pub(crate) max_payload: u32,
+    pub(crate) protocol_version: u32,
+    pub(crate) config: ConnectionConfig,
+    pub(crate) delayed_ack: bool,
+    pub(crate) device_banner: Option<DeviceBanner<MP, MF>>,
+    pub(crate) local_id_counter: AtomicU32,
+    pub(crate) desync: DesyncFlag,
+    /// Device-initiated OPENs awaiting [`Reader::accept_incoming`].
+    pub(crate) incoming: Mutex<VecDeque<PendingOpen>>,
+    /// Requests staged out of the queue in an owned [`SplitIncoming`],
+    /// by remote id — the only place a device cancellation can still
+    /// reach them once they have left `incoming`.
+    pub(crate) staged: Mutex<Vec<(u32, Arc<AtomicBool>)>>,
+}
+
+impl<WH, const MC: usize, const MP: usize, const MF: usize> Shared<WH, MC, MP, MF> {
+    fn next_local_id(&self) -> u32 {
+        loop {
+            let id = self.local_id_counter.fetch_add(1, Ordering::Relaxed);
+            if id != 0 {
+                return id;
+            }
+        }
+    }
+
+    fn lock_channels(&self) -> std::sync::MutexGuard<'_, [Option<ChannelSlot>; MC]> {
+        self.channels.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn lock_incoming(&self) -> std::sync::MutexGuard<'_, VecDeque<PendingOpen>> {
+        self.incoming.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn lock_staged(&self) -> std::sync::MutexGuard<'_, Vec<(u32, Arc<AtomicBool>)>> {
+        self.staged.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Wrap a request taken off the queue in its owned holder,
+    /// registering it so a device cancellation can still find it.
+    fn stage_incoming(self: &Arc<Self>, pending: PendingOpen) -> SplitIncoming<WH, MC, MP, MF>
+    where
+        WH: Write,
+    {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        self.lock_staged()
+            .push((pending.remote_id, Arc::clone(&cancelled)));
+        SplitIncoming {
+            shared: Arc::clone(self),
+            pending: Some(pending),
+            reserved: None,
+            cancelled,
+        }
+    }
+
+    fn checksum(&self) -> Checksum {
+        Checksum::for_version(self.protocol_version)
+    }
+}
+
+struct SlotGuard<WH, const MC: usize, const MP: usize, const MF: usize> {
+    shared: Arc<Shared<WH, MC, MP, MF>>,
+    idx: usize,
+    armed: bool,
+}
+
+impl<WH, const MC: usize, const MP: usize, const MF: usize> SlotGuard<WH, MC, MP, MF> {
+    fn new(shared: Arc<Shared<WH, MC, MP, MF>>, idx: usize) -> Self {
+        Self {
+            shared,
+            idx,
+            armed: true,
+        }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl<WH, const MC: usize, const MP: usize, const MF: usize> Drop for SlotGuard<WH, MC, MP, MF> {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let mut chs = self.shared.lock_channels();
+        if self.idx < chs.len() {
+            chs[self.idx] = None;
+        }
+    }
+}
+
+struct CreditGuard<'a, WH, const MC: usize, const MP: usize, const MF: usize> {
+    shared: &'a Shared<WH, MC, MP, MF>,
+    ch: ChannelId,
+    n: usize,
+    committed: bool,
+}
+
+impl<'a, WH, const MC: usize, const MP: usize, const MF: usize> CreditGuard<'a, WH, MC, MP, MF> {
+    fn new(shared: &'a Shared<WH, MC, MP, MF>, ch: ChannelId, n: usize) -> Self {
+        Self {
+            shared,
+            ch,
+            n,
+            committed: false,
+        }
+    }
+
+    fn commit(&mut self) {
+        self.committed = true;
+    }
+}
+
+impl<WH, const MC: usize, const MP: usize, const MF: usize> Drop
+    for CreditGuard<'_, WH, MC, MP, MF>
+{
+    fn drop(&mut self) {
+        if self.committed {
+            return;
+        }
+        {
+            let mut chs = self.shared.lock_channels();
+            if let Some(slot) = slot_for_mut(&mut *chs, self.ch) {
+                slot.refund(self.n, self.shared.delayed_ack);
+            }
+        }
+        if let Some(signal) = self.shared.signals.get(self.ch.slot) {
+            signal.wake();
+        }
+    }
+}
+
+/// A place in a channel's send queue. Leaving without being served —
+/// the write future was dropped mid-wait — gives the turn up, so the
+/// queue keeps moving.
+struct QueueGuard<'a, WH, const MC: usize, const MP: usize, const MF: usize> {
+    shared: &'a Shared<WH, MC, MP, MF>,
+    ch: ChannelId,
+    place: u64,
+    served: bool,
+}
+
+impl<WH, const MC: usize, const MP: usize, const MF: usize> Drop
+    for QueueGuard<'_, WH, MC, MP, MF>
+{
+    fn drop(&mut self) {
+        if self.served {
+            return;
+        }
+        let head_moved = {
+            let mut chs = self.shared.lock_channels();
+            match slot_for_mut(&mut *chs, self.ch) {
+                Some(slot) => slot.send_leave(self.place),
+                None => false,
+            }
+        };
+        if head_moved {
+            if let Some(signal) = self.shared.signals.get(self.ch.slot) {
+                signal.wake();
+            }
+        }
+    }
+}
+
+/// Read half of a split [`Connection`](crate::Connection).
+///
+/// Drives packet reception, dispatching OKAY/CLSE/WRTE packets for all
+/// channels. Only one Reader exists per connection.
+pub struct Reader<
+    RH,
+    WH,
+    const MAX_CHANNELS: usize = DEFAULT_MAX_CHANNELS,
+    const MAX_PROPERTIES: usize = DEFAULT_MAX_PROPERTIES,
+    const MAX_FEATURES: usize = DEFAULT_MAX_FEATURES,
+> where
+    RH: Read,
+    WH: Write<Error = <RH as ErrorType>::Error>,
+{
+    read_half: RH,
+    recv_buf: BytesMut,
+    shared: Arc<Shared<WH, MAX_CHANNELS, MAX_PROPERTIES, MAX_FEATURES>>,
+}
+
+impl<RH, WH, const MC: usize, const MP: usize, const MF: usize> Reader<RH, WH, MC, MP, MF>
+where
+    RH: Read,
+    WH: Write<Error = <RH as ErrorType>::Error>,
+{
+    pub(crate) fn new(
+        read_half: RH,
+        recv_buf: BytesMut,
+        shared: Arc<Shared<WH, MC, MP, MF>>,
+    ) -> Self {
+        Self {
+            read_half,
+            recv_buf,
+            shared,
+        }
+    }
+
+    /// Maximum payload size for outbound packets.
+    pub fn max_payload(&self) -> u32 {
+        self.shared.max_payload
+    }
+
+    /// Resource limits this connection was opened with.
+    pub fn config(&self) -> &ConnectionConfig {
+        &self.shared.config
+    }
+
+    /// Protocol version in effect: `min(ADB_VERSION, device version)`.
+    pub fn protocol_version(&self) -> u32 {
+        self.shared.protocol_version
+    }
+
+    /// Whether delayed-ACK flow control was negotiated.
+    pub fn delayed_ack(&self) -> bool {
+        self.shared.delayed_ack
+    }
+
+    /// Raw device banner bytes from the CNXN handshake.
+    pub fn device_banner(&self) -> Option<&[u8]> {
+        self.shared.device_banner.as_ref().map(|b| b.raw())
+    }
+
+    /// Parsed device banner from the CNXN handshake.
+    pub fn device_banner_parsed(&self) -> Option<&DeviceBanner<MP, MF>> {
+        self.shared.device_banner.as_ref()
+    }
+
+    /// Fail with [`Error::MissingFeature`] if the device banner was
+    /// parsed and does not list `feature`. Permissive when no banner
+    /// is available.
+    pub fn require_feature(
+        &self,
+        feature: crate::protocol::features::Feature,
+    ) -> Result<(), Error<<RH as ErrorType>::Error>> {
+        match &self.shared.device_banner {
+            Some(b) if b.has_feature(&feature) => Ok(()),
+            Some(_) => Err(Error::MissingFeature(feature)),
+            None => Ok(()),
+        }
+    }
+
+    /// Open a channel to `destination`.
+    ///
+    /// Sends OPEN and waits for the matching OKAY (while dispatching any
+    /// unrelated packets that arrive in the meantime).
+    ///
+    /// **Not cancellation-safe.** Dropping the future after the OPEN
+    /// packet has been sent leaves the device-side channel half-open
+    /// until the connection is closed — async Drop cannot send the
+    /// matching CLSE. If the call returns `Err`, a best-effort CLSE is
+    /// sent before the error propagates.
+    pub async fn open_channel(
+        &mut self,
+        destination: &[u8],
+    ) -> Result<ChannelId, Error<<RH as ErrorType>::Error>> {
+        self.shared.desync.check()?;
+        let (slot_idx, local_id) = {
+            let mut chs = self.shared.lock_channels();
+            let idx = chs
+                .iter()
+                .position(|s| s.is_none())
+                .ok_or(Error::NoFreeChannels)?;
+            let id = self.shared.next_local_id();
+            chs[idx] = Some(ChannelSlot::new(id));
+            (idx, id)
+        };
+        let mut guard = SlotGuard::new(Arc::clone(&self.shared), slot_idx);
+
+        let open_arg1 = if self.shared.delayed_ack {
+            self.shared.config.advertised_ack_bytes()
+        } else {
+            0
+        };
+        let pkt = Packet::new(Command::Open, local_id, open_arg1, destination.to_vec());
+        {
+            let mut wh = self.shared.write_half.lock().await;
+            send_pkt(&mut *wh, &self.shared.desync, &pkt, self.shared.checksum()).await?;
+        }
+
+        let result = self.await_open_ack(local_id, slot_idx, &mut guard).await;
+        if let Err(ref e) = result {
+            if !matches!(e, Error::ChannelClosed) {
+                let mut wh = self.shared.write_half.lock().await;
+                let _ = send_raw(
+                    &mut *wh,
+                    &self.shared.desync,
+                    Command::Close,
+                    local_id,
+                    0,
+                    &[],
+                    self.shared.checksum(),
+                )
+                .await;
+            }
+        }
+        result
+    }
+
+    /// Refuse queued OPENs past the cap — what a cancelled overflow
+    /// refusal left behind — before taking any new packet in. The
+    /// intake loops that can run with a full queue start here, so
+    /// repeated cancellation cannot grow the queue beyond one past the
+    /// cap: nothing new is read until the leftover is answered.
+    /// (`accept_incoming` needs no barrier — it only reads with the
+    /// queue empty.)
+    async fn drain_overflow(&mut self) -> Result<(), Error<<RH as ErrorType>::Error>> {
+        loop {
+            let excess = {
+                let staged = self.shared.lock_staged();
+                let mut q = self.shared.lock_incoming();
+                if staged.len() + q.len() > MC {
+                    q.pop_front()
+                } else {
+                    None
+                }
+            };
+            let Some(pending) = excess else {
+                return Ok(());
+            };
+            self.shared.stage_incoming(pending).reject().await?;
+        }
+    }
+
+    async fn await_open_ack(
+        &mut self,
+        local_id: u32,
+        slot_idx: usize,
+        guard: &mut SlotGuard<WH, MC, MP, MF>,
+    ) -> Result<ChannelId, Error<<RH as ErrorType>::Error>> {
+        self.drain_overflow().await?;
+        loop {
+            let pkt = recv_pkt(
+                &mut self.read_half,
+                &mut self.recv_buf,
+                self.shared.config.max_payload(),
+            )
+            .await?;
+            match pkt.command {
+                Command::Ready if pkt.arg1 == local_id => {
+                    {
+                        let mut chs = self.shared.lock_channels();
+                        if let Some(slot) = chs[slot_idx].as_mut() {
+                            slot.accept_open_ready(pkt.arg0, &pkt.data, self.shared.delayed_ack)?;
+                        }
+                    }
+                    guard.disarm();
+                    return Ok(ChannelId {
+                        slot: slot_idx,
+                        local_id,
+                    });
+                }
+                Command::Close if pkt.arg1 == local_id => {
+                    return Err(Error::ChannelClosed);
+                }
+                _ => self.dispatch(pkt).await?,
+            }
+        }
+    }
+
+    /// Read from channel `ch` into `buf`. Returns the number of bytes read.
+    ///
+    /// Returns immediately if data is already buffered; otherwise blocks
+    /// reading packets until a WRTE for `ch` arrives (dispatching packets
+    /// for other channels in the meantime).
+    ///
+    /// A concurrent [`Writer::close_channel`] on the same channel does
+    /// not wake this call directly — see the module-level note on
+    /// close ↔ read coordination.
+    pub async fn read_channel(
+        &mut self,
+        ch: ChannelId,
+        buf: &mut [u8],
+    ) -> Result<usize, Error<<RH as ErrorType>::Error>> {
+        self.shared.desync.check()?;
+        let delayed_ack = self.shared.delayed_ack;
+        let watermark = self.shared.config.rx_watermark();
+        let buffered = {
+            let mut chs = self.shared.lock_channels();
+            let slot = slot_for_mut(&mut *chs, ch).ok_or(Error::ChannelClosed)?;
+            if !slot.rx_buf.is_empty() {
+                let n = buf.len().min(slot.rx_buf.len());
+                buf[..n].copy_from_slice(&slot.rx_buf[..n]);
+                let _ = slot.rx_buf.split_to(n);
+                Some((n, slot.consume(n, delayed_ack, watermark)))
+            } else if slot.is_closed() {
+                return Err(Error::ChannelClosed);
+            } else {
+                None
+            }
+        };
+        if let Some((n, ack)) = buffered {
+            if let Some((local_id, remote_id, len)) = ack {
+                let mut wh = self.shared.write_half.lock().await;
+                send_okay_to(
+                    &mut *wh,
+                    &self.shared.desync,
+                    delayed_ack,
+                    local_id,
+                    remote_id,
+                    len,
+                    self.shared.checksum(),
+                )
+                .await?;
+            }
+            return Ok(n);
+        }
+
+        let (local_id, remote_id) = self.channel_ids(ch)?;
+
+        self.drain_overflow().await?;
+        loop {
+            let pkt = recv_pkt(
+                &mut self.read_half,
+                &mut self.recv_buf,
+                self.shared.config.max_payload(),
+            )
+            .await?;
+            match pkt.command {
+                Command::Write if pkt.arg1 == local_id => {
+                    let n = buf.len().min(pkt.data.len());
+                    buf[..n].copy_from_slice(&pkt.data[..n]);
+                    let ack = {
+                        let mut chs = self.shared.lock_channels();
+                        match slot_for_mut(&mut *chs, ch) {
+                            Some(slot) => slot.deliver(
+                                &pkt.data,
+                                n,
+                                self.shared.config.rx_cap(),
+                                delayed_ack,
+                                watermark,
+                            )?,
+                            None => None,
+                        }
+                    };
+                    if let Some((local_id, remote_id, len)) = ack {
+                        let mut wh = self.shared.write_half.lock().await;
+                        send_okay_to(
+                            &mut *wh,
+                            &self.shared.desync,
+                            delayed_ack,
+                            local_id,
+                            remote_id,
+                            len,
+                            self.shared.checksum(),
+                        )
+                        .await?;
+                    }
+                    return Ok(n);
+                }
+                Command::Close if clse_closes(pkt.arg0, pkt.arg1, local_id, remote_id) => {
+                    {
+                        let mut chs = self.shared.lock_channels();
+                        if let Some(slot) = slot_for_mut(&mut *chs, ch) {
+                            slot.apply_close();
+                        }
+                    }
+                    if let Some(signal) = self.shared.signals.get(ch.slot) {
+                        signal.wake();
+                    }
+                    return Err(Error::ChannelClosed);
+                }
+                _ => self.dispatch(pkt).await?,
+            }
+        }
+    }
+
+    fn channel_ids(&self, ch: ChannelId) -> Result<(u32, u32), Error<<RH as ErrorType>::Error>> {
+        let chs = self.shared.lock_channels();
+        channel_ids_of(&*chs, ch)
+    }
+
+    /// Wait for a device-initiated channel (`adb reverse` traffic and
+    /// the like) and hand it over for a verdict.
+    ///
+    /// Packets for other channels keep being dispatched while waiting.
+    /// The returned [`SplitIncoming`] owns the request — it does not
+    /// borrow the reader, so it can be held across other calls until
+    /// [`accept`](SplitIncoming::accept) or
+    /// [`reject`](SplitIncoming::reject) resolves it; dropping it
+    /// undecided puts the request back at the head of the queue.
+    ///
+    /// Dropping the future while it still *waits* for a packet is
+    /// another matter: the wait is a transport read, so cancelling it
+    /// inherits the transport's
+    /// [`ReadCancelSafety`](crate::transport::ReadCancelSafety) — where
+    /// reads are not cancel-safe (USB), an abandoned in-flight read can
+    /// lose packet bytes, exactly as with a cancelled
+    /// [`read_channel`](Self::read_channel).
+    pub async fn accept_incoming(
+        &mut self,
+    ) -> Result<SplitIncoming<WH, MC, MP, MF>, Error<<RH as ErrorType>::Error>> {
+        self.shared.desync.check()?;
+        loop {
+            let pending = self.shared.lock_incoming().pop_front();
+            if let Some(pending) = pending {
+                return Ok(self.shared.stage_incoming(pending));
+            }
+            let pkt = recv_pkt(
+                &mut self.read_half,
+                &mut self.recv_buf,
+                self.shared.config.max_payload(),
+            )
+            .await?;
+            self.dispatch(pkt).await?;
+        }
+    }
+
+    /// [`accept_incoming`](Self::accept_incoming) without waiting:
+    /// takes a request that already arrived, if any.
+    pub fn try_accept_incoming(&mut self) -> Option<SplitIncoming<WH, MC, MP, MF>> {
+        let pending = self.shared.lock_incoming().pop_front()?;
+        Some(self.shared.stage_incoming(pending))
+    }
+
+    async fn dispatch(&mut self, pkt: Packet) -> Result<(), Error<<RH as ErrorType>::Error>> {
+        let outcome = {
+            let mut chs = self.shared.lock_channels();
+            dispatch_packet(
+                &mut *chs,
+                &pkt,
+                self.shared.delayed_ack,
+                self.shared.config.rx_cap(),
+                self.shared.config.rx_watermark(),
+            )?
+        };
+
+        match outcome {
+            DispatchOutcome::AckWrite {
+                local_id,
+                remote_id,
+                len,
+            } => {
+                let mut wh = self.shared.write_half.lock().await;
+                send_okay_to(
+                    &mut *wh,
+                    &self.shared.desync,
+                    self.shared.delayed_ack,
+                    local_id,
+                    remote_id,
+                    len,
+                    self.shared.checksum(),
+                )
+                .await?;
+            }
+            DispatchOutcome::CreditGranted { idx } => {
+                self.shared.signals[idx].wake();
+            }
+            DispatchOutcome::SlotClosed { idx } => {
+                self.shared.signals[idx].wake();
+            }
+            DispatchOutcome::IncomingOpen {
+                remote_id,
+                credit,
+                destination,
+            } => {
+                // Bounded by the channel table: past that, an OPEN
+                // storm is refused on arrival rather than remembered.
+                // Held holders spend the same budget as queued
+                // requests — otherwise an application sitting on
+                // holders would drain the queue and let payloads
+                // accumulate without limit.
+                let pending = PendingOpen {
+                    remote_id,
+                    credit,
+                    destination,
+                };
+                let refused = {
+                    let staged = self.shared.lock_staged();
+                    let mut q = self.shared.lock_incoming();
+                    if staged.len() + q.len() >= MC {
+                        Some(pending)
+                    } else {
+                        q.push_back(pending);
+                        None
+                    }
+                };
+                if let Some(pending) = refused {
+                    // The refusal owes adbd a CLSE, and waiting for the
+                    // write lock is a cancellation point: dropped
+                    // there, the OPEN would vanish unanswered with the
+                    // connection still healthy. Hand it to the verdict
+                    // machinery instead — reject() keeps the request
+                    // recoverable until CLSE is committed, and its Drop
+                    // re-queues it (one past the cap, which only new
+                    // arrivals check).
+                    self.shared.stage_incoming(pending).reject().await?;
+                }
+            }
+            DispatchOutcome::CancelPendingOpen { remote_id } => {
+                // Every place the request can live, under one lock
+                // order (channels, then staged, then incoming — the
+                // same order accept and Drop take): a racing accept
+                // may have installed the slot after this packet was
+                // classified, so look for it again here; otherwise
+                // flag the staged holder and drop it from the queue.
+                // There is no gap in which the withdrawal finds the
+                // request nowhere.
+                let mut chs = self.shared.lock_channels();
+                let staged = self.shared.lock_staged();
+                let mut incoming = self.shared.lock_incoming();
+                let mut closed = None;
+                if remote_id != 0 {
+                    for (idx, slot_opt) in chs.iter_mut().enumerate() {
+                        let Some(slot) = slot_opt else { continue };
+                        if slot.remote_id == remote_id {
+                            slot.apply_close();
+                            closed = Some(idx);
+                            break;
+                        }
+                    }
+                }
+                if closed.is_none() {
+                    incoming.retain(|p| p.remote_id != remote_id);
+                    // A request staged out of the queue is cancelled
+                    // through its flag: the verdict observes it.
+                    for (id, flag) in staged.iter() {
+                        if *id == remote_id {
+                            flag.store(true, Ordering::Relaxed);
+                        }
+                    }
+                }
+                drop(incoming);
+                drop(staged);
+                drop(chs);
+                if let Some(idx) = closed {
+                    if let Some(signal) = self.shared.signals.get(idx) {
+                        signal.wake();
+                    }
+                }
+            }
+            DispatchOutcome::DataBuffered => {}
+            DispatchOutcome::Unmatched => {}
+        }
+        Ok(())
+    }
+
+    /// Send CLSE and release the channel slot —
+    /// [`Writer::close_channel`] reachable from the read half, so an
+    /// open-read-close service exchange can run on the `Reader` alone.
+    pub async fn close_channel(
+        &self,
+        ch: ChannelId,
+    ) -> Result<(), Error<<RH as ErrorType>::Error>> {
+        close_channel_via(&self.shared, ch).await
+    }
+}
+
+/// A device-initiated channel awaiting a verdict, on a split
+/// connection. Owns the request — holding it does not borrow the
+/// [`Reader`]. Dropping it undecided puts the request back at the head
+/// of the queue.
+pub struct SplitIncoming<
+    WH,
+    const MAX_CHANNELS: usize = DEFAULT_MAX_CHANNELS,
+    const MAX_PROPERTIES: usize = DEFAULT_MAX_PROPERTIES,
+    const MAX_FEATURES: usize = DEFAULT_MAX_FEATURES,
+> where
+    WH: Write,
+{
+    shared: Arc<Shared<WH, MAX_CHANNELS, MAX_PROPERTIES, MAX_FEATURES>>,
+    pending: Option<PendingOpen>,
+    /// A slot reserved by `accept` before READY is on the wire. If the
+    /// future is cancelled or errors before that, `Drop` frees it —
+    /// otherwise a cancelled accept would occupy it forever.
+    reserved: Option<usize>,
+    /// Set by the reader when the device withdraws this OPEN (a CLSE
+    /// naming no local id) while the request is staged here.
+    cancelled: Arc<AtomicBool>,
+}
+
+impl<WH, const MC: usize, const MP: usize, const MF: usize> SplitIncoming<WH, MC, MP, MF>
+where
+    WH: Write,
+{
+    /// The destination the device asked for, e.g. `tcp:8080\0`.
+    pub fn destination(&self) -> &[u8] {
+        &self.pending.as_ref().expect("undecided").destination
+    }
+
+    /// Take the channel: allocates a slot, answers READY (carrying our
+    /// receive credit when delayed ack is on) and returns the channel.
+    ///
+    /// With every slot in use the request is refused with CLSE and
+    /// [`Error::NoFreeChannels`] comes back.
+    ///
+    /// Dropping this future never loses the request: the reserved slot
+    /// is released and the request returns to the queue. The connection
+    /// itself survives only a drop that lands before the READY write is
+    /// first polled — waiting for the shared write lock included; from
+    /// that poll on, a drop abandons a packet mid-write and the
+    /// connection is marked desynchronized, as with any cancelled
+    /// write.
+    ///
+    /// A request the device has withdrawn in the meantime (a CLSE for
+    /// its OPEN) is not taken: no READY is sent and
+    /// [`Error::ChannelClosed`] comes back.
+    pub async fn accept(mut self) -> Result<ChannelId, Error<<WH as ErrorType>::Error>> {
+        let pending = self.pending.as_ref().expect("undecided");
+        let (remote_id, credit) = (pending.remote_id, pending.credit);
+        let shared = Arc::clone(&self.shared);
+        let checksum = shared.checksum();
+
+        let reserved = {
+            let mut chs = shared.lock_channels();
+            // Checked under the channels lock, where withdrawals are
+            // classified and handled: the flag is either already set
+            // here, or the withdrawal arrives after the slot below
+            // exists and closes it like a remote CLSE — there is no
+            // in-between where it finds neither.
+            if self.cancelled.load(Ordering::Relaxed) {
+                self.pending.take();
+                return Err(Error::ChannelClosed);
+            }
+            chs.iter().position(|s| s.is_none()).map(|idx| {
+                let local_id = shared.next_local_id();
+                let mut slot = ChannelSlot::new(local_id);
+                slot.remote_id = remote_id;
+                slot.state = ChannelState::Open;
+                if shared.delayed_ack {
+                    // OPEN's arg1 is the device's receive credit — our budget.
+                    slot.send_budget = i64::from(credit);
+                }
+                chs[idx] = Some(slot);
+                (idx, local_id)
+            })
+        };
+        let Some((slot_idx, local_id)) = reserved else {
+            // No slot to give: refuse, and consume the request.
+            let mut wh = shared.write_half.lock().await;
+            send_pkt(
+                &mut *wh,
+                &shared.desync,
+                &Packet::close(0, remote_id),
+                checksum,
+            )
+            .await?;
+            self.pending.take();
+            return Err(Error::NoFreeChannels);
+        };
+        // Armed for rollback until READY is committed.
+        self.reserved = Some(slot_idx);
+
+        let credit_bytes;
+        let payload: &[u8] = if shared.delayed_ack {
+            credit_bytes = shared.config.advertised_ack_bytes().to_le_bytes();
+            &credit_bytes
+        } else {
+            &[]
+        };
+        {
+            let mut wh = shared.write_half.lock().await;
+            send_pkt(
+                &mut *wh,
+                &shared.desync,
+                &Packet::new(Command::Ready, local_id, remote_id, payload.to_vec()),
+                checksum,
+            )
+            .await?;
+        }
+
+        // READY is out: the slot is committed and the request consumed.
+        self.reserved = None;
+        self.pending.take();
+        Ok(ChannelId {
+            slot: slot_idx,
+            local_id,
+        })
+    }
+
+    /// Refuse the channel: answers CLSE and frees nothing, since
+    /// nothing was allocated.
+    ///
+    /// Dropping this future never loses the request — it returns to the
+    /// queue. The connection itself survives only a drop that lands
+    /// before the CLSE write is first polled, waiting for the shared
+    /// write lock included; after that it is marked desynchronized, as
+    /// with any cancelled write.
+    ///
+    /// A request the device has withdrawn in the meantime is consumed
+    /// silently: it no longer expects an answer.
+    pub async fn reject(mut self) -> Result<(), Error<<WH as ErrorType>::Error>> {
+        if self.cancelled.load(Ordering::Relaxed) {
+            self.pending.take();
+            return Ok(());
+        }
+        let remote_id = self.pending.as_ref().expect("undecided").remote_id;
+        let shared = Arc::clone(&self.shared);
+        let checksum = shared.checksum();
+        {
+            let mut wh = shared.write_half.lock().await;
+            send_pkt(
+                &mut *wh,
+                &shared.desync,
+                &Packet::close(0, remote_id),
+                checksum,
+            )
+            .await?;
+        }
+        self.pending.take();
+        Ok(())
+    }
+}
+
+impl<WH, const MC: usize, const MP: usize, const MF: usize> Drop for SplitIncoming<WH, MC, MP, MF>
+where
+    WH: Write,
+{
+    fn drop(&mut self) {
+        // A slot reserved but never confirmed by READY: release it.
+        if let Some(idx) = self.reserved.take() {
+            if let Some(slot) = self.shared.lock_channels().get_mut(idx) {
+                *slot = None;
+            }
+        }
+        // Unregister and requeue under both locks at once, in the same
+        // staged-then-incoming order the cancel dispatch takes: a
+        // withdrawal must find the request in one collection or the
+        // other, never in the gap between them.
+        let mut staged = self.shared.lock_staged();
+        let mut incoming = self.shared.lock_incoming();
+        staged.retain(|(_, flag)| !Arc::ptr_eq(flag, &self.cancelled));
+        if let Some(pending) = self.pending.take() {
+            // A withdrawn request is dead; anything else goes back.
+            if !self.cancelled.load(Ordering::Relaxed) {
+                incoming.push_front(pending);
+            }
+        }
+    }
+}
+
+/// Write half of a split [`Connection`](crate::Connection).
+///
+/// Cheaply cloneable (an `Arc` bump). Methods take `&self`, so a single
+/// `Writer` can be shared across threads with no additional wrapping.
+pub struct Writer<
+    WH,
+    const MAX_CHANNELS: usize = DEFAULT_MAX_CHANNELS,
+    const MAX_PROPERTIES: usize = DEFAULT_MAX_PROPERTIES,
+    const MAX_FEATURES: usize = DEFAULT_MAX_FEATURES,
+> where
+    WH: Write,
+{
+    shared: Arc<Shared<WH, MAX_CHANNELS, MAX_PROPERTIES, MAX_FEATURES>>,
+}
+
+impl<WH, const MC: usize, const MP: usize, const MF: usize> Clone for Writer<WH, MC, MP, MF>
+where
+    WH: Write,
+{
+    fn clone(&self) -> Self {
+        Self {
+            shared: Arc::clone(&self.shared),
+        }
+    }
+}
+
+impl<WH, const MC: usize, const MP: usize, const MF: usize> Writer<WH, MC, MP, MF>
+where
+    WH: Write,
+{
+    pub(crate) fn new(shared: Arc<Shared<WH, MC, MP, MF>>) -> Self {
+        Self { shared }
+    }
+
+    /// Maximum payload size for outbound packets.
+    pub fn max_payload(&self) -> u32 {
+        self.shared.max_payload
+    }
+
+    /// Resource limits this connection was opened with.
+    pub fn config(&self) -> &ConnectionConfig {
+        &self.shared.config
+    }
+
+    /// Whether delayed-ACK flow control was negotiated.
+    pub fn delayed_ack(&self) -> bool {
+        self.shared.delayed_ack
+    }
+
+    /// Protocol version in effect: `min(ADB_VERSION, device version)`.
+    pub fn protocol_version(&self) -> u32 {
+        self.shared.protocol_version
+    }
+
+    /// Raw device banner bytes from the CNXN handshake.
+    ///
+    /// Lock-free connection metadata — available even while the
+    /// [`Reader`] is blocked in a read on another thread.
+    pub fn device_banner(&self) -> Option<&[u8]> {
+        self.shared.device_banner.as_ref().map(|b| b.raw())
+    }
+
+    /// Parsed device banner from the CNXN handshake.
+    ///
+    /// Lock-free connection metadata — available even while the
+    /// [`Reader`] is blocked in a read on another thread.
+    pub fn device_banner_parsed(&self) -> Option<&DeviceBanner<MP, MF>> {
+        self.shared.device_banner.as_ref()
+    }
+
+    /// Write `data` to the given channel.
+    ///
+    /// Splits `data` into chunks bounded by `max_payload` and the
+    /// currently-granted send budget. Concurrent writers on the same
+    /// channel never consume the same credit, and credit is granted in
+    /// arrival order — a writer looping back for its next chunk queues
+    /// behind the ones already waiting.
+    ///
+    /// The bytes of one call go out in order; concurrent calls on the
+    /// same channel interleave at chunk granularity in unspecified
+    /// order, like unsynchronized writes to one socket. A caller that
+    /// needs whole messages on the wire serializes the calls itself,
+    /// as the FFI shell does around each frame.
+    ///
+    /// **Not cancellation-safe.** Reserved-but-unsent credit is
+    /// refunded when the future is dropped, but a packet goes out as a
+    /// header write followed by a payload write, and dropping the
+    /// future between them leaves the device reading whatever we send
+    /// next as the rest of that packet. The connection is marked
+    /// desynchronized instead: this and every other operation on it
+    /// then fails with [`Error::Desynchronized`], including on the
+    /// paired [`Reader`]. Close it and open a new one.
+    ///
+    /// The mark goes up from the moment the header write is first
+    /// polled, not only between the two writes — a transport that took
+    /// bytes before returning `Pending` looks no different from one
+    /// that took none.
+    pub async fn write_channel(
+        &self,
+        ch: ChannelId,
+        data: &[u8],
+    ) -> Result<(), Error<<WH as ErrorType>::Error>> {
+        self.shared.desync.check()?;
+        if data.is_empty() {
+            return Ok(());
+        }
+        let max = (self.shared.max_payload as usize).max(1);
+        let checksum = self.shared.checksum();
+
+        let mut offset = 0;
+        while offset < data.len() {
+            let want = (data.len() - offset).min(max);
+            let n = self.acquire_credit(ch, want).await?;
+            let mut guard = CreditGuard::new(&self.shared, ch, n);
+
+            let (local_id, remote_id) = self.channel_ids(ch)?;
+            let chunk = &data[offset..offset + n];
+
+            {
+                let mut wh = self.shared.write_half.lock().await;
+                send_raw(
+                    &mut *wh,
+                    &self.shared.desync,
+                    Command::Write,
+                    local_id,
+                    remote_id,
+                    chunk,
+                    checksum,
+                )
+                .await?;
+            }
+            guard.commit();
+            offset += n;
+        }
+        Ok(())
+    }
+
+    /// Send CLSE and release the channel slot. Any cloned `Writer`
+    /// parked on this channel observes `ChannelClosed` and unblocks.
+    ///
+    /// A concurrent [`Reader::read_channel`] on the same channel is
+    /// not woken directly — see the module-level note on close ↔ read
+    /// coordination.
+    pub async fn close_channel(
+        &self,
+        ch: ChannelId,
+    ) -> Result<(), Error<<WH as ErrorType>::Error>> {
+        close_channel_via(&self.shared, ch).await
+    }
+
+    fn channel_ids(&self, ch: ChannelId) -> Result<(u32, u32), Error<<WH as ErrorType>::Error>> {
+        let chs = self.shared.lock_channels();
+        channel_ids_of(&*chs, ch)
+    }
+
+    async fn acquire_credit(
+        &self,
+        ch: ChannelId,
+        want: usize,
+    ) -> Result<usize, Error<<WH as ErrorType>::Error>> {
+        let Some(signal) = self.shared.signals.get(ch.slot) else {
+            return Err(Error::ChannelClosed);
+        };
+
+        // Take a place in the send queue. Only its head may reserve, so
+        // concurrent writers are served in arrival order: a writer that
+        // loops straight back after sending queues behind the ones
+        // already waiting and cannot drain a grant past them.
+        let place = {
+            let mut chs = self.shared.lock_channels();
+            let Some(slot) = slot_for_mut(&mut *chs, ch) else {
+                return Err(Error::ChannelClosed);
+            };
+            if slot.is_closed() {
+                return Err(Error::ChannelClosed);
+            }
+            slot.send_enqueue()
+        };
+        let mut queue = QueueGuard {
+            shared: &self.shared,
+            ch,
+            place,
+            served: false,
+        };
+
+        loop {
+            let listener = signal.listen();
+            match self.try_reserve(ch, want, place) {
+                Some(Ok((n, more))) => {
+                    queue.served = true;
+                    // Budget survived the reservation: prompt the next
+                    // writer in line to take its share.
+                    if more {
+                        signal.wake();
+                    }
+                    return Ok(n);
+                }
+                Some(Err(e)) => return Err(e),
+                None => listener.await,
+            }
+        }
+    }
+
+    /// Reserve send credit if it is `place`'s turn and budget allows.
+    #[allow(clippy::type_complexity)]
+    fn try_reserve(
+        &self,
+        ch: ChannelId,
+        want: usize,
+        place: u64,
+    ) -> Option<Result<(usize, bool), Error<<WH as ErrorType>::Error>>> {
+        let mut chs = self.shared.lock_channels();
+        let Some(slot) = slot_for_mut(&mut *chs, ch) else {
+            return Some(Err(Error::ChannelClosed));
+        };
+        if slot.is_closed() {
+            return Some(Err(Error::ChannelClosed));
+        }
+        if slot.send_turn() != place {
+            return None;
+        }
+        slot.try_reserve_send(want, self.shared.delayed_ack)
+            .map(|n| {
+                slot.send_advance();
+                Ok((n, slot.send_budget > 0))
+            })
+    }
+}
+
+/// Send CLSE for `ch` and free its slot: the close path shared by
+/// [`Writer::close_channel`] and [`Reader::close_channel`].
+async fn close_channel_via<WH, const MC: usize, const MP: usize, const MF: usize>(
+    shared: &Shared<WH, MC, MP, MF>,
+    ch: ChannelId,
+) -> Result<(), Error<<WH as ErrorType>::Error>>
+where
+    WH: Write,
+{
+    shared.desync.check()?;
+    let (local_id, remote_id) = {
+        let chs = shared.lock_channels();
+        channel_ids_of(&*chs, ch)?
+    };
+    {
+        let mut wh = shared.write_half.lock().await;
+        send_pkt(
+            &mut *wh,
+            &shared.desync,
+            &Packet::close(local_id, remote_id),
+            shared.checksum(),
+        )
+        .await?;
+    }
+    {
+        let mut chs = shared.lock_channels();
+        if let Some(slot) = chs.get_mut(ch.slot) {
+            if slot.as_ref().is_some_and(|s| s.local_id == ch.local_id) {
+                *slot = None;
+            }
+        }
+    }
+    if let Some(signal) = shared.signals.get(ch.slot) {
+        signal.wake();
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::base::connection::Connection;
+    use crate::base::mock::{abandon, now, okay, split_with_channel, Mock, NoAuth, SharedMock};
+
+    /// Stage one OPEN out of the queue, then deliver more packets —
+    /// the device-side traffic a staged request can race against.
+    fn staged_with_followup(
+        followup: &[Packet],
+    ) -> (
+        Reader<SharedMock, SharedMock>,
+        SplitIncoming<SharedMock>,
+        SharedMock,
+    ) {
+        use core::future::Future as _;
+        use core::task::{Context, Poll, Waker};
+
+        let mut mock = Mock::new();
+        mock.feed(&crate::base::mock::cnxn()).feed(&okay(1));
+        let seen = SharedMock::new(mock);
+        let conn = now(Connection::<_>::connect(seen.clone(), NoAuth, &[])).unwrap();
+        let (mut reader, _writer) = conn.split().unwrap();
+        let ch = now(reader.open_channel(b"shell:\0")).unwrap();
+
+        seen.feed(&Packet::new(Command::Open, 80, 0, b"tcp:80\0".to_vec()));
+        let pump = |reader: &mut Reader<SharedMock, SharedMock>| {
+            let mut buf = [0u8; 16];
+            let mut fut = core::pin::pin!(reader.read_channel(ch, &mut buf));
+            let mut cx = Context::from_waker(Waker::noop());
+            // Everything fed so far is dispatched on the way; the
+            // drained mock then reports EOF, which is how the pump
+            // knows the read went all the way through.
+            match fut.as_mut().poll(&mut cx) {
+                Poll::Ready(Err(Error::UnexpectedEof)) => {}
+                other => panic!("expected the drained-transport EOF, got {other:?}"),
+            }
+        };
+        pump(&mut reader);
+        let inc = reader.try_accept_incoming().expect("the OPEN was queued");
+
+        for pkt in followup {
+            seen.feed(pkt);
+        }
+        pump(&mut reader);
+        (reader, inc, seen)
+    }
+
+    #[test]
+    fn a_device_cancel_reaches_the_staged_request() {
+        let (mut reader, inc, seen) = staged_with_followup(&[Packet::close(80, 0)]);
+
+        // The verdict observes the withdrawal: no READY, no channel.
+        let err = now(inc.accept()).unwrap_err();
+        assert!(
+            matches!(err, Error::ChannelClosed),
+            "expected ChannelClosed, got {err:?}"
+        );
+        assert!(
+            !seen
+                .sent()
+                .iter()
+                .any(|(cmd, _, arg1, _)| *cmd == Command::Ready && *arg1 == 80),
+            "READY must not answer a withdrawn OPEN"
+        );
+        // The dead request does not come back to the queue either.
+        assert!(reader.try_accept_incoming().is_none());
+    }
+
+    #[test]
+    fn a_staged_reject_after_the_cancel_stays_silent() {
+        let (_reader, inc, seen) = staged_with_followup(&[Packet::close(80, 0)]);
+
+        now(inc.reject()).unwrap();
+        assert!(
+            !seen
+                .sent()
+                .iter()
+                .any(|(cmd, _, arg1, _)| *cmd == Command::Close && *arg1 == 80),
+            "a withdrawn OPEN expects no answer"
+        );
+    }
+
+    #[test]
+    fn a_withdrawal_racing_the_accept_closes_the_split_slot() {
+        let mut mock = Mock::new();
+        mock.feed(&crate::base::mock::cnxn());
+        let seen = SharedMock::new(mock);
+        let conn = now(Connection::<_>::connect(seen.clone(), NoAuth, &[])).unwrap();
+        let (mut reader, _writer) = conn.split().unwrap();
+
+        seen.feed(&Packet::new(Command::Open, 90, 0, b"tcp:90\0".to_vec()));
+        let inc = now(reader.accept_incoming()).unwrap();
+        let ch = now(inc.accept()).unwrap();
+
+        // The withdrawal crossed our READY: a reader parked on the
+        // channel must observe the close, not wait forever.
+        seen.feed(&Packet::close(90, 0));
+        let mut buf = [0u8; 8];
+        let err = now(reader.read_channel(ch, &mut buf)).unwrap_err();
+        assert!(
+            matches!(err, Error::ChannelClosed),
+            "expected ChannelClosed, got {err:?}"
+        );
+    }
+
+    #[test]
+    fn held_holders_spend_the_open_storm_budget() {
+        use core::future::Future as _;
+        use core::task::{Context, Poll, Waker};
+
+        let open_pkt =
+            |remote_id: u32, dest: &[u8]| Packet::new(Command::Open, remote_id, 0, dest.to_vec());
+
+        let mut mock = Mock::new();
+        mock.feed(&crate::base::mock::cnxn()).feed(&okay(1));
+        let seen = SharedMock::new(mock);
+        let conn = now(Connection::<_, 2, 64, 24>::connect(
+            seen.clone(),
+            NoAuth,
+            &[],
+        ))
+        .unwrap();
+        let (mut reader, _writer) = conn.split().unwrap();
+        let ch = now(reader.open_channel(b"shell:\0")).unwrap();
+
+        let pump = |reader: &mut Reader<SharedMock, SharedMock, 2, 64, 24>| {
+            let mut buf = [0u8; 16];
+            let mut fut = core::pin::pin!(reader.read_channel(ch, &mut buf));
+            let mut cx = Context::from_waker(Waker::noop());
+            match fut.as_mut().poll(&mut cx) {
+                Poll::Ready(Err(Error::UnexpectedEof)) => {}
+                other => panic!("expected the drained-transport EOF, got {other:?}"),
+            }
+        };
+
+        // Two held holders exhaust the MC = 2 budget without ever
+        // touching the queue length.
+        seen.feed(&open_pkt(60, b"tcp:60\0"));
+        pump(&mut reader);
+        let held_a = reader.try_accept_incoming().unwrap();
+        seen.feed(&open_pkt(61, b"tcp:61\0"));
+        pump(&mut reader);
+        let held_b = reader.try_accept_incoming().unwrap();
+        assert_eq!(reader.shared.lock_incoming().len(), 0);
+
+        // The third OPEN must be refused on arrival: an application
+        // sitting on holders cannot make the bound unenforceable.
+        seen.feed(&open_pkt(62, b"tcp:62\0"));
+        pump(&mut reader);
+        assert!(
+            seen.sent()
+                .iter()
+                .any(|(cmd, _, arg1, _)| *cmd == Command::Close && *arg1 == 62),
+            "the OPEN past the budget must be refused with CLSE"
+        );
+        assert!(
+            reader.try_accept_incoming().is_none(),
+            "nothing may be queued past the budget"
+        );
+
+        // The budget comes back with the holders.
+        drop(held_a);
+        drop(held_b);
+        assert_eq!(reader.shared.lock_incoming().len(), 2);
+    }
+
+    #[test]
+    fn repeated_refusal_cancellation_cannot_grow_the_queue() {
+        use core::future::Future as _;
+        use core::task::{Context, Poll, Waker};
+
+        let open_pkt =
+            |remote_id: u32, dest: &[u8]| Packet::new(Command::Open, remote_id, 0, dest.to_vec());
+
+        let mut mock = Mock::new();
+        mock.feed(&crate::base::mock::cnxn()).feed(&okay(1));
+        let seen = SharedMock::new(mock);
+        let conn = now(Connection::<_, 2, 64, 24>::connect(
+            seen.clone(),
+            NoAuth,
+            &[],
+        ))
+        .unwrap();
+        let (mut reader, _writer) = conn.split().unwrap();
+        let ch = now(reader.open_channel(b"shell:\0")).unwrap();
+        for id in [70, 71, 72] {
+            let dest = alloc::format!("tcp:{id}\0");
+            seen.feed(&open_pkt(id, dest.as_bytes()));
+        }
+
+        let shared = Arc::clone(&reader.shared);
+        let wh = now(shared.write_half.lock());
+        let cancel_once = |reader: &mut Reader<SharedMock, SharedMock, 2, 64, 24>| {
+            let mut buf = [0u8; 16];
+            let mut fut = core::pin::pin!(reader.read_channel(ch, &mut buf));
+            let mut cx = Context::from_waker(Waker::noop());
+            assert!(matches!(fut.as_mut().poll(&mut cx), Poll::Pending));
+        };
+        // First cancellation leaves the leftover 72: cap + 1.
+        cancel_once(&mut reader);
+        assert_eq!(reader.shared.lock_incoming().len(), 3);
+
+        // With a new OPEN waiting on the wire, every further cancelled
+        // read parks on re-refusing the leftover and takes nothing in:
+        // the queue must not grow past cap + 1.
+        seen.feed(&open_pkt(73, b"tcp:73\0"));
+        for _ in 0..3 {
+            cancel_once(&mut reader);
+            assert_eq!(
+                reader.shared.lock_incoming().len(),
+                3,
+                "a repeated cancellation grew the supposedly bounded queue"
+            );
+        }
+
+        // Once a read is allowed to finish, the leftover is refused
+        // first, only then is the new OPEN taken in — and refused too,
+        // over the cap as it is.
+        drop(wh);
+        {
+            let mut buf = [0u8; 16];
+            let mut fut = core::pin::pin!(reader.read_channel(ch, &mut buf));
+            let mut cx = Context::from_waker(Waker::noop());
+            match fut.as_mut().poll(&mut cx) {
+                Poll::Ready(Err(Error::UnexpectedEof)) => {}
+                other => panic!("expected the drained-transport EOF, got {other:?}"),
+            }
+        }
+        let refused: alloc::vec::Vec<u32> = seen
+            .sent()
+            .iter()
+            .filter(|(cmd, ..)| *cmd == Command::Close)
+            .map(|&(_, _, arg1, _)| arg1)
+            .collect();
+        assert_eq!(refused, [72, 73], "leftover first, then the new arrival");
+        let q = reader.shared.lock_incoming();
+        assert_eq!(q.len(), 2, "back at the cap");
+        assert_eq!(q.front().unwrap().remote_id, 70);
+    }
+
+    #[test]
+    fn a_cancelled_overflow_refusal_keeps_the_open_recoverable() {
+        use core::future::Future as _;
+        use core::task::{Context, Poll, Waker};
+
+        let open_pkt =
+            |remote_id: u32, dest: &[u8]| Packet::new(Command::Open, remote_id, 0, dest.to_vec());
+
+        let mut mock = Mock::new();
+        mock.feed(&crate::base::mock::cnxn()).feed(&okay(1));
+        let seen = SharedMock::new(mock);
+        // Two incoming slots: OPENs 70 and 71 fill the queue, 72
+        // overflows it and has to be refused with CLSE.
+        let conn = now(Connection::<_, 2, 64, 24>::connect(
+            seen.clone(),
+            NoAuth,
+            &[],
+        ))
+        .unwrap();
+        let (mut reader, _writer) = conn.split().unwrap();
+        let ch = now(reader.open_channel(b"shell:\0")).unwrap();
+        for id in [70, 71, 72] {
+            let dest = alloc::format!("tcp:{id}\0");
+            seen.feed(&open_pkt(id, dest.as_bytes()));
+        }
+
+        // Hold the write lock, so the refusal's CLSE cannot start —
+        // the exact window a cancel lands in.
+        let shared = Arc::clone(&reader.shared);
+        let wh = now(shared.write_half.lock());
+        {
+            let mut buf = [0u8; 16];
+            let mut fut = core::pin::pin!(reader.read_channel(ch, &mut buf));
+            let mut cx = Context::from_waker(Waker::noop());
+            // The poll queues 70 and 71, then parks refusing 72.
+            assert!(matches!(fut.as_mut().poll(&mut cx), Poll::Pending));
+            // Drop mid-refusal — cancellation.
+        }
+        drop(wh);
+
+        // The refused OPEN survived the cancel: it is back at the head
+        // of the queue (one past the cap), and the connection is still
+        // healthy — nothing was half-written.
+        {
+            let q = reader.shared.lock_incoming();
+            assert_eq!(q.len(), 3, "the refused OPEN must be requeued");
+            assert_eq!(q.front().unwrap().remote_id, 72);
+        }
+        reader
+            .shared
+            .desync
+            .check::<core::convert::Infallible>()
+            .expect("a cancelled refusal must not poison the connection");
+
+        // The verdict machinery now answers it: adbd gets its CLSE.
+        let inc = reader.try_accept_incoming().unwrap();
+        assert_eq!(inc.destination(), b"tcp:72\0");
+        now(inc.reject()).unwrap();
+        let (cmd, _, arg1, _) = seen.sent().last().unwrap().clone();
+        assert_eq!(
+            (cmd, arg1),
+            (Command::Close, 72),
+            "the CLSE names the refused OPEN"
+        );
+    }
+
+    #[test]
+    fn a_cancelled_write_stops_both_halves() {
+        // Index 1: the header is out, the payload write hangs.
+        let (mut reader, writer, ch) = split_with_channel(Some(1));
+        abandon(writer.write_channel(ch, b"payload-that-never-made-it"));
+
+        let err = now(writer.write_channel(ch, b"more")).unwrap_err();
+        assert!(
+            matches!(err, Error::Desynchronized),
+            "writer: expected Desynchronized, got {err:?}"
+        );
+
+        let mut buf = [0u8; 16];
+        let err = now(reader.read_channel(ch, &mut buf)).unwrap_err();
+        assert!(
+            matches!(err, Error::Desynchronized),
+            "reader: expected Desynchronized, got {err:?}"
+        );
+    }
+
+    #[test]
+    fn writes_that_complete_leave_both_halves_working() {
+        let (mut reader, writer, ch) = split_with_channel(None);
+        now(writer.write_channel(ch, b"payload")).unwrap();
+        let mut buf = [0u8; 16];
+        // Nothing left to read, but the call is refused for that reason
+        // rather than for a broken stream.
+        assert!(!matches!(
+            now(reader.read_channel(ch, &mut buf)),
+            Err(Error::Desynchronized)
+        ));
+    }
+}
+
+#[cfg(test)]
+mod send_queue_tests {
+    use alloc::boxed::Box;
+    use alloc::vec::Vec;
+    use core::future::Future;
+    use core::pin::Pin;
+    use core::task::{Context, Poll, Waker};
+
+    use crate::base::channel::{slot_for_mut, ChannelId};
+    use crate::base::mock::{okay_with_budget, split_one_channel_delayed_ack, SharedMock};
+    use crate::base::protocol::command::Command;
+
+    fn poll_once<F: Future + ?Sized>(fut: Pin<&mut F>) -> Poll<F::Output> {
+        let mut cx = Context::from_waker(Waker::noop());
+        fut.poll(&mut cx)
+    }
+
+    /// WRTE payloads the writer put on the wire, in order.
+    fn wrte_payloads(seen: &SharedMock) -> Vec<Vec<u8>> {
+        seen.sent()
+            .into_iter()
+            .filter(|(cmd, ..)| *cmd == Command::Write)
+            .map(|(_, _, _, payload)| payload)
+            .collect()
+    }
+
+    /// Feed `credit` bytes of delayed-ack budget straight into the
+    /// slot and wake the queue — standing in for a device OKAY, so a
+    /// test can dose grants between polls.
+    fn grant(writer: &super::Writer<SharedMock>, ch: ChannelId, credit: u32) {
+        {
+            let mut chs = writer.shared.lock_channels();
+            slot_for_mut(&mut *chs, ch)
+                .unwrap()
+                .apply_ready(&credit.to_le_bytes(), true)
+                .unwrap();
+        }
+        writer.shared.signals[ch.slot].wake();
+    }
+
+    #[test]
+    fn a_returning_writer_queues_behind_the_one_already_waiting() {
+        // Zero initial credit parks both writers, in arrival order,
+        // before any budget exists.
+        let (_reader, writer, ch, seen) = split_one_channel_delayed_ack(0, &[]);
+
+        let mut first = Box::pin(writer.write_channel(ch, b"aaaaaaaaaa"));
+        let mut second = Box::pin(writer.write_channel(ch, b"bbbbb"));
+        assert!(poll_once(first.as_mut()).is_pending());
+        assert!(poll_once(second.as_mut()).is_pending());
+
+        // A grant covering one chunk: the head sends `aaaaa` and
+        // requeues for its remainder — behind the writer that was
+        // already waiting.
+        grant(&writer, ch, 5);
+        assert!(poll_once(first.as_mut()).is_pending());
+
+        // The shared grant arrives. Polling the returning writer first
+        // must not let it drain the budget past the queue.
+        grant(&writer, ch, 100);
+        assert!(poll_once(first.as_mut()).is_pending());
+        assert!(poll_once(second.as_mut()).is_ready());
+        assert!(poll_once(first.as_mut()).is_ready());
+
+        let wrtes = wrte_payloads(&seen);
+        assert_eq!(wrtes.len(), 3, "expected three WRTEs, got {wrtes:?}");
+        assert_eq!(&wrtes[0], b"aaaaa");
+        assert_eq!(
+            &wrtes[1], b"bbbbb",
+            "the queued writer goes before the returning one"
+        );
+        assert_eq!(&wrtes[2], b"aaaaa");
+    }
+
+    #[test]
+    fn a_grant_is_served_in_arrival_order_not_by_the_scheduler() {
+        // A budget of 5 lets the first writer send one chunk and queue
+        // again behind the second; the grant that follows covers both.
+        let (mut reader, writer, ch, seen) =
+            split_one_channel_delayed_ack(5, &[okay_with_budget(1, 100)]);
+
+        let mut first = Box::pin(writer.write_channel(ch, b"aaaaaaaaaa"));
+        let mut second = Box::pin(writer.write_channel(ch, b"bbbbb"));
+        assert!(poll_once(first.as_mut()).is_pending());
+        assert!(poll_once(second.as_mut()).is_pending());
+
+        // The reader dispatches the grant that covers everyone...
+        let mut buf = [0u8; 8];
+        {
+            let mut read = Box::pin(reader.read_channel(ch, &mut buf));
+            let _ = poll_once(read.as_mut());
+        }
+
+        // ...and polling the second writer first must not let it cut
+        // into the frame the first one is still sending.
+        assert!(poll_once(second.as_mut()).is_pending());
+        assert!(poll_once(first.as_mut()).is_ready());
+        assert!(poll_once(second.as_mut()).is_ready());
+
+        let wrtes = wrte_payloads(&seen);
+        assert_eq!(wrtes.len(), 3, "expected three WRTEs, got {wrtes:?}");
+        assert_eq!(&wrtes[0], b"aaaaa");
+        assert_eq!(&wrtes[1], b"aaaaa");
+        assert_eq!(&wrtes[2], b"bbbbb");
+    }
+
+    #[test]
+    fn a_cancelled_head_hands_its_turn_to_the_next_writer() {
+        let (mut reader, writer, ch, seen) =
+            split_one_channel_delayed_ack(0, &[okay_with_budget(1, 50)]);
+
+        let mut first = Box::pin(writer.write_channel(ch, b"aaaaa"));
+        let mut second = Box::pin(writer.write_channel(ch, b"bbbbb"));
+        assert!(poll_once(first.as_mut()).is_pending());
+        assert!(poll_once(second.as_mut()).is_pending());
+
+        // Dropped before it ever sent a byte: the head of the queue
+        // leaves, and the turn has to pass on.
+        drop(first);
+
+        let mut buf = [0u8; 8];
+        {
+            let mut read = Box::pin(reader.read_channel(ch, &mut buf));
+            let _ = poll_once(read.as_mut());
+        }
+
+        assert!(poll_once(second.as_mut()).is_ready());
+        let wrtes = wrte_payloads(&seen);
+        assert_eq!(wrtes.len(), 1, "expected one WRTE, got {wrtes:?}");
+        assert_eq!(&wrtes[0], b"bbbbb");
+    }
+
+    #[test]
+    fn a_cancelled_place_mid_queue_is_skipped_when_reached() {
+        let (mut reader, writer, ch, seen) =
+            split_one_channel_delayed_ack(0, &[okay_with_budget(1, 50)]);
+
+        let mut first = Box::pin(writer.write_channel(ch, b"aaaaa"));
+        let mut second = Box::pin(writer.write_channel(ch, b"bbbbb"));
+        let mut third = Box::pin(writer.write_channel(ch, b"ccccc"));
+        assert!(poll_once(first.as_mut()).is_pending());
+        assert!(poll_once(second.as_mut()).is_pending());
+        assert!(poll_once(third.as_mut()).is_pending());
+
+        // A hole in the middle of the queue, not at its head.
+        drop(second);
+
+        let mut buf = [0u8; 8];
+        {
+            let mut read = Box::pin(reader.read_channel(ch, &mut buf));
+            let _ = poll_once(read.as_mut());
+        }
+
+        assert!(poll_once(first.as_mut()).is_ready());
+        assert!(poll_once(third.as_mut()).is_ready());
+
+        let wrtes = wrte_payloads(&seen);
+        assert_eq!(wrtes.len(), 2, "expected two WRTEs, got {wrtes:?}");
+        assert_eq!(&wrtes[0], b"aaaaa");
+        assert_eq!(&wrtes[1], b"ccccc");
+    }
+}
+
+#[cfg(test)]
+mod incoming_tests {
+    use crate::base::channel::ChannelId;
+    use crate::base::mock::{now, split_one_channel_delayed_ack, wrte};
+    use crate::base::protocol::command::Command;
+    use crate::base::protocol::Packet;
+
+    fn open_pkt(remote_id: u32, credit: u32, dest: &[u8]) -> Packet {
+        Packet::new(Command::Open, remote_id, credit, dest.to_vec())
+    }
+
+    #[test]
+    fn a_device_open_on_a_split_reader_is_accepted_and_serves_data() {
+        let (mut reader, writer, _ch, seen) = split_one_channel_delayed_ack(0, &[]);
+        seen.feed(&open_pkt(77, 4096, b"tcp:9090\0"));
+
+        let incoming = now(reader.accept_incoming()).unwrap();
+        assert_eq!(incoming.destination(), b"tcp:9090\0");
+        let ch: ChannelId = now(incoming.accept()).unwrap();
+
+        let (cmd, local, remote, payload) = seen.sent().last().unwrap().clone();
+        assert_eq!(cmd, Command::Ready);
+        assert_eq!(remote, 77);
+        assert_eq!(payload.len(), 4);
+
+        // Their data arrives on the accepted channel, and our write
+        // spends the OPEN-granted budget through the split writer.
+        seen.feed(&wrte(local, b"ping"));
+        let mut buf = [0u8; 16];
+        let n = now(reader.read_channel(ch, &mut buf)).unwrap();
+        assert_eq!(&buf[..n], b"ping");
+
+        now(writer.write_channel(ch, b"pong")).unwrap();
+        let (cmd, l, r, payload) = seen.sent().last().unwrap().clone();
+        assert_eq!(cmd, Command::Write);
+        assert_eq!((l, r), (local, 77));
+        assert_eq!(payload, b"pong");
+    }
+
+    #[test]
+    fn a_rejected_open_on_a_split_reader_answers_clse() {
+        let (mut reader, _writer, _ch, seen) = split_one_channel_delayed_ack(0, &[]);
+        seen.feed(&open_pkt(88, 0, b"tcp:1\0"));
+
+        let incoming = now(reader.accept_incoming()).unwrap();
+        now(incoming.reject()).unwrap();
+
+        let (cmd, local, remote, _) = seen.sent().last().unwrap().clone();
+        assert_eq!(cmd, Command::Close);
+        assert_eq!((local, remote), (0, 88));
+    }
+}
+
+#[cfg(test)]
+mod backpressure_tests {
+    use crate::base::mock::{now, split_two_channels_delayed_ack, wrte};
+
+    #[test]
+    fn a_split_reader_returns_credit_only_for_what_was_read() {
+        let (mut reader, a, b, seen) =
+            split_two_channels_delayed_ack(&[wrte(2, b"for-b"), wrte(1, b"for-a")]);
+
+        let mut buf = [0u8; 32];
+        now(reader.read_channel(a, &mut buf)).unwrap();
+        assert!(
+            seen.acks_for(2).is_empty(),
+            "channel B was buffered, not read: its credit stays with us"
+        );
+
+        let n = now(reader.read_channel(b, &mut buf)).unwrap();
+        assert_eq!(&buf[..n], b"for-b");
+        assert_eq!(seen.acks_for(2), alloc::vec![5]);
+    }
+}

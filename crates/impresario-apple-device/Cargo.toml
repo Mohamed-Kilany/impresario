@@ -10,6 +10,7 @@ authors.workspace = true
 [dependencies]
 apple-codesign.workspace = true
 cryptographic-message-syntax.workspace = true
+getrandom.workspace = true
 impresario-apple-auth = { path = "../impresario-apple-auth" }
 idevice = { workspace = true, features = [
     "afc",

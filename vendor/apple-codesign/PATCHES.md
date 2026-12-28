@@ -44,11 +44,34 @@ isideload fork still use zip 7/8, below the patched 9.0.5.
   `mismatched_lifetime_syntaxes`. These are mechanical warning fixes with no
   behavior change.
 
-Apart from `src/error.rs`, the ECDSA key wrapper change in
-`src/cryptography.rs` and the warning cleanup above, `src/` is byte-identical
-to the published crate. The notarize feature still uses the same zip API
-surface (`ZipWriter`, `SimpleFileOptions`, `CompressionMethod`, `ZipError`); it
-is not enabled in this workspace, so it is not part of the CI build.
+- `Cargo.toml`, `src/cryptography.rs`,
+  `src/remote_signing/session_negotiation.rs`, `src/certificate.rs`:
+  SEC-R4/SEC-R5 crypto migration (I-262). `rsa` moves from 0.9.7 to
+  `=0.10.0` and `spake2` from 0.4.0 to `=0.5.0-pre.0` with its `getrandom`
+  feature; `getrandom = "=0.4.4"` with `sys_rng` is added for key generation.
+  The crate keeps its existing `der` 0.7 / `pkcs1` 0.7 / `pkcs8` 0.10 /
+  `spki` 0.7 / `signature` 2 / `sha2` 0.10 types for `x509-certificate`
+  0.24 interop and converts at the RSA boundary:
+  - `InMemoryRsaKey -> rsa::PrivateKey` parses the stored PKCS#1 DER with
+    `PrivateKey::from_pkcs1_der` instead of assembling `BigUint` components.
+  - `PublicKeyPeerDecrypt::decrypt` and `PublicKeyInitiator` use
+    `oaep_decrypt::<rsa::sha2::Sha256>` / `oaep_encrypt::<rsa::sha2::Sha256>`
+    instead of the removed `Oaep` padding struct; a `SubjectPublicKeyInfo`
+    RSA key is parsed with `rsa::PublicKey::from_pkcs1_der`.
+  - `InMemoryPrivateKey` gains `to_pkcs8_der_vec()` (using the crate's
+    `pkcs8` 0.10 `EncodePrivateKey`) for callers/tests that need the PKCS#8
+    bytes without naming the trait.
+  - `create_self_signed_code_signing_certificate` and the cryptography tests
+    generate RSA keys with `rsa::PrivateKey::new(&mut getrandom::SysRng, 2048)`
+    and encode them with `rsa::pkcs8::EncodePrivateKey::to_pkcs8_der`.
+
+Apart from `src/error.rs`, the ECDSA key wrapper change and the
+SEC-R4/SEC-R5 crypto migration in `src/cryptography.rs` /
+`src/remote_signing/session_negotiation.rs` / `src/certificate.rs`, and the
+warning cleanup above, `src/` is byte-identical to the published crate. The
+notarize feature still uses the same zip API surface (`ZipWriter`,
+`SimpleFileOptions`, `CompressionMethod`, `ZipError`); it is not enabled in
+this workspace, so it is not part of the CI build.
 
 Re-check the patch on every upstream release and switch back to the registry
 crate when it makes `zip` optional or supports zip >= 9.0.5.

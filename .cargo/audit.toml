@@ -1,34 +1,20 @@
-# Accepted Rust advisory baseline - see SEC-R1 in REMAINING-TASKS.md and I-233.
+# Accepted Rust advisory baseline - see SEC-R1/SEC-R4/SEC-R5 in
+# REMAINING-TASKS.md and I-262.
 #
-# Every entry below is inherited from a stack with no compatible release yet:
+# The baseline is empty as of 2026-12-28. SEC-R4 closed by moving the
+# workspace and vendored crates (apple-codesign, idevice, libadb) to rsa
+# 0.10.0, removing rsa 0.9.10 (RUSTSEC-2023-0071). SEC-R5 closed by moving
+# libadb pairing, apple-codesign's spake2 and ed25519/x25519-dalek to
+# curve25519-dalek 5.1.1 and dalek 3.0, removing curve25519-dalek 4.1.3
+# (RUSTSEC-2026-0620).
 #
-# - apple-codesign 0.29.0 (vendored) still pins rsa 0.9.
-# - curve25519-dalek 4.1.3 has no patched 4.x release; the fix is 5.1.0, which
-#   libadb 0.6 and apple-codesign's spake2/x25519-dalek do not use yet.
-#
-# Reachability notes:
-# - rsa 0.9 is used for key parsing/generation and PKCS#1 v1.5 signing (Tizen
-#   auth tokens, Apple certificates); no RSA decryption oracle is exposed.
-# - The Apple TLS provider is rustls-rustcrypto 0.1.0-pre.0 on
-#   rustls-webpki 0.103.16; the five webpki 0.102 advisories were fixed, not
-#   accepted, in the same change (I-225).
-#
-# The six zip 2.6.1 advisories were removed in I-233: apple-codesign is
-# vendored with zip optional and the notarize feature disabled, so the
-# vulnerable package is no longer in Cargo.lock.
-# RUSTSEC-2026-0344 (ruzstd 0.7.3) was removed in I-244: apple-codesign builds
-# object 0.36.7 without its default read/compression features, so ruzstd and
-# twox-hash are no longer in Cargo.lock.
-# RUSTSEC-2026-0387 (crypto-bigint 0.5.5) was removed in I-245: the workspace
-# and vendored apple-codesign moved p256/p384 to 0.14, so elliptic-curve 0.13.8
-# and crypto-bigint 0.5.5 left Cargo.lock.
+# Earlier closures: the six zip 2.6.1 advisories (I-233), RUSTSEC-2026-0344
+# ruzstd 0.7.3 (I-244), RUSTSEC-2026-0387 crypto-bigint 0.5.5 (I-245), and
+# the five rustls-webpki 0.102 advisories (I-225).
 #
 # This is a per-advisory allowlist, not a blanket ignore. Do not add an ID
 # without the same kind of note. Remove an ID as soon as a compatible release
 # exists; cargo-audit 0.23.0 does not expose warn_unused_ignores in audit.toml,
 # so re-read this list whenever the dependency graph changes.
 [advisories]
-ignore = [
-  "RUSTSEC-2026-0620", # curve25519-dalek 4.1.3 (libadb pairing, spake2)
-  "RUSTSEC-2023-0071", # rsa 0.9.10 (apple-codesign, idevice, libadb)
-]
+ignore = []

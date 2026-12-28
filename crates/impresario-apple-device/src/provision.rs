@@ -36,7 +36,7 @@ use plist::{Dictionary, Value};
 use rcgen::{CertificateParams, DnType, KeyPair, PKCS_RSA_SHA256};
 use rsa::pkcs1::EncodeRsaPublicKey;
 use rsa::pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding};
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey as RsaPrivateKey;
 use uuid::Uuid;
 use x509_certificate::CapturedX509Certificate;
 use zeroize::Zeroizing;
@@ -1078,7 +1078,7 @@ fn is_developer_error(error: &rootcause::Report, code: i64) -> bool {
 }
 
 fn generate_key() -> Result<RsaPrivateKey, rsa::Error> {
-    let mut rng = rsa::rand_core::OsRng;
+    let mut rng = getrandom::SysRng;
     RsaPrivateKey::new(&mut rng, 2048)
 }
 

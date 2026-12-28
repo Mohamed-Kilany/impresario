@@ -1,0 +1,237 @@
+# Vendored from crates.io libadb 0.6.0; see PATCHES.md.
+[package]
+edition = "2021"
+rust-version = "1.87"
+name = "libadb"
+version = "0.6.0"
+authors = ["Igor Tarasov <i.s.tarasov@gmail.com>"]
+description = "Low-level ADB protocol library for direct TCP and USB communication"
+documentation = "https://docs.rs/libadb"
+readme = "README.md"
+keywords = [
+    "adb",
+    "android",
+    "usb",
+    "no_std",
+    "embedded",
+]
+categories = [
+    "embedded",
+    "no-std",
+    "network-programming",
+    "hardware-support",
+]
+license = "MIT"
+repository = "https://github.com/tarigo/libadb"
+
+[package.metadata.docs.rs]
+features = [
+    "tokio",
+    "usb",
+    "host-keys",
+    "tls",
+    "pairing",
+]
+
+[features]
+default = ["tokio"]
+host-keys = [
+    "keys",
+    "rsa/getrandom",
+]
+keys = [
+    "dep:rsa",
+    "dep:sha1",
+    "dep:base64ct",
+    "dep:zeroize",
+    "dep:chacha20",
+]
+nusb = [
+    "split",
+    "dep:nusb",
+]
+pairing = [
+    "tls",
+    "dep:curve25519-dalek",
+    "dep:subtle",
+    "dep:hkdf",
+    "dep:aes-gcm",
+    "dep:aes",
+]
+runtime = []
+rusb = [
+    "split",
+    "dep:rusb",
+]
+smol = [
+    "split",
+    "runtime",
+    "dep:smol",
+    "dep:embedded-io-adapters",
+    "embedded-io-adapters/futures-03",
+]
+split = [
+    "dep:async-lock",
+    "dep:event-listener",
+    "event-listener/std",
+]
+tls = [
+    "keys",
+    "split",
+    "rsa/std",
+    "dep:rustls",
+    "dep:x509-cert",
+]
+tokio = [
+    "split",
+    "runtime",
+    "dep:tokio",
+    "dep:embedded-io-adapters",
+    "embedded-io-adapters/tokio-1",
+]
+usb = ["nusb"]
+
+[lib]
+name = "libadb"
+crate-type = ["rlib"]
+path = "src/lib.rs"
+
+[dependencies.aes]
+version = "0.8"
+features = ["zeroize"]
+optional = true
+default-features = false
+
+[dependencies.aes-gcm]
+version = "0.10"
+features = [
+    "aes",
+    "alloc",
+    "zeroize",
+]
+optional = true
+default-features = false
+
+[dependencies.async-lock]
+version = "3"
+optional = true
+default-features = false
+
+[dependencies.base64ct]
+version = "1"
+features = ["alloc"]
+optional = true
+default-features = false
+
+[dependencies.bytes]
+version = "1"
+default-features = false
+
+[dependencies.chacha20]
+version = "=0.10.2"
+features = ["rng"]
+optional = true
+default-features = false
+
+[dependencies.curve25519-dalek]
+version = "=5.1.1"
+features = [
+    "alloc",
+    "precomputed-tables",
+]
+optional = true
+default-features = false
+
+[dependencies.embedded-io]
+version = "0.6"
+
+[dependencies.embedded-io-adapters]
+version = "0.6"
+optional = true
+default-features = false
+
+[dependencies.embedded-io-async]
+version = "0.6"
+
+[dependencies.event-listener]
+version = "5"
+optional = true
+default-features = false
+
+[dependencies.heapless]
+version = "0.9"
+
+[dependencies.hkdf]
+version = "=0.13.0"
+optional = true
+default-features = false
+
+[dependencies.log]
+version = "0.4"
+
+[dependencies.nusb]
+version = "0.1"
+optional = true
+
+[dependencies.rsa]
+version = "=0.10.0"
+features = [
+    "encoding",
+    "pkcs1v15",
+]
+optional = true
+default-features = false
+
+[dependencies.rusb]
+version = "0.9"
+optional = true
+
+[dependencies.rustls]
+version = "0.23"
+features = [
+    "std",
+    "ring",
+    "logging",
+]
+optional = true
+default-features = false
+
+[dependencies.sha1]
+version = "=0.11.0"
+features = ["oid"]
+optional = true
+default-features = false
+
+[dependencies.smol]
+version = "2"
+optional = true
+
+[dependencies.subtle]
+version = "2"
+optional = true
+default-features = false
+
+[dependencies.tokio]
+version = "1"
+features = [
+    "net",
+    "io-util",
+    "rt",
+]
+optional = true
+default-features = false
+
+[dependencies.x509-cert]
+version = "0.2.5"
+features = ["std"]
+optional = true
+default-features = false
+
+[dependencies.zeroize]
+version = "1"
+features = ["alloc"]
+optional = true
+default-features = false
+
+[dev-dependencies.tempfile]
+version = "3"
