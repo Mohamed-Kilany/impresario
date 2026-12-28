@@ -55,7 +55,7 @@ dev-only `portable-pty` test harness) were removed with the TUI (I-255).
 | `zip` | =9.10.0 | MIT | managed Chromium archive extraction; deterministic Tizen `.wgt` read/write; apple-codesign's optional notarize zip is not enabled | chosen - I-123/I-141; bumped in PR #118 (2026-12-21) |
 | `png` | =0.18.1 | MIT OR Apache-2.0 | connector screenshot-region coverage for `Showing` probes | chosen - TASK-3 probe |
 | `windows-sys` | 0.61.2 (direct; 0.101.0 also in lock for `notify`, `termina` and `zip` 9.10.0) | MIT OR Apache-2.0 | Windows AppContainer ACL grant for the managed browser; daemon `CreateProcess`/standard-handle inheritance and console features (Windows-only) | chosen - I-123/I-126 |
-| `russh` | 0.66.2 | Apache-2.0 | webOS SSH transport (`ring` backend, no NASM/OpenSSL) | chosen — I-99; bumped in PR #111 (2026-12-21) |
+| `russh` | 0.67.1 | Apache-2.0 | webOS SSH transport (`ring` backend, no NASM/OpenSSL) | chosen — I-99; bumped in PR #111 (2026-12-21) and PR #163 (2026-12-28, `non_exhaustive` config migration) |
 | `russh-sftp` | 3.0.1 | Apache-2.0 | webOS SFTP upload (exec `cat` fallback) | chosen — I-99 |
 | `rsa` | =0.10.0 | MIT OR Apache-2.0 | Tizen RSA PKCS#1 v1.5/SHA-512 signing, SDB AUTH/SHA-1 tokens, webOS legacy PEM to russh `RsaKeypair`, Apple/Tizen key generation and vendored `apple-codesign`/`idevice`/`libadb` | chosen - I-140/I-141/I-138; migrated from 0.9.10 and aliases removed in I-262 (SEC-R4) |
 | `p256` | =0.14.0 | MIT OR Apache-2.0 | Tizen ECDSA P-256 SHA-512 signing/verification; vendored `apple-codesign` ECDSA keys | chosen - I-141; moved to 0.14.0 in PR #103; vendored `apple-codesign` moved to 0.14.0 in I-245 (2026-12-20) |
