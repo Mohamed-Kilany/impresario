@@ -478,7 +478,7 @@ async fn connect_dtx_service(
     Err(last_err.unwrap_or(IdeviceError::ServiceNotFound))
 }
 
-const RSD_GREETING_TIMEOUT_SECS: u64 = 30;
+const RSD_GREETING_TIMEOUT_SECS: u64 = 15;
 
 /// DTX capabilities dict announced to the daemon on each connection.
 ///
@@ -506,7 +506,7 @@ async fn rsd_connect(
     label: &str,
     include_process_control_callback: bool,
 ) -> Result<RemoteServerClient<Box<dyn ReadWrite>>, IdeviceError> {
-    const MAX_ATTEMPTS: usize = 5;
+    const MAX_ATTEMPTS: usize = 2;
     let service = handshake
         .services
         .get(service_name)
@@ -553,8 +553,13 @@ async fn rsd_connect(
         }
     }
 
-    Err(last_err.unwrap_or(IdeviceError::UnexpectedResponse(
-        "unexpected response".into(),
+    let detail = last_err
+        .map(|error| error.to_string())
+        .unwrap_or_else(|| "unexpected response".to_string());
+    Err(IdeviceError::UnexpectedResponse(format!(
+        "RSD DTX handshake to '{service_name}' ({label}) failed after {MAX_ATTEMPTS} \
+         attempts (timeout {RSD_GREETING_TIMEOUT_SECS}s each): {detail}. The on-device \
+         testmanagerd session may be wedged; reconnect the device or retry with a fresh inspector"
     )))
 }
 

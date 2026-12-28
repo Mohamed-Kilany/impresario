@@ -1190,11 +1190,21 @@ class UiAutomatorDriver(
     override fun type(nodeId: Long, text: String) {
         val node = if (nodeId != 0L) inspectorNodes[nodeId] else null
         if (node == null) {
+            if (text.isEmpty()) {
+                // Empty type text is the explicit clear action (#153).
+                val focused = device.findObject(By.focused(true))
+                    ?: throw AgentException.notInteractable("no focused text field to clear")
+                focused.clear()
+                return
+            }
             inputText(text)
             return
         }
         node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-        if (text.isEmpty()) return
+        if (text.isEmpty()) {
+            setNodeText(node, "")
+            return
+        }
         // The connector appends at the caret (`insert_text`); ACTION_SET_TEXT
         // replaces, so append to the node's current text. An empty EditText
         // reports its hint as text, which must not become field content.

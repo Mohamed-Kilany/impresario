@@ -554,12 +554,17 @@ fn wait_json(shared: &Shared, request: &Request) -> Result<Value, ApiError> {
     }))
 }
 
-fn input_json(shared: &Shared, body: &Value) -> Result<Value, ApiError> {
-    let kind = match body.get("kind").and_then(Value::as_str) {
+/// Parse a `/api/input` body into the wire request. `clear` is the explicit
+/// field-clearing action (#153): it maps onto empty `Type` text so existing
+/// agents and protobuf stay additive without a new enum variant.
+fn parse_input_request(body: &Value) -> Result<pb::InspectorInputRequest, ApiError> {
+    let raw_kind = body.get("kind").and_then(Value::as_str);
+    let kind = match raw_kind {
         Some("tap") => pb::InspectorInputKind::Tap,
         Some("scroll") => pb::InspectorInputKind::Scroll,
         Some("key") => pb::InspectorInputKind::Key,
         Some("type") => pb::InspectorInputKind::Type,
+        Some("clear") => pb::InspectorInputKind::Type,
         Some("swipe") => pb::InspectorInputKind::Swipe,
         Some("keyboard") => pb::InspectorInputKind::Keyboard,
         Some(other) => {
@@ -595,18 +600,22 @@ fn input_json(shared: &Shared, body: &Value) -> Result<Value, ApiError> {
     } else {
         pb::Direction::Unspecified
     };
-    let request = pb::InspectorInputRequest {
+    let text = if raw_kind == Some("clear") {
+        String::new()
+    } else {
+        body.get("text")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    Ok(pb::InspectorInputRequest {
         kind: kind as i32,
         node_id,
         x: number(body, "x"),
         y: number(body, "y"),
         end_x: number(body, "end_x"),
         end_y: number(body, "end_y"),
-        text: body
-            .get("text")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string(),
+        text,
         key: key as i32,
         direction: direction as i32,
         count: body
@@ -619,7 +628,11 @@ fn input_json(shared: &Shared, body: &Value) -> Result<Value, ApiError> {
             .and_then(Value::as_u64)
             .unwrap_or(0)
             .min(u64::from(u32::MAX)) as u32,
-    };
+    })
+}
+
+fn input_json(shared: &Shared, body: &Value) -> Result<Value, ApiError> {
+    let request = parse_input_request(body)?;
     let response = shared
         .command(|reply| DeviceCommand::Input { request, reply })
         .map_err(device_error)?;
@@ -1061,6 +1074,35 @@ mod tests {
         );
         assert_eq!(device_error("unknown device 'tv'".to_string()).status, 404);
         assert_eq!(device_error("transport closed".to_string()).status, 503);
+    }
+
+    #[test]
+    fn input_clear_maps_to_empty_type_and_type_keeps_text() {
+        let clear = parse_input_request(&json!({
+            "kind": "clear",
+            "ref": "e12",
+            "text": "ignored"
+        }))
+        .expect("clear request");
+        assert_eq!(clear.kind, pb::InspectorInputKind::Type as i32);
+        assert_eq!(clear.node_id, 12);
+        assert!(clear.text.is_empty());
+
+        let typed = parse_input_request(&json!({
+            "kind": "type",
+            "node_id": 7,
+            "text": "hello"
+        }))
+        .expect("type request");
+        assert_eq!(typed.kind, pb::InspectorInputKind::Type as i32);
+        assert_eq!(typed.node_id, 7);
+        assert_eq!(typed.text, "hello");
+
+        let focused_clear = parse_input_request(&json!({"kind": "clear"})).expect("focused clear");
+        assert_eq!(focused_clear.node_id, 0);
+        assert!(focused_clear.text.is_empty());
+        assert!(parse_input_request(&json!({"kind": "bogus"})).is_err());
+        assert!(parse_input_request(&json!({})).is_err());
     }
 
     #[test]

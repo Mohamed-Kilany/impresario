@@ -122,6 +122,12 @@ impl PreparedDevice {
         self.runner.is_finished()
     }
 
+    /// Why the XCUITest runner stopped, when it exited unexpectedly.
+    #[must_use]
+    pub fn failure_reason(&self) -> Option<String> {
+        self.runner.failure_reason()
+    }
+
     /// Uninstall and reinstall the app under test on the long-lived control
     /// tunnel. XCUITest keeps running.
     pub async fn reset_app(&mut self, package: &Path, bundle_id: &str) -> Result<InstallReport> {
