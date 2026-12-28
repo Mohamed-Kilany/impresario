@@ -139,15 +139,16 @@ validate`, `impresario fmt --check`, and a dry-run such as
 - Pull requests get `Dependency review`, which fails newly introduced HIGH or
   CRITICAL advisories.
 - Advisory audit: `gh workflow run dependency-audit.yml`; it also runs on PRs
-  and weekly. The known SEC-R4/SEC-R5 advisories are a narrow allowlist in
-  `.cargo/audit.toml`; any new advisory fails the Rust job. The full editor npm
-  audit (`npm audit --audit-level=high`, production and dev) blocks in the main
-  editor job (I-235).
+  and weekly. `.cargo/audit.toml` has an empty allowlist (`ignore = []`) after
+  SEC-R4/SEC-R5 closed (I-262), so any Rust advisory fails the job. The full
+  editor npm audit (`npm audit --audit-level=high`, production and dev) blocks
+  in the main editor job (I-235).
 - Dependabot security updates are enabled and arrive as PRs through the same
   gate; grouped version updates remain weekly. Groups live in
-  `.github/dependabot.yml`. Ignored bumps and their migration work are tracked
-  as SEC-R4 (`SEC-R3` is closed by I-259); do not remove an ignore without
-  doing the migration and letting CI verify it.
+  `.github/dependabot.yml`. Remaining ignores are the deliberate `ureq` major
+  (I-248), TypeScript major in `editors/vscode` (I-247) and paired
+  `@types/vscode`/`engines.vscode` updates (I-242); do not remove an ignore
+  without doing the migration and letting CI verify it.
 - Security policy: `.github/SECURITY.md`; GitHub private vulnerability
   reporting is enabled, so reports stay private until an advisory is published.
 
@@ -202,7 +203,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-261). Track open non-inspector work by ID in
+  (current last id is I-262). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -240,6 +241,19 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-28)
 
+- **SEC-R4/SEC-R5 closed (2026-12-28, PR #162, I-262; CI green, merge
+  pending):** `fix/sec-r4-r5` merges `origin/master` at `462d593` and migrates
+  the workspace, vendored `apple-codesign`/`idevice` and newly vendored
+  `libadb` 0.6.0 to `rsa` 0.10.0 and `curve25519-dalek` 5.1.1, empties
+  `.cargo/audit.toml` (`ignore = []`) and removes the `rsa` Dependabot ignore.
+  `Cargo.lock` has no `rsa` 0.9.10 / `curve25519-dalek` 4.1.3. PR #162 CI run
+  `52357111615` passed all jobs/`all checks` at `9f8c98a` and Dependency audit
+  run `52357111489` passed with the empty allowlist; local hints
+  (`cargo fmt --all -- --check`, workspace `check`/`clippy`, scoped
+  client/apple-device lib tests) also passed. The docs-only evidence commit
+  re-runs CI before merge. No device revalidation of signing/pairing is
+  claimed. Details: `docs/STATUS.md`
+  `## SEC-R4/SEC-R5 crypto migration (2026-12-28, PR #162, I-262)`.
 - **iOS inspector P0 fixes and partial validation (2026-12-28, PR #158,
   I-261; device network lost mid-pass):** PR #158 merged as `462d593`
   (original branch commits `d7747e7`/`7403f4b`, rebased `2358be8`/`081408e`).
@@ -1249,12 +1263,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   (`tests/web_cli.rs`, `tests/web_service_cli.rs`), PR #143 (`d9d7bc9`) fixed
   them with constant messages, and master CodeQL run `51805133581` passed all
   three languages with #42-#46 `fixed` (open CodeQL alerts: 0). Dependabot's
-  only open alert is rsa #31. The
+  only open alert was rsa #31; it is resolved by the SEC-R4 migration (I-262,
+  PR #162) once merged. The
   production npm audit is clean and the full editor `--audit-level=high` gate
-  passes; SEC-R1 is triaged (2 allowlisted entries in `.cargo/audit.toml`);
-  SEC-R2 and SEC-R3 are done (I-259 removed the setup-swift action and its
-  stale Dependabot ignore); SEC-R4 (apple-codesign/idevice/libadb rsa 0.9.10
-  only) and SEC-R5 (curve25519-dalek 4.x) remain open.
+  passes; SEC-R1/SEC-R2/SEC-R3 are closed and SEC-R4/SEC-R5 are closed by
+  I-262, leaving `.cargo/audit.toml` with an empty allowlist.
 - **CI hygiene:** `buf` 1.47.2 and Swift 6.2.1 are installed directly with
   pinned checksums/signature checks (I-259), so the old Node-20
   `buf-setup-action` and `setup-swift` token/deprecation workarounds are gone.
@@ -1292,23 +1305,25 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   taiki-e/install-action 2.91.6 (`228df9f`), #147 Android protobuf 4.37.1
   (`2c7140d`) and #148 cargo minor-patch group (tokio 1.55.0, libc 0.2.192,
   zip 9.10.1, notify-rust 4.19.1, plist 1.11.0, plus transitive cc 1.16.0 /
-  shlex 2.0.1; `2a6734b`), all with green PR CI and required checks. The only
-  open Dependabot alert is rsa #31 (`Cargo.lock`, RUSTSEC-2023-0071 via
+  shlex 2.0.1; `2a6734b`), all with green PR CI and required checks. The last
+  open Dependabot alert was rsa #31 (`Cargo.lock`, RUSTSEC-2023-0071 via
   apple-codesign, idevice, libadb and our direct 0.9 pin; alert re-checked
-  2026-12-14, medium, patched in 0.10.0);
+  2026-12-14, medium, patched in 0.10.0); it is resolved by the SEC-R4
+  migration (I-262, PR #162) once merged;
   semver #36 in the editor lockfile was cleared by PR #87 on 2026-12-17. #45
   (`15a99a0`) keeps the normal Monday 06:00 UTC weekly schedule and 2-PR
   limit; #46 (`f79844a`) and #47 (`9acf60a`, serde) cleared the burst backlog.
   #48 (`sha2` 0.10→0.11) moved the Tizen signing module to `rsa` 0.9's
   re-exported digest-0.10 SHA-2 and hand-formatted the inspector SHA-256
   revision; #62 moved the direct pin to 0.11.3. The lock still carries `sha2`
-  0.10.9 / `rsa` 0.9.10 transitively; rsa 0.10 is the SEC-R4 migration.
+  0.10.9 transitively; `rsa` 0.9.10 was removed by the SEC-R4 migration
+  (I-262).
   setup-swift v3 is no longer used in CI and its ignore was removed (I-259);
   rustls moved to 0.23.49 on ring and its ignore was removed (I-246);
   `yaml-edit` moved to `=0.3.6` with its ignore removed (I-243),
   `@types/vscode` moved together with `engines.vscode` to 1.150.0 (I-242,
   2026-12-19) and its ignore remains so the two keep moving together, and
-  `rsa` is ignored (#56 `bef1fdb`) until SEC-R4.
+  the `rsa` ignore (#56 `bef1fdb`) was removed by SEC-R4 (I-262).
 - **Inspector redesign (2026-12-14, merged 2026-12-15 as #76 `9d5a288`):** the
   embedded SPA was rebuilt as an enterprise workspace: app bar, connection/remote
   rail, live stage, tabbed inspector (Elements, Locators, Scenes, Session),
@@ -1328,7 +1343,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   CI-artifact device pass is recorded above; the rest of RD-7 remains open. The
   Playwright suite landed in #81, the accessibility scan in #83, and the visual
   baselines in #85.
-- **Working tree:** the Playwright suite (#81 `c4e7cd1`), accessibility audit
+- **Working tree:** PR #162 (`fix/sec-r4-r5`, I-262) folds in the closed docs
+  PR #161 and carries the SEC-R4/SEC-R5 migration (CI green at `9f8c98a`,
+  final docs-evidence CI/merge pending); the closed docs catch-up records
+  #158/#159/#155/#156/#160 and closed #150/#153/#154.
+  Earlier merges: the Playwright suite (#81 `c4e7cd1`), accessibility audit
   (#83 `5f17a29`), visual baselines (#85 `d0c9f92`), the inspector redesign
   (`9d5a288`), the tvOS history typing fix (`afef856`), the RD-6 SPA stack
   migration (#89 `e15fbbb`), security #87 (`70aa19c`)/#88 (`5a263cf`), the
@@ -1375,9 +1394,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   real second-app validation (real `com.intigral.webtv`/`stc-tv`, closing the
   webOS `INS-R15` gap) and the 2026-12-27 Tizen signing-profile creation plus
   signed `stub`/real `stc-tv` cross-app validation (closing the Tizen `INS-R15`
-  gap), and dependency merge evidence. The only intentionally untracked file remains
-  `logos/impresario-big.png`.
-- **Open:** SEC-R4/SEC-R5, plus the inspector backlog tracked in `INSPECTOR.md`
+  gap), the 2026-12-28 iOS P0 merge/partial validation and dependency PRs
+  (#158/#159/#155/#156/#160), and dependency merge evidence. The only
+  intentionally untracked file remains `logos/impresario-big.png`.
+- **Open:** SEC-R4/SEC-R5 are closed by I-262 (PR #162, CI green, pending
+  merge), plus the inspector backlog tracked in `INSPECTOR.md`
   (INS-R7/R11/R13; `RD-7` and `INS-R15` done; `INS-R1` closed 2026-12-23 by the
   iPhone Layer B QA-harness acceptance; `INS-R16`/`INS-R17` closed 2026-12-23).
   Both `INS-R15` device gaps closed on 2026-12-27: LG webOS real second-app
@@ -1420,9 +1441,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `stc tv` iOS validation (including timeout auto-detach/reattach,
   handshake-timeout reattach and numeric-keypad `type`) and record the
   evidence; PR #158 is merged and #150/#153/#154 were closed by that merge,
-  but the unverified remainder must not be claimed. Continue SEC-R4/SEC-R5 on
-  the parked `fix/sec-r4-r5` stash. `INS-R15` is done on both LG webOS and
-  Tizen (2026-12-27);
+  but the unverified remainder must not be claimed. Merge PR #162 once the
+  final docs-evidence CI run is green (SEC-R4/SEC-R5, I-262; the parked stash
+  is gone). `INS-R15` is done on both LG webOS and Tizen (2026-12-27);
   remaining open inspector items are INS-R7/R11/R13. The 2026-12-23 keyboard validation
   left the iPhone at the empty production STC TV login screen because no
   credentials were in the environment; when credentials are available, restore
@@ -1445,6 +1466,6 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   ios --udid 00008101-0016506A0CD0001E --with-stub` (the iPhone pairing alias
   under the UDID was restored by `apple import-pair`); renew the Tizen profile
   with `impresario sign tizen profile create --name samsung --duid
-  P7CIFS3MU3C26 --refresh` before then. Clear the SEC-R4/SEC-R5 upstream
-  blockers (including rsa #31) before removing any Dependabot ignore or audit
-  allowlist entry.
+  P7CIFS3MU3C26 --refresh` before then. SEC-R4/SEC-R5 closed the `rsa`
+  Dependabot ignore and the audit allowlist entries (I-262); any future Rust
+  advisory now fails the advisory audit directly.

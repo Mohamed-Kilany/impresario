@@ -124,18 +124,76 @@ unrun checks stay `unverifiable`/not claimed.
   `T3-R7` (four-device matrix), `T3-R8` (Android USB), `T3-R9` (managed
   Chromium on Linux/macOS), `T3-R10` (paid-team API key), `HD-2`/`HD-5`/`HD-6`/
   `HD-8`, and local `ai/` stack device evidence `AI-D1`..`AI-D6`.
-- **Security:** open `SEC-R4` (rsa 0.9.10 / Dependabot #31) and `SEC-R5`
-  (curve25519-dalek 4.1.3); `.cargo/audit.toml` allowlists only
-  RUSTSEC-2026-0620 and RUSTSEC-2023-0071. `RUSTSEC-2026-0724` (zbus
-  5.19.0/6.6.0) was fixed by PR #159 merged as `045c349` (lockfile update to
-  zbus 5.19.1/6.9.0). Dependabot #155 (`taiki-e/install-action` 2.91.8) merged
-  as `934cfd5`, #156 (thiserror 2.0.24 / uuid 1.30.0) as `d7bb443`, and #160
-  (nusb 0.2.10 with `nusb::MaybeFuture::wait` in `adb.rs`, superseding closed
-  #157) as `116e187`. SEC-R1/SEC-R2/SEC-R3 are closed (SEC-R3 closed by
-  I-259, which removed the setup-swift action and its stale ignore); the Rust
-  advisory audit and full editor npm audit run in CI.
+- **Security:** `SEC-R4` (rsa 0.9.10 / Dependabot #31) and `SEC-R5`
+  (curve25519-dalek 4.1.3) are implemented on PR #162 (`fix/sec-r4-r5`, I-262):
+  the workspace, vendored `apple-codesign`/`idevice` and vendored `libadb`
+  0.6.0 move to `rsa` 0.10.0 and `curve25519-dalek` 5.1.1, `Cargo.lock` no
+  longer contains either vulnerable version, `.cargo/audit.toml` has an empty
+  `ignore = []` baseline, and the `rsa` Dependabot ignore is removed (the
+  branch PR must merge before default-branch Dependabot #31 clears). PR #162
+  CI run `52357111615` passed all jobs/`all checks` at `9f8c98a` and
+  Dependency audit run `52357111489` passed with the empty allowlist. See
+  `## SEC-R4/SEC-R5 crypto migration (2026-12-28, PR #162)` below.
+  `RUSTSEC-2026-0724` (zbus 5.19.0/6.6.0) was fixed by PR #159 merged as
+  `045c349` (lockfile update to zbus 5.19.1/6.9.0). Dependabot #155
+  (`taiki-e/install-action` 2.91.8) merged as `934cfd5`, #156 (thiserror 2.0.24
+  / uuid 1.30.0) as `d7bb443`, and #160 (nusb 0.2.10 with
+  `nusb::MaybeFuture::wait` in `adb.rs`, superseding closed #157) as
+  `116e187`. SEC-R1/SEC-R2/SEC-R3 are closed (SEC-R3 closed by I-259, which
+  removed the setup-swift action and its stale ignore); the Rust advisory audit
+  and full editor npm audit run in CI.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
+
+## SEC-R4/SEC-R5 crypto migration (2026-12-28, PR #162, I-262)
+
+No local build is used as device acceptance; CI is the authoritative Rust gate.
+Branch `fix/sec-r4-r5` merges `origin/master` at `462d593` and closes SEC-R4
+and SEC-R5 (decision I-262):
+
+- **Workspace:** `rsa = "=0.10.0"` (`pkcs1v15`), `sha1 = "=0.11.0"`,
+  `getrandom = "=0.4.4"` (`sys_rng`); the `rsa-russh`/`pkcs1-russh` aliases are
+  removed because `russh`/`ssh-key` share `rsa` 0.10; `libadb` 0.6.0 is
+  patched via `[patch.crates-io]` to the new `vendor/libadb` (MIT) because
+  published `libadb` 0.6.x through 0.10.0 require `rsa` 0.9 and
+  `curve25519-dalek` 4. Tizen signing/SDB auth, Apple provisioning/signing
+  tests and the webOS PEM fallback are ported to the rsa 0.10 API and unified
+  `signature` 3 / `pkcs8` 0.11 / `digest` 0.11 types; Tizen ECDSA output stays
+  raw `r||s` and the SDB/ADB public-key blob layout is unchanged.
+- **Vendored crates:** `vendor/apple-codesign` moves to `rsa` 0.10.0,
+  `spake2` 0.5.0-pre.0 and `getrandom` 0.4.4 while keeping its
+  `x509-certificate` 0.24 types and converting at the RSA boundary (PKCS#1
+  parse, explicit-hash OAEP, `to_pkcs8_der_vec`). `vendor/idevice` moves to
+  `rsa` 0.10.0, `ed25519-dalek` 3 and `x25519-dalek` 3 (curve25519-dalek
+  5.1.1) and assembles the same root/device CA certificate TBS directly because
+  rsa 0.10 emits spki 0.8 while `x509-cert` 0.2.5 uses spki 0.7.
+  `vendor/libadb` moves pairing to curve25519-dalek 5.1.1, hkdf 0.13.0, sha1
+  0.11.0 and chacha20 0.10.2 (replacing rand_chacha 0.3); keys, SPAKE2 (pinned
+  vectors), TLS identities, mincrypt key blob and tests are ported, and the
+  *ring* rustls provider stays. Patch details are in each crate's `PATCHES.md`.
+- **Advisory baseline:** `Cargo.lock` contains `rsa` 0.10.0 and
+  `curve25519-dalek` 5.1.1 only (no `rsa` 0.9.10 / `curve25519-dalek` 4.1.3);
+  `ed25519-dalek` 3.0.0 and `x25519-dalek` 3.0.0 are new. `.cargo/audit.toml`
+  has `ignore = []` (2-entry baseline closed), and `.github/dependabot.yml`
+  drops the `rsa` ignore.
+- **Local hints only:** `cargo fmt --all -- --check` clean;
+  `cargo check --workspace --all-targets --locked --jobs 1` exit 0 after
+  merging `origin/master`; `cargo clippy --workspace --all-targets --locked
+  --jobs 1 -- -D warnings` exit 0 after merging `origin/master`;
+  `cargo test -p impresario-clients --lib --locked --jobs 1` 85 passed and
+  `cargo test -p impresario-apple-device --lib --locked --jobs 1` 38 passed
+  earlier on the branch; `cargo metadata --locked` exit 0.
+- **CI evidence:** at code head `9f8c98a`, PR #162 CI run `52357111615` passed
+  all jobs and `all checks` (rustfmt, clippy, cargo test, platform checks on
+  windows-latest and macos-15, editor, inspector UI, proto, android, apple,
+  flutter; the manual Windows artifact job skipped as designed);
+  Dependency audit run `52357111489` passed with the empty allowlist and
+  Dependency review run `52357111388` passed. The docs-only commit recording
+  this evidence re-runs CI before merge.
+- **Not claimed:** no device validation was run on the migrated Tizen SDB,
+  Apple signing/provisioning or ADB pairing paths; device network remained
+  unavailable. CI unit/integration tests and the now-empty Rust advisory audit
+  are the evidence gate.
 
 ## iOS inspector P0 fixes and partial validation (2026-12-28)
 

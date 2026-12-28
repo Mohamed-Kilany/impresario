@@ -84,7 +84,7 @@ impl TlsClientConfig {
         // Spelled out, not defaulted: a feature-unified build may switch on
         // `tls12` or another provider, and a default would follow it. rustls
         // 0.23.48 deprecates ring in favour of aws-lc-rs; this workspace stays
-        // on ring to avoid a CMake/C native build (I-246, SEC-R5).
+        // on ring to avoid a CMake/C native build (I-246).
         #[allow(deprecated)]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let (chain, key) = identity.rustls_parts();

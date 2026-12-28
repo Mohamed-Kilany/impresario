@@ -354,9 +354,10 @@ cargo build --locked -p impresario-master -p impresario-connector --release
   profiles, keys, pairing records or tokens.
 - Reports may contain screenshots of the application under test — treat the
   `reports/` directory as sensitive.
-- Dependency advisories are tracked as `SEC-R3`–`SEC-R5` in
-  `REMAINING-TASKS.md`; do not remove an audit allowlist entry without the
-  associated migration and CI evidence.
+- Dependency advisories are tracked as `SEC-R1`–`SEC-R5` in
+  `REMAINING-TASKS.md` (all closed as of 2026-12-28); `.cargo/audit.toml` has
+  an empty allowlist, and any new advisory fails the Rust audit until a
+  compatible migration is done and CI verifies it.
 
 ## License
 
