@@ -57,7 +57,7 @@ url = "2.5.8"
 
 # cli / logging
 clap = { version = "4.6.7", features = ["derive", "env", "wrap_help"] }
-rpassword = "=7.5.5"
+rpassword = "=8.0.0"
 zeroize = "=1.9.2"
 clap_complete = "=4.6.12"
 tracing = "0.1.44"
