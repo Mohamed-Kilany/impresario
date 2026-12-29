@@ -40,6 +40,10 @@
 #
 # Bash 3.2 compatible (macOS /bin/bash); JSON checks use Python 3.
 set -euo pipefail
+# Windows Python otherwise encodes stdout with the legacy code page (for
+# example U+00B7 as the single byte 0xB7), which breaks UTF-8 evidence files.
+export PYTHONUTF8=1
+export PYTHONIOENCODING=utf-8
 
 if [ "$#" -ne 4 ]; then
   echo "usage: $0 <linux64|linux-arm64|mac-arm64|mac-x64|win64> <impresario> <impresario-connector> <evidence-dir>" >&2
@@ -200,7 +204,7 @@ from pathlib import Path
 rows = []
 check_path = Path(checks_file)
 if check_path.is_file():
-    for line in check_path.read_text(encoding="utf-8").splitlines():
+    for line in check_path.read_text(encoding="utf-8", errors="replace").splitlines():
         parts = line.split("\t", 2)
         if len(parts) == 3:
             rows.append(parts)
