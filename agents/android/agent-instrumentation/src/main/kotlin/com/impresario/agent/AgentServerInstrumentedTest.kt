@@ -289,9 +289,9 @@ class AgentServerInstrumentedTest {
             )
             assertOk(collector.awaitResult("a4"), "home title text")
             requests.onNext(
-                checkCommand("a5", CheckKind.COUNT, clazz("android.widget.Button"), expectedCount = 7),
+                checkCommand("a5", CheckKind.COUNT, clazz("android.widget.Button"), expectedCount = 9),
             )
-            assertOk(collector.awaitResult("a5"), "seven scenario rows")
+            assertOk(collector.awaitResult("a5"), "nine scenario rows")
 
             // -- basic screen: click, long press, counter, status ----------
             requests.onNext(clickCommand("a6", androidId("stub_scenario_basic")))

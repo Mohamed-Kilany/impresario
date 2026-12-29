@@ -39,6 +39,7 @@ pub use agent_client::{
 pub use inspector_client::InspectorClient;
 pub use log::{LogBuffer, LogLevel, LogRecord, LogStream};
 pub use transport::{
-    connector_binary, transport_for, AdbTransport, AppleTransport, ConnectorTransport,
-    DeviceTransport, Endpoint, LogSource, LogSourceKind, NativeProbe, TransportError,
+    connector_binary, transport_for, AdbTransport, AdbWebViewBridge, AppleTransport,
+    ConnectorTransport, DeviceTransport, Endpoint, LogSource, LogSourceKind, NativeProbe,
+    TransportError, WebViewBridge,
 };

@@ -19,6 +19,7 @@ path = "src/main.rs"
 impresario-core = { path = "../impresario-core" }
 impresario-language = { path = "../impresario-language" }
 impresario-clients = { path = "../impresario-clients" }
+impresario-connector = { path = "../impresario-connector" }
 impresario-inspector-core = { path = "../impresario-inspector-core" }
 impresario-locator = { path = "../impresario-locator" }
 impresario-proto = { path = "../impresario-proto" }

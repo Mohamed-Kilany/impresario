@@ -19,6 +19,7 @@ pub(crate) mod convert;
 mod flutter;
 mod scene;
 mod visual;
+mod webview;
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write as _;
@@ -58,6 +59,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::jobs::{lease, JobStore};
 use flutter::{BridgeAttempt, FlutterLayerB};
 use scene::{AuditEntry, StoredEdit, UndoRecord};
+use webview::WebViewManager;
 
 /// Default inspector port (TASK-INSPECTOR section 10.1).
 pub const DEFAULT_PORT: u16 = 7311;
@@ -768,6 +770,8 @@ struct Snapshotter {
     /// Opt-in Flutter Layer B bridge. When absent, every acquisition uses the
     /// agent's platform accessibility tree (Layer A).
     bridge: Option<FlutterLayerB>,
+    /// INS-R7: native WebView DOM bridge shared with the input path.
+    webview: Arc<tokio::sync::Mutex<WebViewManager>>,
     /// Cleared when the attachment detaches, so an acquisition already in
     /// flight cannot publish another device's screen afterwards.
     alive: Arc<AtomicBool>,
@@ -811,6 +815,9 @@ impl Snapshotter {
                         if !self.alive.load(Ordering::Relaxed) {
                             return Ok(());
                         }
+                        // Layer B is the Flutter semantics tree; any previously
+                        // bridged native WebView session no longer matches it.
+                        self.webview.lock().await.clear().await;
                         let snapshot = convert::snapshot_from_proto(&response, &self.device);
                         self.set_layer("b");
                         self.shared.publish(snapshot);
@@ -837,7 +844,17 @@ impl Snapshotter {
         if !self.alive.load(Ordering::Relaxed) {
             return Ok(());
         }
-        let snapshot = convert::snapshot_from_proto(&response, &self.device);
+        let mut snapshot = convert::snapshot_from_proto(&response, &self.device);
+        // INS-R7: merge debuggable native WebView DOM under its native node;
+        // unavailable bridges degrade while keeping the accessibility subtree.
+        self.webview
+            .lock()
+            .await
+            .augment(&mut snapshot, &self.device)
+            .await;
+        if !self.alive.load(Ordering::Relaxed) {
+            return Ok(());
+        }
         self.set_layer("a");
         self.shared.publish(snapshot);
         Ok(())
@@ -880,6 +897,7 @@ fn spawn_watch(
     session_id: String,
     device: DeviceConfig,
     bridge: Option<FlutterLayerB>,
+    webview: Arc<tokio::sync::Mutex<WebViewManager>>,
     push: Arc<AtomicU8>,
 ) -> WatchTask {
     let interval = shared.config.inspector.poll_interval();
@@ -890,6 +908,7 @@ fn spawn_watch(
         session_id,
         device,
         bridge,
+        webview,
         alive: Arc::clone(&alive),
     };
     let handle = tokio::spawn(async move {
@@ -1033,6 +1052,8 @@ struct Attachment {
     inspector: InspectorClient,
     /// Opt-in Flutter Layer B bridge endpoint for this attachment.
     bridge: Option<FlutterLayerB>,
+    /// INS-R7: native WebView DOM bridge sessions and transport forwards.
+    webview: Arc<tokio::sync::Mutex<WebViewManager>>,
     push: Arc<AtomicU8>,
     _watch: WatchTask,
     /// INS-R2 interactive lease. Dropping it (detach/shutdown) releases the
@@ -1196,6 +1217,7 @@ impl Actor {
             agent,
             session_id,
             app_session,
+            webview,
             _watch: watch,
             ..
         } = attachment;
@@ -1203,6 +1225,16 @@ impl Actor {
         // acquisition already in flight will see the cleared `alive` flag and
         // will not publish after `latest` is reset below.
         drop(watch);
+        // INS-R7: close WebView DevTools sessions and abort their forwards
+        // before the transport tears down.
+        if tokio::time::timeout(DETACH_SHUTDOWN_TIMEOUT, async {
+            webview.lock().await.shutdown().await;
+        })
+        .await
+        .is_err()
+        {
+            tracing::warn!("timed out closing WebView bridge sessions during detach");
+        }
         let shutdown = async {
             if let Some(session) = app_session.as_ref() {
                 let _ = session.shutdown(false).await;
@@ -1544,12 +1576,18 @@ impl Actor {
     async fn poll(&mut self, include_screenshot: bool) -> Result<(), String> {
         self.check_transport().await?;
         let (inspector, session_id, device, bridge) = self.connection()?;
+        let webview = self
+            .attachment
+            .as_ref()
+            .map(|attachment| Arc::clone(&attachment.webview))
+            .ok_or_else(|| "no device is attached".to_string())?;
         let result = Snapshotter {
             shared: Arc::clone(&self.shared),
             inspector,
             session_id,
             device,
             bridge,
+            webview,
             alive: Arc::new(AtomicBool::new(true)),
         }
         .poll(include_screenshot)
@@ -1619,6 +1657,39 @@ impl Actor {
                 Ok(Ok(_)) => {}
             }
         }
+        // INS-R7: WebView DOM nodes and points inside a bridged WebView go
+        // through the connector's CDP input path, not the native agent.
+        let webview_input = if layer.as_deref() == Some("b") {
+            None
+        } else {
+            let webview = self
+                .attachment
+                .as_ref()
+                .map(|attachment| Arc::clone(&attachment.webview));
+            match webview {
+                Some(webview) => {
+                    webview
+                        .lock()
+                        .await
+                        .route_input(&mut request, snapshot.as_deref())
+                        .await
+                }
+                None => None,
+            }
+        };
+        if let Some(mut response) = webview_input {
+            if response.ok {
+                match self.poll(false).await {
+                    Ok(()) => {
+                        if let Some(latest) = self.shared.latest_snapshot() {
+                            response.rev = latest.rev;
+                        }
+                    }
+                    Err(error) => tracing::debug!(%error, "post-input snapshot failed"),
+                }
+            }
+            return Ok(response);
+        }
         let response =
             match tokio::time::timeout(SNAPSHOT_TIMEOUT, inspector.input(&session_id, request))
                 .await
@@ -1683,6 +1754,15 @@ async fn connect(
     // the first post-launch snapshot can already use it. A missing bridge is
     // not an attachment error: Layer A remains the default.
     let bridge = prepare_flutter_layer_b(&mut transport, &device).await;
+    let app_entry = app.and_then(|app| app.platform_with_fallback(device.platform));
+    // INS-R7: the Android transport forwards the app's WebView DevTools
+    // socket on demand; other transports have no WebView bridge.
+    let webview = Arc::new(tokio::sync::Mutex::new(WebViewManager::new(
+        device.platform,
+        transport.webview_bridge(),
+        app_entry.and_then(|entry| entry.id.clone()),
+        shared.config.inspector.min_visible_fraction(),
+    )));
     let token = crate::cli::agent_token();
     let agent = match AgentClient::connect_retry(
         endpoint.address(),
@@ -1696,7 +1776,6 @@ async fn connect(
             return Err(error.to_string());
         }
     };
-    let app_entry = app.and_then(|app| app.platform_with_fallback(device.platform));
     let mut params = HandshakeParams::new(
         device.name.clone(),
         device.platform,
@@ -1806,6 +1885,7 @@ async fn connect(
         handshake.session_id.clone(),
         device.clone(),
         bridge.clone(),
+        Arc::clone(&webview),
         Arc::clone(&push),
     );
     Ok(Attachment {
@@ -1818,6 +1898,7 @@ async fn connect(
         current_app,
         inspector,
         bridge,
+        webview,
         push,
         _watch: watch,
         lease,

@@ -169,7 +169,7 @@ class DriverInstrumentedTest {
 
     @Test
     fun countsMatchesAcrossStrategies() {
-        assertEquals(7, driver.count(spec(SelectorStrategy.ANDROID_CLASS, "android.widget.Button")))
+        assertEquals(9, driver.count(spec(SelectorStrategy.ANDROID_CLASS, "android.widget.Button")))
         assertEquals(1, driver.count(spec(SelectorStrategy.TEXT, "Scroller")))
         assertEquals(0, driver.count(spec(SelectorStrategy.TEXT_CONTAINS, "no such text")))
     }

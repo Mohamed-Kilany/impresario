@@ -566,6 +566,8 @@ fn degraded_from_wire(entry: &str, truncated: bool) -> Degraded {
         "TIMEOUT" => DegradedReason::Timeout,
         "NOT_INSPECTABLE" => DegradedReason::NotInspectable,
         "FLUTTER_SEMANTICS_OFF" => DegradedReason::FlutterSemanticsOff,
+        "WEBVIEW_NOT_DEBUGGABLE" => DegradedReason::WebviewNotDebuggable,
+        "WEBVIEW_UNAVAILABLE" => DegradedReason::WebviewUnavailable,
         "UNSUPPORTED" => DegradedReason::Unsupported,
         "PARTIAL" => DegradedReason::Partial,
         _ => DegradedReason::Error,

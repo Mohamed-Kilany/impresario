@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -220,6 +221,26 @@ pub struct NativeProbe {
     pub warnings: Vec<String>,
 }
 
+/// Host bridge to a platform WebView DevTools endpoint (INS-R7).
+///
+/// The Android transport discovers the app's `webview_devtools_remote_<pid>`
+/// abstract socket and forwards it to a host loopback port; the master then
+/// speaks CDP to the forwarded WebView. A missing socket means the app has not
+/// enabled WebView debugging (`WEBVIEW_NOT_DEBUGGABLE`).
+#[async_trait]
+pub trait WebViewBridge: Send + Sync {
+    /// Prepare a host-reachable `host:port` endpoint for `package`'s WebView,
+    /// or `None` when the package exposes no debuggable WebView socket.
+    async fn prepare(&self, package: &str) -> Result<Option<String>, TransportError>;
+
+    /// Drop the forward for one package when its WebView disappears or the
+    /// app restarts. Idempotent.
+    fn release(&self, _package: &str) {}
+
+    /// Abort every active forward (attachment teardown). Idempotent.
+    fn release_all(&self);
+}
+
 /// One device transport per family (spec section 9).
 #[async_trait]
 pub trait DeviceTransport: Send {
@@ -276,6 +297,12 @@ pub trait DeviceTransport: Send {
         _device: &DeviceConfig,
     ) -> Result<Option<String>, TransportError> {
         Ok(None)
+    }
+
+    /// Host bridge for native WebView DevTools sockets (INS-R7). The default
+    /// is `None`; Android forwards the app's abstract socket on demand.
+    fn webview_bridge(&self) -> Option<Arc<dyn WebViewBridge>> {
+        None
     }
 
     /// A fatal transport-session failure, when the underlying runner died.
@@ -640,6 +667,125 @@ impl DeviceTransport for ConnectorTransport {
 // AdbTransport (android, androidtv)
 // ---------------------------------------------------------------------------
 
+struct AdbWebViewForward {
+    socket: String,
+    endpoint: String,
+    handle: tokio::task::JoinHandle<()>,
+}
+
+/// Per-attachment Android WebView bridge: discovers `webview_devtools_remote_<pid>`
+/// for the attached app and forwards it to a host loopback port on demand
+/// (INS-R7). Old forwards for the same package are aborted when the app
+/// restarts with a new pid.
+pub struct AdbWebViewBridge {
+    client: AdbClient,
+    forwards: Mutex<BTreeMap<String, AdbWebViewForward>>,
+}
+
+impl AdbWebViewBridge {
+    #[must_use]
+    pub fn new(client: AdbClient) -> Self {
+        Self {
+            client,
+            forwards: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    fn drop_forward(&self, package: &str) {
+        let removed = {
+            let mut forwards = self
+                .forwards
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            forwards.remove(package)
+        };
+        if let Some(entry) = removed {
+            entry.handle.abort();
+        }
+    }
+}
+
+#[async_trait]
+impl WebViewBridge for AdbWebViewBridge {
+    async fn prepare(&self, package: &str) -> Result<Option<String>, TransportError> {
+        let socket = self
+            .client
+            .webview_devtools_socket(package)
+            .await
+            .map_err(AdbTransport::adb_error)?;
+        let Some(socket) = socket else {
+            // The app quit or disabled WebView debugging: do not keep a
+            // forward to a dead abstract socket.
+            self.drop_forward(package);
+            return Ok(None);
+        };
+        {
+            let mut forwards = self
+                .forwards
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            if let Some(existing) = forwards.get(package) {
+                if existing.socket == socket && !existing.handle.is_finished() {
+                    return Ok(Some(existing.endpoint.clone()));
+                }
+            }
+            if let Some(dead) = forwards.remove(package) {
+                dead.handle.abort();
+            }
+        }
+        let port = free_local_port().await?;
+        let handle = crate::adb::spawn_forward_destination(
+            &self.client,
+            &format!("localabstract:{socket}"),
+            port,
+        )
+        .await
+        .map_err(AdbTransport::adb_error)?;
+        let endpoint = format!("127.0.0.1:{port}");
+        let replaced = {
+            let mut forwards = self
+                .forwards
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            forwards.insert(
+                package.to_string(),
+                AdbWebViewForward {
+                    socket,
+                    endpoint: endpoint.clone(),
+                    handle,
+                },
+            )
+        };
+        if let Some(entry) = replaced {
+            entry.handle.abort();
+        }
+        Ok(Some(endpoint))
+    }
+
+    fn release(&self, package: &str) {
+        self.drop_forward(package);
+    }
+
+    fn release_all(&self) {
+        let entries: Vec<AdbWebViewForward> = {
+            let mut forwards = self
+                .forwards
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            std::mem::take(&mut *forwards).into_values().collect()
+        };
+        for entry in entries {
+            entry.handle.abort();
+        }
+    }
+}
+
+impl Drop for AdbWebViewBridge {
+    fn drop(&mut self) {
+        self.release_all();
+    }
+}
+
 /// Android-family transport (spec section 9): native ADB checks, agent APK
 /// install/refresh, instrumentation runner and host-side logcat. The master
 /// dials the agent over the network whenever the device has a discoverable
@@ -654,6 +800,8 @@ pub struct AdbTransport {
     /// Layer B: local listener forwarded to the app's loopback bridge.
     bridge_local_port: Option<u16>,
     bridge_forward: Option<tokio::task::JoinHandle<()>>,
+    /// INS-R7: on-demand WebView DevTools socket forwards.
+    webview: Option<Arc<AdbWebViewBridge>>,
     instrument: Option<tokio::task::JoinHandle<()>>,
     logcat: Option<tokio::task::JoinHandle<()>>,
     home: Option<Home>,
@@ -677,6 +825,7 @@ impl AdbTransport {
             forward: None,
             bridge_local_port: None,
             bridge_forward: None,
+            webview: None,
             instrument: None,
             logcat: None,
             home: None,
@@ -943,6 +1092,7 @@ impl DeviceTransport for AdbTransport {
             None => free_local_port().await?,
         };
         self.client = Some(client.clone());
+        self.webview = Some(Arc::new(AdbWebViewBridge::new(client.clone())));
 
         let probe = client.probe().await.map_err(Self::adb_error)?;
         self.logs.push(LogRecord::new(
@@ -1031,7 +1181,16 @@ impl DeviceTransport for AdbTransport {
         Ok(Some(format!("127.0.0.1:{port}")))
     }
 
+    fn webview_bridge(&self) -> Option<Arc<dyn WebViewBridge>> {
+        self.webview
+            .clone()
+            .map(|bridge| bridge as Arc<dyn WebViewBridge>)
+    }
+
     async fn teardown(&mut self) -> Result<(), TransportError> {
+        if let Some(bridge) = self.webview.take() {
+            bridge.release_all();
+        }
         if let Some(handle) = self.instrument.take() {
             handle.abort();
             let _ = handle.await;
