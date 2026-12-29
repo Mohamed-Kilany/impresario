@@ -1,7 +1,7 @@
 ﻿# Status
 
 Current development status and dated verification records. Last updated
-2026-12-28.
+2026-12-29.
 
 `AGENTS.md` "Current state"/"Next" is the short operational summary;
 `INSPECTOR.md` is the Element Inspector single source of truth;
@@ -13,7 +13,7 @@ took place; CI is the only authoritative Rust build/test gate, and device
 validation uses downloaded CI artifacts, never local builds. Unverifiable or
 unrun checks stay `unverifiable`/not claimed.
 
-## Current gaps at a glance (2026-12-28)
+## Current gaps at a glance (2026-12-29)
 
 - **Apple:** the Apple ID session and tvOS/iOS signing profiles were renewed
   on 2026-12-21 with the PR #130 CI artifact (`bb3ad63`, run `50795379823`):
@@ -62,8 +62,13 @@ unrun checks stay `unverifiable`/not claimed.
   permission reset/on-phone tap; `T3-R5` (FairPlay/DRM asset) and `T3-R6`
   (full streaming journey) remain deferred (no FairPlay material or streaming
   credentials available). PR #128's expiry/identity fixes and PR #130's
-  client-info normalization remain in place. Free-team profiles now expire
-  `2026-12-31` and will need renewal again by then.
+  client-info normalization remain in place. The `ios-523d45d` iOS profiles
+  expire `2026-12-31` and will need renewal again by then. On 2026-12-29 a tvOS-only
+  post-`master-20261225` pass (`appletv`, CI artifact `52466999972`,
+  `tvos-3e3a9d1` products) renewed the `default` tvOS profiles (now through
+  `2027-01-05T08:19Z`) including `com.impresario.stub`, passed signing
+  verification, the full 111-step stub suite and the device-first inspector;
+  iPhone/iOS was not contacted per user instruction.
 - **iOS inspector P0 (2026-12-28, PR #158, I-261):** fixes for #150/#153/#154
   were implemented (original `d7747e7`/`7403f4b`, rebased `2358be8`/`081408e`)
   and merged as `462d593`; CI run `52349699005` (all jobs/`all checks`) and
@@ -124,16 +129,33 @@ unrun checks stay `unverifiable`/not claimed.
   `T3-R7` (four-device matrix), `T3-R8` (Android USB), `T3-R9` (managed
   Chromium on Linux/macOS), `T3-R10` (paid-team API key), `HD-2`/`HD-5`/`HD-6`/
   `HD-8`, and local `ai/` stack device evidence `AI-D1`..`AI-D6`.
-- **Security:** `SEC-R4` (rsa 0.9.10 / Dependabot #31) and `SEC-R5`
-  (curve25519-dalek 4.1.3) are implemented on PR #162 (`fix/sec-r4-r5`, I-262):
-  the workspace, vendored `apple-codesign`/`idevice` and vendored `libadb`
-  0.6.0 move to `rsa` 0.10.0 and `curve25519-dalek` 5.1.1, `Cargo.lock` no
-  longer contains either vulnerable version, `.cargo/audit.toml` has an empty
-  `ignore = []` baseline, and the `rsa` Dependabot ignore is removed (the
-  branch PR must merge before default-branch Dependabot #31 clears). PR #162
-  CI run `52357111615` passed all jobs/`all checks` at `9f8c98a` and
-  Dependency audit run `52357111489` passed with the empty allowlist. See
-  `## SEC-R4/SEC-R5 crypto migration (2026-12-28, PR #162)` below.
+- **Security / post-release device validation:** `SEC-R4` (rsa 0.9.10 /
+  Dependabot #31) and `SEC-R5` (curve25519-dalek 4.1.3) are merged on `master`
+  (#162 `f2f9497`, I-262) together with #163 (`3e3a9d1`, russh 0.67.1) and
+  #164 (`9f5b611`, rpassword 8.0.0): the workspace, vendored
+  `apple-codesign`/`idevice` and vendored `libadb` 0.6.0 use `rsa` 0.10.0 and
+  `curve25519-dalek` 5.1.1, `Cargo.lock` no longer contains either vulnerable
+  version, `.cargo/audit.toml` has an empty `ignore = []` baseline, and the
+  `rsa` Dependabot ignore is removed. Device passes on 2026-12-29 with manual
+  CI run `52466999972` at `3e3a9d1` (attempt 2 passed all jobs/`all checks`):
+  Tizen validated WGT signing/verification, re-signed install, inspector
+  runtime and a fresh SDB host key, but not SDB AUTH or fresh profile creation;
+  Apple tvOS validated profile provisioning (existing identity), signing
+  verification, the full 111-step stub suite and the device-first inspector
+  (iOS was not contacted; fresh signing identity / fresh pairing CA creation
+  were not run); LG webOS validated SSH transport with the legacy NISTP KEX
+  and encrypted RSA key, `app install`/`check`, inspector runtime and
+  screenshot/detach, but not the `rpassword` interactive prompt or fresh key
+  fetch; Android TV validated native ADB/APK install (`libadb` patched with
+  `rsa` 0.10), the protobuf 4.37.1 agent, inspector runtime and the full
+  111-step stub suite (with `scroll_max_attempts: 30` per I-70), but the
+  Android phone was offline and USB/nusb ADB was not exercised. No
+  authenticated app login or DRM check was attempted on any device. See
+  `## SEC-R4/SEC-R5 Tizen device verification (2026-12-29)`,
+  `## SEC-R4/SEC-R5 Apple tvOS device verification (2026-12-29)`,
+  `## SEC-R4/SEC-R5 LG webOS device verification (2026-12-29)`,
+  `## SEC-R4/SEC-R5 Android TV device verification (2026-12-29)` below and
+  `## SEC-R4/SEC-R5 crypto migration (2026-12-28, PR #162, I-262)`.
   `RUSTSEC-2026-0724` (zbus 5.19.0/6.6.0) was fixed by PR #159 merged as
   `045c349` (lockfile update to zbus 5.19.1/6.9.0). Dependabot #155
   (`taiki-e/install-action` 2.91.8) merged as `934cfd5`, #156 (thiserror 2.0.24
@@ -144,6 +166,208 @@ unrun checks stay `unverifiable`/not claimed.
   and full editor npm audit run in CI.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
+
+## SEC-R4/SEC-R5 Tizen device verification (2026-12-29)
+
+No local build. Device validation used the Windows artifact from manual CI
+run `52466999972` (`workflow_dispatch`, `build_windows_artifact=true`) at
+`master` commit `3e3a9d132497e362a5abded0bf3a1f1b4794ee24` (includes #162
+`f2f9497`, #163 `3e3a9d1`, #164 `9f5b611`):
+
+- `impresario.exe` SHA256
+  `A77B341488BBA286367137572E7350C08DE74C4DE7DDDA2B06C897B9A0EDF972`
+- `impresario-connector.exe` SHA256
+  `B4931982B089B630554B98B8FAE712EE7CDC86DBE341638C447930EA8395E6E8`
+
+The `windows (release artifact, manual dispatch)` job passed and uploaded
+`impresario-windows-x64`; on attempt 2 the run passed all jobs and
+`all checks` (the first attempt's `platform check (macos-15)` job had been
+cancelled; the rerun succeeded). Same-run artifacts also supplied the Android
+APKs used in the Android phase. Evidence:
+`target/device-setup/sec-r4-r5-20261229/evidence/tizen/` (ignored,
+`SUMMARY.md`).
+
+Device `samsung-tv` (`192.168.93.17:26101`, `UA55CU8500UXSA`, Tizen 9.0, DUID
+`P7CIFS3MU3C26`):
+
+- **Baseline/profile:** `impresario --version` `1.0.0`;
+  `sign tizen profile show samsung` reported the existing profile valid until
+  `2027-12-27T11:15:26Z`/`:27Z`; `device check samsung-tv --plain` exit 0
+  (SDB handshake, Tizen 9.0, DUID, profile covers DUID and is unexpired).
+- **WGT signing/verification:** `sign tizen package <fixture stub.wgt>
+  --profile samsung --duid P7CIFS3MU3C26` exit 0, produced
+  `stub-signed.wgt` (145,864 bytes, SHA256
+  `0B8FBEBFE723FEFE409472873ACC67D12C17AE5207934149D19102D7E96F0960`);
+  `sign tizen check stub-signed.wgt` exit 0 (`verified ... impresario.stub
+  1.0.0, 8 entries`). Negative checks all exit 2 with `IMP-SIGN-007`:
+  unsigned source (missing `author-signature.xml`), tampered distributor
+  `SignatureValue`, tampered author `SignatureValue`, and appended byte to
+  `index.html` (author digest mismatch). This exercised PKCS#12 loading,
+  RSA/XML-DSig author+distributor signing and the `zip` path with `rsa`
+  0.10.0.
+- **Install/check:** `app install stub --device samsung-tv` exit 0
+  (`installed impresario.stub on samsung-tv (Tizen, re-signed)`; connector
+  re-signed the unsigned fixture and TV accepted `0 vd_appinstall`);
+  `app check stub --device samsung-tv` exit 0 (installed, profile covers
+  DUID and unexpired).
+- **Inspector/runtime:** `impresario inspector --device samsung-tv --app
+  stub --port 7336 --no-tui -q` attached `stub` at 28 nodes rev 1,
+  `settled: true`, `layer: "a"`, `session-1` (exercises `0 debug`, SDB `tcp:`
+  forwarding and CDP). `POST /api/locator/verify` for
+  `role=heading[name="Impresario remote stub"]` returned count 1,
+  unique/visible/stable `e5` rev 1; `/api/screenshot` returned a valid
+  1920x1080 PNG (116,162 bytes); `POST /api/input {"kind":"key","key":"right"}`
+  returned HTTP 200 rev 2 and the snapshot showed `key=right`, `code=39`,
+  `focus=stub_scenario_text`; `POST /api/detach` returned HTTP 200. Inspector
+  stopped, port 7336 closed, no `impresario*` processes remained.
+- **Fresh SDB host key:** after backing up `~/.impresario/keys/tizen_adbkey`
+  (SHA256 `C6D74E67...28F66C`) and moving it aside, `device check samsung-tv
+  --plain -vv` exit 0 in 0.37 s generated a new 1217-byte PKCS#8 RSA key
+  (SHA256 `AE9DF9A4...7F67BAD`) via `getrandom::SysRng`/`rsa` 0.10.0; a second
+  check with that key exit 0. Debug logs showed only `SDB handshake complete`
+  and no AUTH token/public-key requests. The original key was restored
+  (SHA256 verified) and `device check` exit 0; the temporary backup was
+  deleted.
+- **Not verified/unverifiable on device:** the TV issued no SDB AUTH
+  challenge even for the fresh key, so `sign_token` (RSA/SHA-1) and
+  `android_public_key` (mincrypt blob) remain CI-only; fresh `sign tizen
+  profile create` (new key/CSR/PKCS#12, Samsung account login) was not run
+  because it requires interactive Samsung browser login/2FA, so material
+  creation remains unverified on device (`profile add` was not run separately;
+  PKCS#12 loading is covered by signing/install). No Tizen uninstall,
+  preinstalled-app `0 debug`, or authenticated STC TV login was claimed.
+
+## SEC-R4/SEC-R5 Apple tvOS device verification (2026-12-29)
+
+No local build. Same Windows artifact from manual CI run `52466999972` at
+`3e3a9d1` (SHA256 above). Only tvOS (`appletv`) was contacted per the user's
+instruction that only tvOS is available; iPhone/iOS was not contacted. Fresh
+same-commit unsigned Apple products from Apple Xcode run `52480303912`
+(`workflow_dispatch`, both jobs success) were downloaded and imported as
+`tvos-3e3a9d1`; the pre-existing `current` tvOS product set (2026-12-20) was
+also exercised. Evidence:
+`target/device-setup/sec-r4-r5-20261229/evidence/apple/` (ignored,
+`SUMMARY.md`).
+
+Device `appletv` (`192.168.93.19`, `AppleTV6,2`, tvOS 26.6.1 `23L781`, UDID
+`1145997adadd761e5d0f48a33f8666e24c4d9491`):
+
+- **Baseline/provisioning:** `account status --online` verified the Apple
+  session (team `GR2NDRW99B`, developer token expires `2027-12-21T12:44:43Z`);
+  `apple doctor --host 192.168.93.19 --plain` exit 0 (DDI `23L781` complete
+  and mounted). `apple signing provision --name default --platform tvos
+  --udid 1145997adadd761e5d0f48a33f8666e24c4d9491 --with-stub` exit 0,
+  reusing identity certificate `14737F87C0645B68831D9AA806AAAADF`/key and
+  creating profiles for `com.impresario.agent`, `com.impresario.stub`,
+  `com.impresario.agent.tests.xctrunner`, `com.impresario.agent.tests`
+  expiring `2027-01-05T08:19:09Z`-`:12Z`; `apple signing status --name
+  default` lists all four. `apple signing verify --name default --products
+  current --with-stub` and `--products tvos-3e3a9d1 --with-stub` exit 0,
+  signing host/runner/nested XCTest/stub bundles with
+  `_CodeSignature/CodeResources` through `apple-codesign` CMS signing with
+  `rsa` 0.10.0.
+- **Recovery:** the first two suite prepares failed at the RSD testmanagerd
+  DTX handshake (idle device); `impresario apple restart --host
+  192.168.93.19` exit 0 rebooted the TV. After a transient post-reboot
+  InstallationProxy socket failure and DDI remount, the TV was on the tvOS
+  "Who's watching?" profile chooser; the suite's 9/10 `FOCUS_UNREACHABLE`
+  results were that system screen and cleared once the user selected a
+  profile (screenshots kept under `report-20261229-082424-9240-profile-picker/`).
+- **Full stub suite:** `IMPRESARIO_APPLE_PRODUCTS=tvos-3e3a9d1 impresario
+  run --play ...\stub-tests --device appletv --app stub --plain` exit 0, run
+  `20261229-085731-6f3b`, 10/10 acts, 111/111 steps, 0 failed (3m24s); report
+  and 12 screenshots kept. An earlier full pass with `current` products (run
+  `20261229-085202-1c89`) also passed 10/10 acts, 111/111 steps. This
+  exercised signing/install of host/runner/nested/stub, DDI mount,
+  direct-RSD XCUITest startup, gRPC agent session, input checks
+  (D-pad/OK/long-press/text/scroller/selection/flags/keys), info/media checks
+  and teardown.
+- **Inspector device-first:** `IMPRESARIO_APPLE_PRODUCTS=tvos-3e3a9d1
+  impresario inspector --device appletv --port 7338 --no-tui -q` attached
+  `app: null`, platform `tvos`, 42 nodes rev 1, `settled: true`, `layer: "a"`
+  (session `67c77636-f22a-46f4-bc7a-7409c90c5e6d`); `/api/snapshot` HTTP 200
+  (30,458 bytes), key `right` input HTTP 200, `/api/screenshot` HTTP 200
+  1920x1080 PNG (3,169,108 bytes), `/api/detach` HTTP 200; inspector stopped,
+  port 7338 closed, no `impresario*` processes remained. The same flow with
+  `current` products (port 7337) passed 42 nodes rev 1, key input HTTP 200,
+  1920x1080 PNG (3,139,370 bytes), detach 200; `testid=ic_logo` verify
+  returned count 0 on PineBoard (recorded in `15-locator-ic_logo.txt`).
+- **Not verified:** `apple signing provision --new-identity` (fresh RSA
+  keygen/CSR/PKCS#12) was not run to avoid creating/revoking a developer
+  certificate; fresh lockdown pairing / `idevice::ca` certificate generation
+  was not run (existing pairing/tunnel reused; pair-verify/RSD/DDI/install/
+  XCUITest were exercised); `apple-codesign` remote-signing OAEP/SPAKE2 paths
+  are not used by device flows; iOS/iPhone was not contacted per instruction
+  (`ios-523d45d` profiles expire `2026-12-31T12:05Z`); no authenticated app
+  login or DRM/FairPlay check was attempted.
+
+## SEC-R4/SEC-R5 LG webOS device verification (2026-12-29)
+
+No local build. Same Windows artifact from manual CI run `52466999972` at
+`3e3a9d1` (attempt 2 passed all jobs/`all checks`). Evidence:
+`target/device-setup/sec-r4-r5-20261229/evidence/webos/` (ignored,
+`SUMMARY.md`).
+
+Device `lg-webos` (`192.168.93.35`, LG webOS TV with an OpenSSH 6.1 server
+offering only NISTP ECDH KEX):
+
+- **Transport/credential store:** `device passphrase lg-webos --status` exit 0
+  (`saved`; value never displayed); stored encrypted key
+  `~/.impresario/keys/webos/192.168.93.35.pem` reused; `device check lg-webos
+  --plain` exit 0 (`SSH prisoner@192.168.93.35:9922`, host key TOFU pinned,
+  `2 app(s) installed`, expected `deviceInfo` luna `Denied` warning). Exercised
+  `russh` 0.67.1 NISTP handshake and `rsa` 0.10.0 SSH auth with the legacy
+  encrypted PEM key.
+- **App lifecycle:** `app check stub` before/after exit 0; `app install stub
+  --device lg-webos --plain` exit 0 (`installed com.impresario.stub on
+  lg-webos (webOS)`), exercising deterministic IPK packaging, SFTP upload and
+  luna `dev/install`.
+- **Inspector/runtime:** `impresario inspector --device lg-webos --app stub
+  --port 7339 --no-tui -q` attached `stub` 28 nodes rev 1, settled, layer `a`,
+  session `session-1`; `/api/snapshot` HTTP 200 (27,016 bytes);
+  `role=heading[name="Impresario remote stub"]` count 1, unique/visible/stable
+  `e5`; key `right` input HTTP 200 rev 2; `/api/screenshot` HTTP 200,
+  1920x1080 PNG, 115,569 bytes; `/api/detach` HTTP 200; inspector stopped,
+  port 7339 closed, no `impresario*` processes.
+- **Not verified:** `rpassword` 8.0.0 hidden interactive prompt (passphrase
+  already saved; no TTY prompt run); fresh `/webos_rsa` key fetch (stored key
+  reused); no authenticated app login/DRM.
+
+## SEC-R4/SEC-R5 Android TV device verification (2026-12-29)
+
+No local build. Same Windows artifact from manual CI run `52466999972` at
+`3e3a9d1`, plus the same-run `impresario-android-agent` artifact downloaded to
+`target/device-setup/android-52466999972`; APK SHA256s and logs in
+`target/device-setup/sec-r4-r5-20261229/evidence/android/` (ignored,
+`SUMMARY.md`). Workspace temp `stub` gained `android`/`androidtv` id
+`com.impresario.stub`; Android phone `192.168.93.76` did not ping.
+
+Device `androidtv` (`192.168.93.22:5555`, `G03_4K_GB` / TCL Smart TV Pro,
+Android 11, 1920x1080 @2x):
+
+- **Native ADB/install/handshake:** `device check androidtv --refresh --plain`
+  exit 0 (refresh reported the three agent packages absent, then probe passed
+  as `UiAutomator2` via native ADB over TCP, no `adb` binary); the next
+  `device check` installed the three same-run APKs through `prepare` and
+  passed; `app check stub --device androidtv --plain` exit 0. Exercised the
+  patched `libadb` 0.6.0 transport (`rsa` 0.10.0 / `curve25519-dalek` 5.1.1)
+  and the protobuf 4.37.1 agent artifact.
+- **Inspector/runtime:** `impresario inspector --device androidtv --app stub
+  --port 7340 --no-tui -q` (CLI APK env vars set) attached 18 nodes rev 1,
+  settled, layer `a`, `bridge_endpoint 127.0.0.1:55323`; `/api/snapshot` HTTP
+  200 (14,876 bytes); `testid=stub_title` count 1, unique/visible/stable `e9`;
+  key `right` input HTTP 200; `/api/screenshot` HTTP 200, 1920x1080 PNG, 55,534
+  bytes; `/api/detach` HTTP 200; inspector stopped, port 7340 closed, no
+  `impresario*` processes.
+- **Full stub suite:** with the default `scroll_max_attempts: 10`, run
+  `20261229-090606-0655` failed only `Scroll` (`scrollto => Row29`,
+  `ELEMENT_NOT_FOUND` after 10 steps; rows 3-9 visible, matching I-70's TV
+  budget); with the documented workspace `scroll_max_attempts: 30`, run
+  `20261229-090758-2198` passed 10/10 acts, 111/111 steps, 0 failed (1m20s),
+  with report and 12 screenshots kept.
+- **Not verified:** Android phone/Android 13 specifics (offline); USB/nusb ADB
+  transport (TV used native ADB over TCP); authenticated app login/DRM or the
+  `impresario-android-hook` AAR runtime.
 
 ## SEC-R4/SEC-R5 crypto migration (2026-12-28, PR #162, I-262)
 
@@ -193,7 +417,11 @@ and SEC-R5 (decision I-262):
 - **Not claimed:** no device validation was run on the migrated Tizen SDB,
   Apple signing/provisioning or ADB pairing paths; device network remained
   unavailable. CI unit/integration tests and the now-empty Rust advisory audit
-  are the evidence gate.
+  are the evidence gate. Follow-up (2026-12-29): Tizen, Apple tvOS, LG webOS
+  and Android TV device validation passed on `samsung-tv`, `appletv`,
+  `lg-webos` and `androidtv` with manual CI run `52466999972` (`3e3a9d1`,
+  attempt 2 all jobs/`all checks` passed); see the four
+  `## SEC-R4/SEC-R5 ... device verification (2026-12-29)` sections above.
 
 ## iOS inspector P0 fixes and partial validation (2026-12-28)
 
