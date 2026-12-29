@@ -118,8 +118,9 @@ unrun checks stay `unverifiable`/not claimed.
   `--app netflix`/`--app stc-tv` starts (Netflix real welcome/Sign In screen,
   not signed in).
   Inspector backlog: `INS-R7` is implemented and Android WebView device-validated
-  on 2026-12-29 (PR #166, I-263; Apple WKWebView detection/degradation only,
-  degradation paths unit-tested only), leaving `INS-R11` and `INS-R13`;
+  on 2026-12-29 (PR #166 merged as `be4f23a`, I-263; Apple WKWebView
+  detection/degradation only, degradation paths unit-tested only), leaving
+  `INS-R11` and `INS-R13`;
   `INS-R1` closed on 2026-12-23 with the iPhone Layer B QA-harness acceptance;
   `INS-R16`/`INS-R17` closed on 2026-12-23 with PR #138 (`858c86e`: CI
   `51282696528`, Apple Xcode `51282696588`) after production STC TV login-screen
@@ -129,8 +130,10 @@ unrun checks stay `unverifiable`/not claimed.
 - **Other deferred/open items:** `T2-R4` (clean-VM), `T3-R3` (iOS local-network
   prompt), `T3-R5` (FairPlay/DRM asset), `T3-R6` (streaming journey),
   `T3-R7` (four-device matrix), `T3-R8` (Android USB), `T3-R9` (managed
-  Chromium on Linux/macOS), `T3-R10` (paid-team API key), `HD-2`/`HD-5`/`HD-6`/
-  `HD-8`, and local `ai/` stack device evidence `AI-D1`..`AI-D6`.
+  Chromium on Linux/macOS plus Windows CI regression; implementation and
+  five-platform `validate_managed_chromium` matrix ready, evidence pending), `T3-R10`
+  (paid-team API key), `HD-2`/`HD-5`/`HD-6`/`HD-8`, and local `ai/` stack
+  device evidence `AI-D1`..`AI-D6`.
 - **Security / post-release device validation:** `SEC-R4` (rsa 0.9.10 /
   Dependabot #31) and `SEC-R5` (curve25519-dalek 4.1.3) are merged on `master`
   (#162 `f2f9497`, I-262) together with #163 (`3e3a9d1`, russh 0.67.1) and
@@ -3785,7 +3788,7 @@ with decoder/DRM honestly unverifiable.
 | HD-3 | webOS TV transport and install | **Closed 2026-10-29.** The full native SSH/SFTP/luna transport, deterministic IPK packaging and install/launch/forward path ran on the LG TV at `192.168.93.116` (SSH 9922, key server 9991). The Developer Mode passphrase is now saved per device name in the OS credential store (`impresario device passphrase <name>`); the 2026-10-29 run used the session-only `IMPRESARIO_WEBOS_PASSPHRASE` override. This TV rejects SFTP writes, so the SSH `cat > /media/developer/temp/...` fallback is the live upload path. `com.impresario.stub` 1.0.1 -> 1.0.2 passed 105/105 steps (`20261029-065359-d11c`, 26.5 s) and 1.0.2 -> 1.0.3 passed 105/105 (`20261029-082618-7cc3`, 27.1 s), including install verification, launch, SSH-forwarded CDP and the `Player => Video Playing` probe. The earlier 2026-10-21 four-device run used the connector/web path, not this native transport. | Closed; runbook `docs/DEVICES.md` §1.3 retained for re-verification |
 | HD-4 | Tizen TV transport, install and signing | **Closed 2026-10-29.** The native SDB transport, version-gated re-signing, verified app-list install and forwarding are implemented and replay-tested. On 2026-10-25 the Samsung TV completed `device check` over SDB: the handshake finished without an AUTH challenge, then capabilities, DUID `P7CIFS3MU3C26`, 864 apps, Tizen 9.0, staging `/home/owner/share/tmp/sdk_tools`, and the signing-required warning. A self-signed profile reached certificate validation and was rejected with `[118, -12] Invalid certificate chain with certificate in signature`. On 2026-10-29 the native `impresario sign tizen profile create` flow obtained a Samsung-issued author/distributor profile for DUID `P7CIFS3MU3C26` through the browser login (no Tizen Studio); the TV installed and launched package `impresario` / app `impresario.stub` and passed 105/105 steps (`20261029-082529-96bd`, 30.8 s), including `0 debug`, forwarded CDP and the `Player => Video Playing` probe. Tizen package IDs are limited to 10 characters; longer IDs fail with `[118, -4] Load archive info fail`. | Closed; runbook `docs/DEVICES.md` §1.4 retained for re-verification |
 | HD-5 | Android USB data and playback probes | The native `libadb`/nusb path is implemented, but this host exposed no ADB USB interface; all live phone/TV runs used TCP. Windows WinUSB setup and the USB session limits need a hardware pass (gap 15). The Android media stub, hook and playback probes now pass on the phone and TV (2026-11-16); USB itself remains unexercised, and exact decoder/DRM facts remain vendor-dependent. | Phase 6/7 hardware window; runbook `docs/DEVICES.md` §4.1 |
-| HD-6 | Managed Chromium outside Windows x64 | Five archives are pinned with size and SHA-256. Only Windows x64 download, extraction, AppContainer ACLs and headless launch actually ran here (gap 16). The web media/probe fixtures have only run on this host's Chrome; repeat them on each managed archive. | Phase 6/7 release-matrix window; runbook `docs/DEVICES.md` §4.2 |
+| HD-6 | Managed Chromium outside Windows x64 | Five archives are pinned with size and SHA-256. Only Windows x64 download, extraction, AppContainer ACLs and headless launch ran locally (gap 16). T3-R9 adds the `launch:headless` local web endpoint, safe internal-symlink extraction on Unix, `scripts/validate-managed-chromium.sh` and a manual five-platform CI matrix (Windows x64, Linux x64/arm64, macOS arm64/x64); CI matrix evidence is still pending (I-264). | Phase 6/7 release-matrix window; runbook `docs/DEVICES.md` §4.2 |
 | HD-7 | Real-TV CDP and web launch | **Closed 2026-10-29.** The connector is verified against headless Chrome. On both TVs the native transport launched the app, forwarded the inspector port, and handed the connector a working WebSocket: LG through SSH `direct-tcpip`, Tizen through `0 debug` plus an SDB `tcp:` forward. The shared 105-step play passed on both (`20261029-082618-7cc3`, 27.1 s; `20261029-082529-96bd`, 30.8 s), including D-pad keys, text entry, screenshots and the `Player => Video Playing` probe. The Tizen forward now retries transient sdbd handshake drops. | Closed; runbooks §1.3/§1.4 retained for re-verification |
 | HD-8 | Fresh re-run of the Phase 4 device matrix | The four-device run `20261021-080459-ec51` and LG-only run `20261021-080418-843e` passed on 2026-10-21 and remain the acceptance evidence. LG and Tizen TVs are now individually hardware-verified through the native transports: LG 105/105 (`20261029-082618-7cc3`), Tizen 105/105 (`20261029-082529-96bd`), both including the `Player => Video Playing` probe. The Apple TV has a working agent path (I-150/I-152) and its full short-id 105-step stub play passed (`20261028-110828-b477`). No single run has yet exercised all four device classes together with the native transports and media probes; that fresh matrix remains the open item. | Phase 6/7 regression window after Phase 7; runbook `docs/DEVICES.md` §4.3 |
 
@@ -4005,10 +4008,13 @@ marked, so the numbers used elsewhere remain stable.
     refuses to start while instrumentation is running; both return explicit
     guidance instead of silently degrading.
 16. Managed Chromium is live-verified on **Windows x64 only**. All five
-    platform archives are pinned with version, size and SHA-256, but the
-    Linux/macOS downloads, extraction and browser launch have not run here;
-    the Windows AppContainer ACL grant is likewise Windows-only. No managed
-    download is attempted by `doctor` or a run without an installed copy.
+    platform archives are pinned with version, size and SHA-256; the Linux and
+    macOS downloads, extraction and headless browser launches are exercised by
+    the T3-R9 `validate_managed_chromium` CI matrix (I-264) and are pending
+    until that matrix runs here. The Windows AppContainer ACL grant is
+    Windows-only; Unix extraction accepts validated internal relative symlinks
+    for the macOS app bundle. No managed download is attempted by `doctor` or a
+    run without an installed copy.
 17. **Phase 4 live multi-device acceptance — closed 2026-10-21.** The
     four-device detached run `20261021-080459-ec51` passed with local Chrome,
     the Android phone, the Android TV and the LG webOS TV: 4 devices, 4 plays,

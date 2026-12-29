@@ -36,6 +36,10 @@ on:
         description: Build and upload the Windows release CLI/connector artifact for debugging or device validation
         type: boolean
         default: false
+      validate_managed_chromium:
+        description: Validate managed Chromium on Linux x64/arm64, macOS arm64/x64 and Windows x64 (download, doctor, headless runs, media/hook probes, removal)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -147,6 +151,60 @@ jobs:
           path: |
             target/release/impresario.exe
             target/release/impresario-connector.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  managed-chromium:
+    name: managed chromium (${{ matrix.platform }})
+    if: github.event_name == 'workflow_dispatch' && inputs.validate_managed_chromium
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux64
+          - os: ubuntu-24.04-arm
+            platform: linux-arm64
+          - os: macos-15
+            platform: mac-arm64
+          - os: macos-15-intel
+            platform: mac-x64
+          - os: windows-latest
+            platform: win64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build CLI and connector
+        run: cargo build --locked -p impresario-master -p impresario-connector --release
+      - name: Install headless Chromium runtime libraries
+        if: startsWith(matrix.os, 'ubuntu')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 \
+            libcairo2 libcups2t64 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64 \
+            libnspr4 libnss3 libpango-1.0-0 libpangocairo-1.0-0 libx11-6 \
+            libx11-xcb1 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 \
+            libxkbcommon0 libxrandr2
+      - name: Validate managed Chromium
+        shell: bash
+        env:
+          IMPRESARIO_ALLOW_SYSTEM_SETUP: "1"
+        run: |
+          bash scripts/validate-managed-chromium.sh \
+            "${{ matrix.platform }}" \
+            target/release/impresario \
+            target/release/impresario-connector \
+            "target/managed-chromium-evidence/${{ matrix.platform }}"
+      - name: Upload validation evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: impresario-managed-chromium-${{ matrix.platform }}
+          path: target/managed-chromium-evidence/${{ matrix.platform }}
           if-no-files-found: error
           retention-days: 14
 

@@ -92,7 +92,7 @@ override:
 
 | Type | Derived transport | Default protocol port |
 |---|---|---|
-| `web` on `127.0.0.1` | launch managed Chromium | — |
+| `web` on `127.0.0.1` | launch headless Chromium (`launch:headless`) | — |
 | `web` on another IP | CDP | `9222` |
 | `webOS` | SSH | `9922` |
 | `tizenOS` | SDB | `26101` |
@@ -179,15 +179,19 @@ both, as designed (see `docs/STATUS.md`).
   SHA-256 (the pinned size is shown for consent), and extracts it under the
   Impresario home. `doctor` only
   reports whether it is present; a run never downloads. On Windows the
-  installer also grants the AppContainer RX ACEs the sandbox needs (I-123).
-  The managed build is live-verified here; `CHROME_BIN` and system Chrome
-  remain supported.
+  installer also grants the AppContainer RX ACEs the sandbox needs (I-123);
+  on Unix the macOS app-bundle relative symlinks are accepted only after
+  target validation and traversal checks (I-264). Windows x64 was live-verified
+  here; the CI matrix validates all five pinned archives (Windows x64, Linux
+  x64/arm64, macOS arm64/x64), runbook §4.2.
+  `CHROME_BIN` and system Chrome remain supported.
 - `impresario-connector` is resolved as `$IMPRESARIO_CONNECTOR_BIN`, else a
   sibling of the master binary, else `impresario-connector` on `PATH` (I-33).
   The master starts it on a fresh loopback port for every run.
 - The device `ip` selects the mode:
-  - `127.0.0.1` (or another loopback address) — the connector starts managed
-    Chromium with a private profile and owns the process;
+  - `127.0.0.1` (or another loopback address) — the target endpoint is
+    `launch:headless`; the connector launches Chromium headless with a private
+    profile and owns the process;
   - any other IP — the connector attaches to Chrome already running with
     `--remote-debugging-port=9222` on that host.
 
@@ -1841,19 +1845,78 @@ The native USB implementation exists but this host only had TCP reachability.
 6. Record the USB serial, driver, run id, probe report and any
    `DEVICE_UNAVAILABLE` output.
 
-### 4.2 Managed Chromium outside Windows x64 (HD-6)
+### 4.2 Managed Chromium validation matrix (HD-6)
 
-1. On each of Linux x64, Linux arm64, macOS arm64 and macOS x64, install from
-   the pinned archive (consent/`--yes`) and verify its SHA-256.
-2. Run `doctor --json` and a headless web smoke play without system Chrome on
-   `PATH`; record whether sandbox/AppContainer setup is needed per OS.
-3. Run the media fixture play against `fixtures/web/media.html` and the hook
-   fixture in `fixtures/web/hook.html`: `Showing` with coverage/decoded/source,
-   `Player` playing/position/resolution/muted, DRM-disabled and the intentional
-   missing piece. Record the report evidence and confirm a missing piece is a
-   FAIL, not UNVERIFIABLE.
-4. Confirm `tools remove chromium` leaves no managed payload and that a run
-   never downloads without consent.
+All five pinned archives are validated with release binaries built in CI,
+never a local build. Dispatch `CI` manually with
+`validate_managed_chromium=true`; the `managed-chromium` job is excluded from
+the PR gate and runs this matrix:
+
+| Runner | Platform key |
+|---|---|
+| `ubuntu-24.04` | `linux64` |
+| `ubuntu-24.04-arm` | `linux-arm64` |
+| `macos-15` | `mac-arm64` |
+| `macos-15-intel` | `mac-x64` |
+| `windows-latest` | `win64` |
+
+Each job builds `impresario` and `impresario-connector` with
+`cargo build --locked -p impresario-master -p impresario-connector --release`,
+installs the Ubuntu headless Chromium runtime libraries (`--no-install-recommends`;
+the arm64 image has no system Chrome), then runs:
+
+```sh
+IMPRESARIO_ALLOW_SYSTEM_SETUP=1 bash scripts/validate-managed-chromium.sh \
+  <platform> target/release/impresario target/release/impresario-connector \
+  target/managed-chromium-evidence/<platform>
+```
+
+It uploads `impresario-managed-chromium-<platform>` (SUMMARY.md,
+environment.txt, checks.tsv, logs, JSON reports, installed path, generated
+workspace). The script uses an isolated `IMPRESARIO_HOME`, sanitized `PATH`
+and temporary workspace, and asserts:
+
+1. `tools install chromium` without `--yes` on a non-TTY exits 2 with the
+   consent message and creates no files or downloads.
+2. `tools install chromium --yes` installs the pinned archive, prints
+   `checksum ok` and the installed path; `tools list --json` reports the
+   executable under `tools/chromium/<version>/<platform>`.
+3. `doctor --json` reports the web platform `ready`, browser
+   `managed (tools/chromium)`, the connector and device detail
+   `launch · launch:headless`.
+4. A headless smoke play passes; the media play passes `Showing` for the
+   `.webm` video and `.png` poster with coverage/decoded/source, and `Player`
+   `Playing`, DRM-disabled, position/duration/resolution/muted evidence; the
+   hook fixture supplies `app_hook` evidence; the intentional missing piece
+   exits 1 with `CHECK_FAILED` and a FAIL `state=Playing` verdict (never
+   UNVERIFIABLE).
+5. `tools remove chromium` removes the payload; a subsequent run with no
+   managed install and no visible system browser exits 3 with
+   `DEVICE_UNAVAILABLE: no Chromium found...`, reports `status: "error"` and
+   downloads/installs nothing (the script hides well-known system Chrome
+   paths only for this check).
+
+`IMPRESARIO_ALLOW_SYSTEM_SETUP=1` is required for the documented temporary
+host setup (not for a host with no system browser): on Linux the script may set
+`kernel.apparmor_restrict_unprivileged_userns=0` through `sudo sysctl` and
+temporarily rename well-known system Chrome binaries; on macOS it uses
+`sandbox-exec` to hide `/Applications/Google Chrome.app`/`Chromium.app` (with a
+runtime preflight and `sudo mv` fallback when the sandbox does not hide them);
+on Windows Git Bash it temporarily renames the well-known Chrome/Edge
+executables. Everything is restored on exit (and on failure) and recorded in
+`environment.txt`/`SUMMARY.md`. Chrome is never started with `--no-sandbox`.
+
+A local run on Linux, macOS or Windows Git Bash can use the same script
+against release binaries from a CI artifact (Windows accepts the paths without
+the `.exe` suffix):
+
+```sh
+bash scripts/validate-managed-chromium.sh <platform> <impresario> \
+  <impresario-connector> <evidence-dir>
+```
+
+Record per-platform run IDs, SHA-256s, host setup and check results in
+`docs/STATUS.md`.
 
 ### 4.3 Post-Phase-7 device matrix regression (HD-8)
 
