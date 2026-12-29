@@ -268,21 +268,30 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   unit-tested only; evidence `target/device-setup/ins-r7-20261229/evidence/`
   (ignored, `SUMMARY.md`). Local hints only: scoped `cargo check`, webview unit
   tests 8/8, connector optional-domain test 1/1, clippy; GitHub CI is the gate.
-- **T3-R9/HD-6 managed Chromium Linux/macOS/Windows implementation
-  (2026-12-29, I-264; matrix validation pending):** local `web` devices now
-  handshake `launch:headless` (config test updated), and Unix extraction
-  accepts only relative `Normal`-component symlink targets for the macOS app
-  bundle while rejecting unsafe targets/traversal and cleaning partial staging;
-  the pinned `mac-arm64` archive has 5 such symlinks and 0 entries under them.
-  Manual CI input `validate_managed_chromium` adds a `managed-chromium` matrix
-  (`ubuntu-24.04`/`linux64`, `ubuntu-24.04-arm`/`linux-arm64`,
-  `macos-15`/`mac-arm64`, `macos-15-intel`/`mac-x64`,
-  `windows-latest`/`win64`) with `scripts/validate-managed-chromium.sh`
-  (including Git Bash native-path handling and temporary Windows system-browser
-  hiding) and `impresario-managed-chromium-*` evidence artifacts. Local
-  syntax/compile hints only: `cargo fmt --all -- --check`, `bash -n`, embedded
-  Python compile and scoped `cargo check -p impresario-core -p
-  impresario-master --tests --jobs 1`. Matrix evidence pending.
+- **T3-R9/HD-6 managed Chromium five-platform validation complete
+  (2026-12-29, PR #167 merged as `a4db739`, I-264):** manual CI run
+  `52589408844` at `7d2e71d` passed all five `managed-chromium` jobs
+  (`linux64`, `linux-arm64`, `mac-arm64`, `mac-x64`, `win64`) with 16/16
+  checks each on the pinned Chrome for Testing 155.0.8059.84 archives
+  (refusal, checksum/install, `tools list`, `doctor` with
+  `launch · launch:headless`, smoke/media/hook/missing probes, removal and
+  post-remove `DEVICE_UNAVAILABLE` exit 3). Local `web` devices handshake
+  `launch:headless`; Unix extraction accepts only safe relative
+  `Normal`-component symlinks for the macOS app bundle (5 in the `mac-arm64`
+  archive, 0 entries under them); manual input `validate_managed_chromium`
+  runs the five-platform matrix/script (`scripts/validate-managed-chromium.sh`,
+  including Git Bash native-path handling and temporary Windows system-browser
+  hiding) and uploads `impresario-managed-chromium-*` evidence. Evidence was
+  downloaded to ignored `target/device-setup/t3-r9-20261229/evidence/`. The
+  `win64` job passed all checks but uploaded no `SUMMARY.md`: Windows Python
+  wrote the middle dot as raw byte `0xB7` in `checks.tsv`, causing the summary
+  writer's UTF-8 decode to fail. PR #168 (`fix/t3-r9-windows-summary-utf8`, code
+  commit `7f00cfd`) forces `PYTHONUTF8=1`/`PYTHONIOENCODING=utf-8` and reads
+  `checks.tsv` with `errors="replace"`; it also carries this evidence update.
+  No post-fix Windows matrix run has been dispatched, so fixed Windows
+  `SUMMARY.md` output remains unverified. Local hints only for the fix:
+  `bash -n`, embedded Python compile and `cargo fmt --all -- --check`; no
+  local test or binary was run.
 - **SEC-R4/SEC-R5 merged; Tizen, Apple tvOS, LG webOS and Android TV
   device-validated (2026-12-29, PR #162 `f2f9497`, #163 `3e3a9d1`, #164
   `9f5b611`, I-262):** `rsa` 0.10.0 / `curve25519-dalek` 5.1.1 and the vendored
@@ -1428,11 +1437,12 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   CI-artifact device pass is recorded above; the rest of RD-7 remains open. The
   Playwright suite landed in #81, the accessibility scan in #83, and the visual
   baselines in #85.
-- **Working tree:** `master` at `be4f23a` (PR #166 merged INS-R7 Android
-  WebView bridge on 2026-12-29; PR #165 recorded the 2026-12-29 Tizen/Apple
-  tvOS/LG webOS/Android TV SEC-R4/R5 verification). Branch
-  `feat/t3-r9-managed-chromium` holds the T3-R9/HD-6 implementation and docs
-  (I-264; five-platform matrix validation pending); ignored evidence under
+- **Working tree:** `master` at `a4db739` (PR #167 merged T3-R9/HD-6 managed
+  Chromium validation on 2026-12-29; earlier PR #166 merged INS-R7 Android
+  WebView bridge as `be4f23a` and PR #165 recorded the 2026-12-29
+  Tizen/Apple tvOS/LG webOS/Android TV SEC-R4/R5 verification). PR #168
+  (`fix/t3-r9-windows-summary-utf8`, code commit `7f00cfd`) carries the Windows
+  UTF-8 summary fix and the five-platform evidence docs; ignored evidence under
   `target/device-setup/`; the only intentionally untracked file remains
   `logos/impresario-big.png`. The closed
   docs catch-up records #158/#159/#155/#156/#160 and closed #150/#153/#154.
@@ -1490,8 +1500,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   LG webOS and Android TV are device-validated (2026-12-29); residual
   unverified sub-paths are Tizen SDB AUTH/fresh profile creation, Apple fresh
   signing identity/fresh pairing CA (iOS not contacted), webOS `rpassword`
-  interactive prompt/fresh key fetch, Android phone/USB nusb ADB, and T3-R9
-  managed Chromium Linux/macOS matrix validation, plus the inspector backlog
+  interactive prompt/fresh key fetch, Android phone/USB nusb ADB, and
+  post-PR-#168 Windows managed Chromium `SUMMARY.md` generation (the T3-R9
+  matrix itself passed on all five platforms), plus the inspector backlog
   tracked in `INSPECTOR.md`
   (INS-R11/R13; INS-R7 Android WebView bridge done and Apple WKWebView
   detection/degradation-only, merged as `be4f23a`; `RD-7` and `INS-R15`
@@ -1541,9 +1552,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   Tizen, Apple tvOS, LG webOS and Android TV with CI artifact `52466999972`
   (`3e3a9d1`); residual sub-paths listed under Open remain unverified. INS-R7
   is implemented and Android WebView device-validated (PR #166 merged as
-  `be4f23a`; Apple WKWebView degradation-only, I-263); T3-R9 implementation and
-  its five-platform `validate_managed_chromium` matrix are ready (I-264), with
-  matrix evidence pending. Finish the full non-DRM production
+  `be4f23a`; Apple WKWebView degradation-only, I-263); T3-R9/HD-6 is validated
+  on all five platforms (I-264, CI run `52589408844`, PR #167 merged as
+  `a4db739`), and PR #168 (`fix/t3-r9-windows-summary-utf8`) carries the
+  Windows UTF-8 summary fix plus the evidence docs; a post-fix Windows matrix
+  run remains pending to verify `SUMMARY.md`. Finish the full non-DRM production
   `stc tv` iOS validation
   when the device/network is available (timeout auto-detach/reattach,
   handshake-timeout reattach and numeric-keypad `type`); PR #158 is merged and

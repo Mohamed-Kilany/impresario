@@ -1816,9 +1816,9 @@ window.
 
 Phase 6 closed on fixture/replay evidence in 2026-10-23; the TV runbooks in
 §1.3/§1.4 above are now hardware-verified (2026-10-29). The remaining
-device/release checks below stay in the deferred window (and are tracked as
-HD-5, HD-6 and HD-8 in `docs/STATUS.md`). None of them is a prerequisite for
-the Phase 6 code gates.
+device/release checks below stay in the deferred window (tracked as HD-5 and
+HD-8 in `docs/STATUS.md`; HD-6 was validated on 2026-12-29, see §4.2). None of
+them is a prerequisite for the Phase 6 code gates.
 
 ### 4.1 Android USB data (HD-5)
 
@@ -1845,10 +1845,13 @@ The native USB implementation exists but this host only had TCP reachability.
 6. Record the USB serial, driver, run id, probe report and any
    `DEVICE_UNAVAILABLE` output.
 
-### 4.2 Managed Chromium validation matrix (HD-6)
+### 4.2 Managed Chromium validation matrix (HD-6, validated 2026-12-29)
 
 All five pinned archives are validated with release binaries built in CI,
-never a local build. Dispatch `CI` manually with
+never a local build. Manual CI run `52589408844` at `7d2e71d` (2026-12-29)
+passed all five jobs with 16/16 checks each; job IDs, pinned archive SHA-256s,
+host setup and the `win64` `SUMMARY.md` caveat are recorded in `docs/STATUS.md`.
+Dispatch `CI` manually with
 `validate_managed_chromium=true`; the `managed-chromium` job is excluded from
 the PR gate and runs this matrix:
 
@@ -1916,7 +1919,14 @@ bash scripts/validate-managed-chromium.sh <platform> <impresario> \
 ```
 
 Record per-platform run IDs, SHA-256s, host setup and check results in
-`docs/STATUS.md`.
+`docs/STATUS.md` (run `52589408844` is recorded there).
+
+Note on run `52589408844`: the pre-fix `win64` job passed all 16 checks but
+uploaded no `SUMMARY.md` because Windows Python encoded the middle dot in
+`checks.tsv` as raw byte `0xB7`, causing the summary reader to raise
+`UnicodeDecodeError`. PR #168 (`7f00cfd`) forces UTF-8 Python output and reads
+`checks.tsv` with `errors="replace"`; a post-fix Windows matrix run to verify
+`SUMMARY.md` has not been dispatched yet.
 
 ### 4.3 Post-Phase-7 device matrix regression (HD-8)
 
