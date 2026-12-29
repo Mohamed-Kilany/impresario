@@ -239,21 +239,64 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-28)
+## Current state (last updated 2026-12-29)
 
-- **SEC-R4/SEC-R5 closed (2026-12-28, PR #162, I-262; CI green, merge
-  pending):** `fix/sec-r4-r5` merges `origin/master` at `462d593` and migrates
-  the workspace, vendored `apple-codesign`/`idevice` and newly vendored
-  `libadb` 0.6.0 to `rsa` 0.10.0 and `curve25519-dalek` 5.1.1, empties
-  `.cargo/audit.toml` (`ignore = []`) and removes the `rsa` Dependabot ignore.
-  `Cargo.lock` has no `rsa` 0.9.10 / `curve25519-dalek` 4.1.3. PR #162 CI run
-  `52357111615` passed all jobs/`all checks` at `9f8c98a` and Dependency audit
-  run `52357111489` passed with the empty allowlist; local hints
-  (`cargo fmt --all -- --check`, workspace `check`/`clippy`, scoped
-  client/apple-device lib tests) also passed. The docs-only evidence commit
-  re-runs CI before merge. No device revalidation of signing/pairing is
-  claimed. Details: `docs/STATUS.md`
-  `## SEC-R4/SEC-R5 crypto migration (2026-12-28, PR #162, I-262)`.
+- **SEC-R4/SEC-R5 merged; Tizen, Apple tvOS, LG webOS and Android TV
+  device-validated (2026-12-29, PR #162 `f2f9497`, #163 `3e3a9d1`, #164
+  `9f5b611`, I-262):** `rsa` 0.10.0 / `curve25519-dalek` 5.1.1 and the vendored
+  `apple-codesign`/`idevice`/`libadb` migrations are on `master`;
+  `.cargo/audit.toml` has `ignore = []` and the `rsa` Dependabot ignore is
+  removed. Manual CI run `52466999972` at `3e3a9d1` (`build_windows_artifact`)
+  built `impresario.exe` (SHA256
+  `A77B341488BBA286367137572E7350C08DE74C4DE7DDDA2B06C897B9A0EDF972`) and
+  connector (`B4931982B089B630554B98B8FAE712EE7CDC86DBE341638C447930EA8395E6E8`);
+  on attempt 2 the run passed all jobs and `all checks` (the first attempt's
+  `platform check (macos-15)` job had been cancelled). On 2026-12-29 `samsung-tv`
+  (Tizen 9.0, DUID `P7CIFS3MU3C26`) validated with that artifact: `samsung`
+  profile loaded, WGT re-sign + `sign tizen check` passed (unsigned/tampered
+  author/distributor/content rejected), `app install stub` re-signed/installed,
+  `app check` passed, inspector `stub` attach 28 nodes rev 1 + 1920x1080
+  116,162-byte PNG + locator unique/visible/stable `e5` + key `right` input
+  rev 2 + detach 200, and a fresh `tizen_adbkey` was generated (PKCS#8,
+  `getrandom::SysRng`) and the original restored. The TV issued no SDB AUTH
+  challenge, so `sign_token`/`android_public_key` remain unverified on device;
+  fresh `sign tizen profile create` was not run (interactive Samsung login),
+  so keygen/CSR/PKCS#12 creation is device-unverified. On the same date
+  `appletv` (AppleTV6,2, tvOS 26.6.1 `23L781`, UDID
+  `1145997adadd761e5d0f48a33f8666e24c4d9491`) passed the tvOS-only Phase 2
+  with that artifact and fresh same-commit unsigned products from Apple Xcode
+  run `52480303912` imported as `tvos-3e3a9d1` (pre-existing `current` products
+  also passed): `apple signing provision --name default --platform tvos
+  --udid ... --with-stub` exit 0 (existing identity reused; all four profiles
+  through `2027-01-05T08:19:09Z`-`:12Z`), `apple signing verify` with both
+  product sets exit 0 (CMS-signed host/runner/nested/stub), the full embedded
+  stub suite passed 10/10 acts, 111/111 steps (same-commit run
+  `20261229-085731-6f3b` 3m24s; `current` run `20261229-085202-1c89` 3m22s)
+  after an `apple restart` recovered a wedged testmanagerd handshake and the
+  user selected the tvOS "Who's watching?" profile, and device-first inspector
+  (`--device appletv` port 7338 with `tvos-3e3a9d1`) attached `app:null`
+  42 nodes rev 1, snapshot 200, key `right` input 200, 1920x1080 PNG
+  3,169,108 bytes, detach 200, port closed/no processes. Not run: `--new-identity`,
+  fresh lockdown pairing CA, iOS/iPhone (per user instruction), DRM/authenticated
+  app checks. On `lg-webos` with the same artifact: passphrase store status
+  saved (credential-store lookup), `device check` exit 0 over `russh` 0.67.1
+  NISTP KEX + legacy encrypted RSA PEM (`rsa` 0.10.0), `app install stub`
+  exit 0, inspector `stub` 28 nodes rev 1, locator `e5` unique/visible/stable,
+  key `right` 200, 1920x1080 115,569-byte PNG, detach 200; `rpassword`
+  interactive prompt and fresh `/webos_rsa` key fetch not run. On `androidtv`
+  with the same artifact and same-run APKs (`agent-debug.apk` SHA256
+  `EDFC13D5...72DAF5` set): `device check --refresh` exit 0 (native ADB over
+  TCP, `libadb` patched for `rsa` 0.10), `app check stub` exit 0, inspector
+  `stub` 18 nodes rev 1 (`bridge_endpoint 127.0.0.1:55323`), `testid=stub_title`
+  `e9`, key `right` 200, 1920x1080 55,534-byte PNG, detach 200, and the full
+  stub suite passed 10/10 acts, 111/111 steps (run `20261229-090758-2198`,
+  1m20s) with workspace `scroll_max_attempts: 30` per I-70 after the default-10
+  run failed only `Scroll` (I-70 TV budget); Android phone offline and USB/nusb
+  not exercised. Evidence:
+  `target/device-setup/sec-r4-r5-20261229/evidence/{tizen,apple,webos,android}/`
+  (`SUMMARY.md`, ignored). Details: `docs/STATUS.md` `## SEC-R4/SEC-R5 Tizen
+  device verification (2026-12-29)`, `... Apple tvOS ...`, `... LG webOS ...`,
+  `... Android TV ...` (all 2026-12-29).
 - **iOS inspector P0 fixes and partial validation (2026-12-28, PR #158,
   I-261; device network lost mid-pass):** PR #158 merged as `462d593`
   (original branch commits `d7747e7`/`7403f4b`, rebased `2358be8`/`081408e`).
@@ -1263,8 +1306,8 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   (`tests/web_cli.rs`, `tests/web_service_cli.rs`), PR #143 (`d9d7bc9`) fixed
   them with constant messages, and master CodeQL run `51805133581` passed all
   three languages with #42-#46 `fixed` (open CodeQL alerts: 0). Dependabot's
-  only open alert was rsa #31; it is resolved by the SEC-R4 migration (I-262,
-  PR #162) once merged. The
+  only open alert was rsa #31; it was resolved by the SEC-R4 migration (I-262,
+  PR #162 merged as `f2f9497`). The
   production npm audit is clean and the full editor `--audit-level=high` gate
   passes; SEC-R1/SEC-R2/SEC-R3 are closed and SEC-R4/SEC-R5 are closed by
   I-262, leaving `.cargo/audit.toml` with an empty allowlist.
@@ -1308,8 +1351,8 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   shlex 2.0.1; `2a6734b`), all with green PR CI and required checks. The last
   open Dependabot alert was rsa #31 (`Cargo.lock`, RUSTSEC-2023-0071 via
   apple-codesign, idevice, libadb and our direct 0.9 pin; alert re-checked
-  2026-12-14, medium, patched in 0.10.0); it is resolved by the SEC-R4
-  migration (I-262, PR #162) once merged;
+  2026-12-14, medium, patched in 0.10.0); it was resolved by the SEC-R4
+  migration (I-262, PR #162 merged as `f2f9497`);
   semver #36 in the editor lockfile was cleared by PR #87 on 2026-12-17. #45
   (`15a99a0`) keeps the normal Monday 06:00 UTC weekly schedule and 2-PR
   limit; #46 (`f79844a`) and #47 (`9acf60a`, serde) cleared the burst backlog.
@@ -1343,10 +1386,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   CI-artifact device pass is recorded above; the rest of RD-7 remains open. The
   Playwright suite landed in #81, the accessibility scan in #83, and the visual
   baselines in #85.
-- **Working tree:** PR #162 (`fix/sec-r4-r5`, I-262) folds in the closed docs
-  PR #161 and carries the SEC-R4/SEC-R5 migration (CI green at `9f8c98a`,
-  final docs-evidence CI/merge pending); the closed docs catch-up records
-  #158/#159/#155/#156/#160 and closed #150/#153/#154.
+- **Working tree:** `master` at `3e3a9d1` (PR #162 merged as `f2f9497`,
+  #163 `3e3a9d1`, #164 `9f5b611`) plus the uncommitted 2026-12-29 Tizen,
+  Apple tvOS, LG webOS and Android TV evidence updates in
+  `docs/STATUS.md`/`AGENTS.md`/`docs/THIRD_PARTY.md`
+  (ignored evidence under `target/device-setup/sec-r4-r5-20261229/`); the only
+  intentionally untracked file remains `logos/impresario-big.png`. The closed
+  docs catch-up records #158/#159/#155/#156/#160 and closed #150/#153/#154.
   Earlier merges: the Playwright suite (#81 `c4e7cd1`), accessibility audit
   (#83 `5f17a29`), visual baselines (#85 `d0c9f92`), the inspector redesign
   (`9d5a288`), the tvOS history typing fix (`afef856`), the RD-6 SPA stack
@@ -1397,8 +1443,12 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   gap), the 2026-12-28 iOS P0 merge/partial validation and dependency PRs
   (#158/#159/#155/#156/#160), and dependency merge evidence. The only
   intentionally untracked file remains `logos/impresario-big.png`.
-- **Open:** SEC-R4/SEC-R5 are closed by I-262 (PR #162, CI green, pending
-  merge), plus the inspector backlog tracked in `INSPECTOR.md`
+- **Open:** SEC-R4/SEC-R5 are merged (#162 `f2f9497`) and Tizen, Apple tvOS,
+  LG webOS and Android TV are device-validated (2026-12-29); residual
+  unverified sub-paths are Tizen SDB AUTH/fresh profile creation, Apple fresh
+  signing identity/fresh pairing CA (iOS not contacted), webOS `rpassword`
+  interactive prompt/fresh key fetch, and Android phone/USB nusb ADB, plus the
+  inspector backlog tracked in `INSPECTOR.md`
   (INS-R7/R11/R13; `RD-7` and `INS-R15` done; `INS-R1` closed 2026-12-23 by the
   iPhone Layer B QA-harness acceptance; `INS-R16`/`INS-R17` closed 2026-12-23).
   Both `INS-R15` device gaps closed on 2026-12-27: LG webOS real second-app
@@ -1419,9 +1469,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   TV, clean detach. Netflix launches to its real welcome/Sign In screen; no
   credentials were available, so authenticated Netflix browsing/streaming is
   not claimed (T3-R6 remains deferred on credentials/content). Apple `default`
-  tvOS profiles were renewed on 2026-12-27 through `2027-01-03T09:05Z`;
+  tvOS profiles were renewed on 2026-12-29 through `2027-01-05T08:19:09Z`-`:12Z`
+  including `com.impresario.stub` (see top);
   `ios-523d45d` iOS profiles expire `2026-12-31T12:05Z`; iPhone `.21` is
-  unavailable (did not ping on 2026-12-24 or 2026-12-27).
+  unavailable (did not ping on 2026-12-24 or 2026-12-27) and was not
+  contacted on 2026-12-29 per user instruction.
 - **Tizen:** hardware revalidation `20261208-083542-f176` passed 11/11 with the
   app pre-launched; key dispatch, DRM playback and prepare are accepted. The
   signing profile was created on 2026-12-27 through the guided Samsung account
@@ -1436,14 +1488,19 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   1920x1080 PNG (1,978,680 bytes) on 2026-12-21, and on 2026-12-27 a 1920x1080
   loading PNG (1,957,432 bytes) right after the `stc-tv` re-attach plus a
   1920x1080 PNG on `stub` (116,162 bytes) but `NO_SCREENSHOT` after CDP degraded
-  on STC TV Home. Renew the profile before `2027-12-27T11:15Z`.
-- **Next:** when device network returns, finish the full non-DRM production
-  `stc tv` iOS validation (including timeout auto-detach/reattach,
-  handshake-timeout reattach and numeric-keypad `type`) and record the
-  evidence; PR #158 is merged and #150/#153/#154 were closed by that merge,
-  but the unverified remainder must not be claimed. Merge PR #162 once the
-  final docs-evidence CI run is green (SEC-R4/SEC-R5, I-262; the parked stash
-  is gone). `INS-R15` is done on both LG webOS and Tizen (2026-12-27);
+  on STC TV Home. Renew the profile before `2027-12-27T11:15Z`. On 2026-12-29
+  the post-`master-20261225` SEC-R4/R5 Tizen checks (signing, install, runtime
+  and fresh host key) passed with CI run `52466999972` (see top).
+- **Next:** the post-`master-20261225` device verification plan is complete for
+  Tizen, Apple tvOS, LG webOS and Android TV with CI artifact `52466999972`
+  (`3e3a9d1`); residual sub-paths listed under Open remain unverified. Next
+  queued work: INS-R7 (Android WebView and Apple WKWebView bridges), then
+  T3-R9 (managed Chromium on Linux/macOS). Finish the full non-DRM production
+  `stc tv` iOS validation
+  when the device/network is available (timeout auto-detach/reattach,
+  handshake-timeout reattach and numeric-keypad `type`); PR #158 is merged and
+  #150/#153/#154 were closed by that merge, but the unverified remainder must
+  not be claimed. `INS-R15` is done on both LG webOS and Tizen (2026-12-27);
   remaining open inspector items are INS-R7/R11/R13. The 2026-12-23 keyboard validation
   left the iPhone at the empty production STC TV login screen because no
   credentials were in the environment; when credentials are available, restore
@@ -1457,13 +1514,16 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   harness was uninstalled and temporary branch/products cleaned up. The iOS
   27.3.1 DDI assets were imported from the generic `27B52` set into
   `C:\Users\user\.impresario\apple\ddi\24C101` (complete). `default` tvOS
-  profiles were renewed on 2026-12-27 through `2027-01-03T09:05:40Z`-`:42Z`
-  (identity `14737F87C0645B68831D9AA806AAAADF` reused), `ios-523d45d` iOS
+  profiles were renewed on 2026-12-29 (Apple tvOS Phase 2) through
+  `2027-01-05T08:19:09Z`-`:12Z` including `com.impresario.stub` (identity
+  `14737F87C0645B68831D9AA806AAAADF` reused; same-commit product set
+  `tvos-3e3a9d1` imported), `ios-523d45d` iOS
   profiles expire `2026-12-31T12:05:44Z`-`:47Z`, and the Tizen `samsung`
   profile expires `2027-12-27T11:15:26Z`-`:27Z`; renewal needs `impresario
   apple signing provision --name default --platform tvos --udid
-  1145997adadd761e5d0f48a33f8666e24c4d9491` and `--name ios-523d45d --platform
-  ios --udid 00008101-0016506A0CD0001E --with-stub` (the iPhone pairing alias
+  1145997adadd761e5d0f48a33f8666e24c4d9491 --with-stub` and `--name
+  ios-523d45d --platform ios --udid 00008101-0016506A0CD0001E --with-stub`
+  (the iPhone pairing alias
   under the UDID was restored by `apple import-pair`); renew the Tizen profile
   with `impresario sign tizen profile create --name samsung --duid
   P7CIFS3MU3C26 --refresh` before then. SEC-R4/SEC-R5 closed the `rsa`

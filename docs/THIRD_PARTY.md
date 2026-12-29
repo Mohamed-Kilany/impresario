@@ -67,7 +67,7 @@ dev-only `portable-pty` test harness) were removed with the TUI (I-255).
 | `tar` | =0.4.47 | MIT OR Apache-2.0 | deterministic ustar for webOS `.ipk` | chosen - I-139; bumped in #102 |
 | `ar` | =0.9.0 | MIT | deterministic `ar` archive for webOS `.ipk` | chosen — I-139 |
 | `p12-keystore` | =0.4.3 | MIT OR Apache-2.0 | import Tizen author/distributor PKCS#12 profiles; local Apple signing identity | chosen - I-141/I-150; bumped in #102 |
-| `rpassword` | =7.4.0 | Apache-2.0 | hidden Apple ID password prompt (one-shot, never stored) and hidden webOS Developer Mode passphrase prompt (saved only on explicit `device passphrase`) | chosen - I-151/I-160 |
+| `rpassword` | =8.0.0 | Apache-2.0 | hidden Apple ID password prompt (one-shot, never stored) and hidden webOS Developer Mode passphrase prompt (saved only on explicit `device passphrase`) | chosen - I-151/I-160; bumped in PR #164 (2026-12-28) |
 | `zeroize` | =1.9.1 | Apache-2.0 OR MIT | wipe the Apple ID password buffer after login | chosen - I-151 |
 | `reqwest` | 0.13.5 | MIT OR Apache-2.0 | GrandSlam/anisette/developer HTTPS; `rustls` + `ring` on every platform (no SChannel TLS, no OpenSSL) | chosen - I-151 |
 | `srp` | 0.7.0-rc.3 (patched) | MIT OR Apache-2.0 | Apple ID SRP-6a authentication | chosen, local patch - I-151; four `.as_slice()` coercions for `subtle` 2.6 |
