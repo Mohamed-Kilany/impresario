@@ -303,7 +303,7 @@ fn ci_workflow_stays_valid_and_runs_the_documented_gates() {
 }
 
 #[test]
-fn managed_chromium_validation_is_a_manual_four_platform_matrix() {
+fn managed_chromium_validation_is_a_manual_five_platform_matrix() {
     let doc = workflow();
     let input = doc
         .get("on")
@@ -352,17 +352,14 @@ fn managed_chromium_validation_is_a_manual_four_platform_matrix() {
         ("ubuntu-24.04-arm", "linux-arm64"),
         ("macos-15", "mac-arm64"),
         ("macos-15-intel", "mac-x64"),
+        ("windows-latest", "win64"),
     ]
     .into_iter()
     .map(|(os, platform)| (os.to_string(), platform.to_string()))
     .collect();
     assert_eq!(
         pairs, expected,
-        "managed-chromium must cover Linux x64/arm64 and macOS arm64/x64"
-    );
-    assert!(
-        pairs.iter().all(|(os, _)| !os.starts_with("windows")),
-        "managed Chromium is already validated on Windows x64"
+        "managed-chromium must cover Linux x64/arm64, macOS arm64/x64 and Windows x64"
     );
 
     assert_runs(
@@ -417,6 +414,11 @@ fn managed_chromium_validation_is_a_manual_four_platform_matrix() {
                 .is_some_and(|run| run.contains("validate-managed-chromium.sh"))
         })
         .expect("managed-chromium validation step");
+    assert_eq!(
+        validate_step.get("shell").and_then(|shell| shell.as_str()),
+        Some("bash"),
+        "the Windows matrix entry must run the validation script in Git Bash"
+    );
     assert_eq!(
         validate_step
             .get("env")

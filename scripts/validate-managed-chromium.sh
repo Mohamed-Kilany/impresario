@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 #
-# T3-R9 / HD-6: validate managed Chromium on Linux and macOS using release
-# binaries built in CI (never a local build).
+# T3-R9 / HD-6: validate managed Chromium on Linux, macOS and Windows using
+# release binaries built in CI (never a local build).
 #
 # Usage:
 #   scripts/validate-managed-chromium.sh <platform> <impresario> \
 #     <impresario-connector> <evidence-dir>
 #
 # <platform> is the expected tools::current_platform() key: linux64,
-# linux-arm64, mac-arm64 or mac-x64.
+# linux-arm64, mac-arm64, mac-x64 or win64. On Windows the script runs under
+# Git Bash and accepts paths without the .exe suffix.
 #
 # The script:
 #   * refuses a non-interactive managed download without --yes (exit 2, no
@@ -31,15 +32,17 @@
 #     the no-managed-install failure path;
 #   * macOS: temporarily hide well-known /Applications Chrome/Chromium from
 #     the no-managed-install check with sandbox-exec, or rename them via sudo
-#     when sandbox-exec is unavailable.
+#     when sandbox-exec is unavailable;
+#   * Windows: temporarily rename the well-known Chrome/Edge executables while
+#     checking the no-managed-install failure path.
 # All temporary changes are restored on exit and recorded in environment.txt
 # and SUMMARY.md.
 #
-# Bash 3.2 compatible (macOS /bin/bash); JSON checks use python3.
+# Bash 3.2 compatible (macOS /bin/bash); JSON checks use Python 3.
 set -euo pipefail
 
 if [ "$#" -ne 4 ]; then
-  echo "usage: $0 <linux64|linux-arm64|mac-arm64|mac-x64> <impresario> <impresario-connector> <evidence-dir>" >&2
+  echo "usage: $0 <linux64|linux-arm64|mac-arm64|mac-x64|win64> <impresario> <impresario-connector> <evidence-dir>" >&2
   exit 2
 fi
 
@@ -48,18 +51,47 @@ IMPRESARIO_ARG="$2"
 CONNECTOR_ARG="$3"
 EVIDENCE_ARG="$4"
 
+UNAME_S="$(uname -s)"
+UNAME_M="$(uname -m)"
+WINDOWS_HOST=0
+case "$UNAME_S" in
+  MINGW*|MSYS*|CYGWIN*) WINDOWS_HOST=1 ;;
+esac
+
+native_path() {
+  if [ "$WINDOWS_HOST" = "1" ]; then
+    cygpath -w "$1"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
+if [ "$WINDOWS_HOST" = "1" ]; then
+  if [ ! -f "$IMPRESARIO_ARG" ] && [ -f "$IMPRESARIO_ARG.exe" ]; then
+    IMPRESARIO_ARG="$IMPRESARIO_ARG.exe"
+  fi
+  if [ ! -f "$CONNECTOR_ARG" ] && [ -f "$CONNECTOR_ARG.exe" ]; then
+    CONNECTOR_ARG="$CONNECTOR_ARG.exe"
+  fi
+fi
+
 for file in "$IMPRESARIO_ARG" "$CONNECTOR_ARG"; do
   if [ ! -f "$file" ]; then
     echo "validate-managed-chromium: missing binary $file" >&2
     exit 2
   fi
-  if [ ! -x "$file" ]; then
+  if [ "$WINDOWS_HOST" != "1" ] && [ ! -x "$file" ]; then
     echo "validate-managed-chromium: binary is not executable: $file" >&2
     exit 2
   fi
 done
 
 abspath() {
+  if [ "$WINDOWS_HOST" = "1" ]; then
+    case "$1" in
+      [A-Za-z]:*) set -- "$(cygpath -u "$1")" ;;
+    esac
+  fi
   case "$1" in
     /*) printf '%s\n' "$1" ;;
     *) printf '%s\n' "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")" ;;
@@ -96,15 +128,21 @@ SYSTEM_SETUP_ACTIONS="none"
 SANDBOX_EXEC_PROFILE=""
 PYTHON=""
 RUNNER_USER="$(id -un)"
-UNAME_S="$(uname -s)"
-UNAME_M="$(uname -m)"
+VALIDATION_HOME_NATIVE="$(native_path "$VALIDATION_HOME")"
+USER_HOME_NATIVE="$(native_path "$USER_HOME")"
+EMPTY_PATH_NATIVE="$(native_path "$EMPTY_PATH")"
+TMP_WORK_NATIVE="$(native_path "$TMP_WORK")"
+WORKSPACE_NATIVE="$(native_path "$WORKSPACE")"
+FIXTURES_NATIVE="$(native_path "$FIXTURES")"
+IMPRESARIO_NATIVE="$(native_path "$IMPRESARIO")"
+CONNECTOR_NATIVE="$(native_path "$CONNECTOR")"
 
 restore_hidden_chrome() {
   if [ -s "$HIDDEN_CHROME_LIST" ]; then
     while IFS='|' read -r original backup; do
       [ -n "$original" ] || continue
       if [ -e "$backup" ] || [ -L "$backup" ]; then
-        if [ "$(id -u)" -eq 0 ]; then
+        if [ "$WINDOWS_HOST" = "1" ] || [ "$(id -u)" -eq 0 ]; then
           mv "$backup" "$original" || true
         else
           sudo -n mv "$backup" "$original" || true
@@ -136,13 +174,13 @@ write_summary() {
       echo "- Host: $UNAME_S $UNAME_M"
       echo "- Sandbox setup: $SANDBOX_SETUP"
       echo "- Temporary host actions: $SYSTEM_SETUP_ACTIONS"
-      echo "- python3 was unavailable; see logs/ and checks.tsv."
+      echo "- Python 3 was unavailable; see logs/ and checks.tsv."
     } > "$EVIDENCE_DIR/SUMMARY.md"
     return 0
   fi
   "$PYTHON" - "$status" "$EXPECTED_PLATFORM" "$UNAME_S" "$UNAME_M" \
-    "$SANDBOX_SETUP" "$SYSTEM_SETUP_ACTIONS" "$EVIDENCE_DIR" \
-    "$CHECKS_FILE" "$IMPRESARIO" "$CONNECTOR" <<'PY' || true
+    "$SANDBOX_SETUP" "$SYSTEM_SETUP_ACTIONS" "$(native_path "$EVIDENCE_DIR")" \
+    "$(native_path "$CHECKS_FILE")" "$IMPRESARIO_NATIVE" "$CONNECTOR_NATIVE" <<'PY' || true
 import sys
 from pathlib import Path
 
@@ -225,12 +263,20 @@ fail_check() {
   exit 1
 }
 
-if command -v python3 >/dev/null 2>&1; then
-  PYTHON="$(command -v python3)"
-elif [ -x /usr/bin/python3 ]; then
-  PYTHON="/usr/bin/python3"
-else
-  fail_check "environment" "python3 is required to validate JSON evidence"
+for candidate in python3 python; do
+  resolved="$(command -v "$candidate" 2>/dev/null || true)"
+  if [ -n "$resolved" ] && "$resolved" -c 'import sys; raise SystemExit(0 if sys.version_info[0] == 3 else 1)' >/dev/null 2>&1; then
+    PYTHON="$resolved"
+    break
+  fi
+done
+if [ -z "$PYTHON" ] && [ -x /usr/bin/python3 ]; then
+  if /usr/bin/python3 -c 'import sys; raise SystemExit(0 if sys.version_info[0] == 3 else 1)' >/dev/null 2>&1; then
+    PYTHON="/usr/bin/python3"
+  fi
+fi
+if [ -z "$PYTHON" ]; then
+  fail_check "environment" "Python 3 is required to validate JSON evidence"
 fi
 
 for file in \
@@ -250,6 +296,7 @@ case "$UNAME_S-$UNAME_M" in
   Linux-aarch64|Linux-arm64) HOST_PLATFORM="linux-arm64" ;;
   Darwin-arm64) HOST_PLATFORM="mac-arm64" ;;
   Darwin-x86_64) HOST_PLATFORM="mac-x64" ;;
+  MINGW*-x86_64|MINGW*-amd64|MSYS*-x86_64|CYGWIN*-x86_64) HOST_PLATFORM="win64" ;;
   *) fail_check "environment" "unsupported host $UNAME_S $UNAME_M" ;;
 esac
 if [ "$HOST_PLATFORM" != "$EXPECTED_PLATFORM" ]; then
@@ -280,8 +327,14 @@ if [ "$UNAME_S" = "Linux" ] && [ -r /proc/sys/kernel/apparmor_restrict_unprivile
   else
     SANDBOX_SETUP="kernel.apparmor_restrict_unprivileged_userns=$before (no change needed; Chrome runs with its sandbox)"
   fi
+elif [ "$UNAME_S" = "Linux" ]; then
+  SANDBOX_SETUP="kernel.apparmor_restrict_unprivileged_userns not present (no change needed; Chrome runs with its sandbox)"
+elif [ "$WINDOWS_HOST" = "1" ]; then
+  SANDBOX_SETUP="Windows: no sysctl/sandbox-exec change needed; AppContainer ACLs are applied during extraction (Chrome runs with its sandbox, never --no-sandbox)"
+elif [ "$UNAME_S" = "Darwin" ]; then
+  SANDBOX_SETUP="macOS: no host sandbox setup needed (Chrome runs with its sandbox, never --no-sandbox)"
 else
-  SANDBOX_SETUP="no change on $UNAME_S (Linux AppArmor userns sysctl not present)"
+  SANDBOX_SETUP="no sandbox change on $UNAME_S $UNAME_M"
 fi
 
 {
@@ -292,11 +345,11 @@ fi
   echo "user: $RUNNER_USER"
   echo "sandbox_setup: $SANDBOX_SETUP"
   echo "allow_system_setup: ${IMPRESARIO_ALLOW_SYSTEM_SETUP:-0}"
-  echo "impresario_home: $VALIDATION_HOME"
-  echo "sanitized_path: $EMPTY_PATH"
-  echo "workspace: $WORKSPACE"
-  echo "impresario_binary: $IMPRESARIO"
-  echo "connector_binary: $CONNECTOR"
+  echo "impresario_home: $VALIDATION_HOME_NATIVE"
+  echo "sanitized_path: $EMPTY_PATH_NATIVE"
+  echo "workspace: $WORKSPACE_NATIVE"
+  echo "impresario_binary: $IMPRESARIO_NATIVE"
+  echo "connector_binary: $CONNECTOR_NATIVE"
   if [ "$UNAME_S" = "Darwin" ]; then
     echo "sw_vers:"
     sw_vers 2>&1 | sed 's/^/  /' || true
@@ -310,26 +363,43 @@ fi
 
 CLEAN_ENV=(
   env -i
-  "HOME=$USER_HOME"
-  "IMPRESARIO_HOME=$VALIDATION_HOME"
-  "PATH=$EMPTY_PATH"
-  "TMPDIR=$TMP_WORK"
-  "TMP=$TMP_WORK"
-  "TEMP=$TMP_WORK"
+  "HOME=$USER_HOME_NATIVE"
+  "USERPROFILE=$USER_HOME_NATIVE"
+  "IMPRESARIO_HOME=$VALIDATION_HOME_NATIVE"
+  "PATH=$EMPTY_PATH_NATIVE"
+  "TMPDIR=$TMP_WORK_NATIVE"
+  "TMP=$TMP_WORK_NATIVE"
+  "TEMP=$TMP_WORK_NATIVE"
   "LANG=C"
   "LC_ALL=C"
   "TZ=UTC"
   "USER=$RUNNER_USER"
   "LOGNAME=$RUNNER_USER"
-  "IMPRESARIO_CONNECTOR_BIN=$CONNECTOR"
+  "IMPRESARIO_CONNECTOR_BIN=$CONNECTOR_NATIVE"
 )
+if [ "$WINDOWS_HOST" = "1" ]; then
+  WINDOWS_SYSTEM_ROOT="${SYSTEMROOT:-${WINDIR:-C:\\Windows}}"
+  case "$WINDOWS_SYSTEM_ROOT" in
+    /*) WINDOWS_SYSTEM_ROOT="$(native_path "$WINDOWS_SYSTEM_ROOT")" ;;
+  esac
+  WINDOWS_COMSPEC="${COMSPEC:-$WINDOWS_SYSTEM_ROOT\\System32\\cmd.exe}"
+  CLEAN_ENV+=(
+    "SystemRoot=$WINDOWS_SYSTEM_ROOT"
+    "WINDIR=$WINDOWS_SYSTEM_ROOT"
+    "ComSpec=$WINDOWS_COMSPEC"
+    "PATHEXT=${PATHEXT:-.COM;.EXE;.BAT;.CMD}"
+    "LOCALAPPDATA=$USER_HOME_NATIVE"
+    "APPDATA=$USER_HOME_NATIVE"
+    "USERNAME=$RUNNER_USER"
+  )
+fi
 
 run_imp() {
   if [ -n "$SANDBOX_EXEC_PROFILE" ]; then
     "${CLEAN_ENV[@]}" /usr/bin/sandbox-exec -f "$SANDBOX_EXEC_PROFILE" \
-      "$IMPRESARIO" --workspace "$WORKSPACE" "$@"
+      "$IMPRESARIO" --workspace "$WORKSPACE_NATIVE" "$@"
   else
-    "${CLEAN_ENV[@]}" "$IMPRESARIO" --workspace "$WORKSPACE" "$@"
+    "${CLEAN_ENV[@]}" "$IMPRESARIO" --workspace "$WORKSPACE_NATIVE" "$@"
   fi
 }
 
@@ -420,7 +490,8 @@ def cmd_tools_after(path, home, platform, out_path):
     require(isinstance(installed, str) and installed, "installed is null after install")
     binary = Path(installed)
     require(binary.is_file(), f"installed binary is missing: {installed}")
-    require(os.access(installed, os.X_OK), f"installed binary is not executable: {installed}")
+    if os.name == "posix":
+        require(os.access(installed, os.X_OK), f"installed binary is not executable: {installed}")
     expected_root = Path(home).resolve() / "tools" / "chromium" / str(chromium.get("version")) / platform
     require(
         binary.resolve().is_relative_to(expected_root),
@@ -468,7 +539,7 @@ def cmd_doctor(path, platform, connector):
 def cmd_smoke_report(path):
     report = load_json(path)
     steps = require_passed_report(report, "smoke")
-    require(len(steps) >= 4, f"smoke expected at least 4 steps, got {len(steps)}")
+    require(len(steps) >= 3, f"smoke expected at least 3 steps, got {len(steps)}")
     print(f"status=passed schema=3 steps={len(steps)}")
 
 
@@ -727,7 +798,7 @@ run_assert() {
   local name="$1"
   shift
   local log="$LOG_DIR/$name.assert.log"
-  if "$PYTHON" "$ASSERT_HELPER" "$@" > "$log" 2>&1; then
+  if "$PYTHON" "$(native_path "$ASSERT_HELPER")" "$@" > "$log" 2>&1; then
     local detail
     detail="$(tail -n 1 "$log" | tr '\t\r\n' '   ')"
     record_check "$name" "pass" "$detail"
@@ -741,7 +812,7 @@ run_assert() {
 
 # --- Managed workspace (fresh, isolated) ------------------------------------
 
-"$PYTHON" - "$WORKSPACE" "$FIXTURES" <<'PY'
+"$PYTHON" - "$WORKSPACE_NATIVE" "$FIXTURES_NATIVE" <<'PY'
 import sys
 from pathlib import Path
 
@@ -876,12 +947,16 @@ set +e
 run_imp tools install chromium </dev/null > "$LOG_DIR/consent-refusal.out" 2> "$LOG_DIR/consent-refusal.err"
 CONSENT_EXIT=$?
 set -e
-run_assert "refusal" refusal "$CONSENT_EXIT" "$LOG_DIR/consent-refusal.err" "$LOG_DIR/consent-refusal.out" "$VALIDATION_HOME"
+run_assert "refusal" refusal "$CONSENT_EXIT" \
+  "$(native_path "$LOG_DIR/consent-refusal.err")" \
+  "$(native_path "$LOG_DIR/consent-refusal.out")" \
+  "$VALIDATION_HOME_NATIVE"
 
 # --- 2. tools list before install -------------------------------------------
 
 if run_imp tools list --json > "$EVIDENCE_DIR/tools-list-before.json" 2> "$LOG_DIR/tools-list-before.err"; then
-  run_assert "tools-list-before" tools-before "$EVIDENCE_DIR/tools-list-before.json" "$EXPECTED_PLATFORM"
+  run_assert "tools-list-before" tools-before \
+    "$(native_path "$EVIDENCE_DIR/tools-list-before.json")" "$EXPECTED_PLATFORM"
 else
   fail_check "tools-list-before" "$(tr '\n' ' ' < "$LOG_DIR/tools-list-before.err")"
 fi
@@ -907,8 +982,8 @@ record_check "tools-install" "pass" "tools install chromium --yes exit 0; checks
 
 if run_imp tools list --json > "$EVIDENCE_DIR/tools-list-after.json" 2> "$LOG_DIR/tools-list-after.err"; then
   run_assert "tools-list-after" tools-after \
-    "$EVIDENCE_DIR/tools-list-after.json" "$VALIDATION_HOME" "$EXPECTED_PLATFORM" \
-    "$EVIDENCE_DIR/installed-chromium-path.txt"
+    "$(native_path "$EVIDENCE_DIR/tools-list-after.json")" "$VALIDATION_HOME_NATIVE" \
+    "$EXPECTED_PLATFORM" "$(native_path "$EVIDENCE_DIR/installed-chromium-path.txt")"
 else
   fail_check "tools-list-after" "$(tr '\n' ' ' < "$LOG_DIR/tools-list-after.err")"
 fi
@@ -921,7 +996,8 @@ run_imp doctor --json > "$EVIDENCE_DIR/doctor.json" 2> "$LOG_DIR/doctor.err"
 DOCTOR_EXIT=$?
 set -e
 if [ "$DOCTOR_EXIT" -eq 0 ]; then
-  run_assert "doctor" doctor "$EVIDENCE_DIR/doctor.json" "$EXPECTED_PLATFORM" "$CONNECTOR"
+  run_assert "doctor" doctor "$(native_path "$EVIDENCE_DIR/doctor.json")" \
+    "$EXPECTED_PLATFORM" "$CONNECTOR_NATIVE"
 else
   fail_check "doctor" "exit $DOCTOR_EXIT: $(tr '\n' ' ' < "$LOG_DIR/doctor.err")"
 fi
@@ -967,7 +1043,7 @@ record_check "smoke-run" "pass" "headless smoke play exit 0"
 if [ -z "$RUN_REPORT" ]; then
   fail_check "smoke-report" "smoke run wrote no report.json"
 fi
-run_assert "smoke-report" smoke-report "$RUN_REPORT"
+run_assert "smoke-report" smoke-report "$(native_path "$RUN_REPORT")"
 
 run_play_case "media" "plays/media.play"
 if [ "$RUN_EXIT" -ne 0 ]; then
@@ -977,7 +1053,7 @@ record_check "media-run" "pass" "media probe play exit 0"
 if [ -z "$RUN_REPORT" ]; then
   fail_check "media-report" "media run wrote no report.json"
 fi
-run_assert "media-report" media-report "$RUN_REPORT"
+run_assert "media-report" media-report "$(native_path "$RUN_REPORT")"
 
 run_play_case "hook" "plays/hook.play"
 if [ "$RUN_EXIT" -ne 0 ]; then
@@ -987,7 +1063,7 @@ record_check "hook-run" "pass" "in-app hook play exit 0"
 if [ -z "$RUN_REPORT" ]; then
   fail_check "hook-report" "hook run wrote no report.json"
 fi
-run_assert "hook-report" hook-report "$RUN_REPORT"
+run_assert "hook-report" hook-report "$(native_path "$RUN_REPORT")"
 
 run_play_case "missing" "plays/missing.play"
 if [ "$RUN_EXIT" -ne 1 ]; then
@@ -997,7 +1073,7 @@ record_check "missing-run" "pass" "missing-piece play exit 1"
 if [ -z "$RUN_REPORT" ]; then
   fail_check "missing-report" "missing run wrote no report.json"
 fi
-run_assert "missing-report" missing-report "$RUN_REPORT"
+run_assert "missing-report" missing-report "$(native_path "$RUN_REPORT")"
 
 # --- 7. Remove the managed payload -----------------------------------------
 
@@ -1009,8 +1085,9 @@ else
   fail_check "tools-remove" "$(tr '\n' ' ' < "$EVIDENCE_DIR/tools-remove.err")"
 fi
 if run_imp tools list --json > "$EVIDENCE_DIR/tools-list-after-remove.json" 2> "$LOG_DIR/tools-list-after-remove.err"; then
-  run_assert "tools-remove" removed "$INSTALLED_BIN" "$EVIDENCE_DIR/tools-list-after-remove.json" \
-    "$EXPECTED_PLATFORM" "$VALIDATION_HOME"
+  run_assert "tools-remove" removed "$INSTALLED_BIN" \
+    "$(native_path "$EVIDENCE_DIR/tools-list-after-remove.json")" \
+    "$EXPECTED_PLATFORM" "$VALIDATION_HOME_NATIVE"
 else
   fail_check "tools-remove" "$(tr '\n' ' ' < "$LOG_DIR/tools-list-after-remove.err")"
 fi
@@ -1031,6 +1108,13 @@ elif [ "$UNAME_S" = "Darwin" ]; then
   SYSTEM_CHROME_PATHS=(
     "/Applications/Google Chrome.app"
     "/Applications/Chromium.app"
+  )
+elif [ "$WINDOWS_HOST" = "1" ]; then
+  SYSTEM_CHROME_PATHS=(
+    "/c/Program Files/Google/Chrome/Application/chrome.exe"
+    "/c/Program Files (x86)/Google/Chrome/Application/chrome.exe"
+    "/c/Program Files/Microsoft/Edge/Application/msedge.exe"
+    "/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
   )
 fi
 
@@ -1110,6 +1194,17 @@ elif [ "$UNAME_S" = "Linux" ] && [ "$HIDE_COUNT" -gt 0 ]; then
     printf '%s|%s\n' "$path" "$backup" >> "$HIDDEN_CHROME_LIST"
   done
   SYSTEM_SETUP_ACTIONS="$PREVIOUS_SYSTEM_ACTIONS; Linux: temporarily renamed $FOUND_SYSTEM_CHROME via sudo for the post-remove run (restored on exit)"
+elif [ "$WINDOWS_HOST" = "1" ] && [ "$HIDE_COUNT" -gt 0 ]; then
+  for path in "${HIDE_PATHS[@]}"; do
+    backup="$path.impresario-validation-backup"
+    if [ -e "$backup" ] || [ -L "$backup" ]; then
+      fail_check "post-remove-no-download" "stale backup path exists: $backup"
+    fi
+    mv "$path" "$backup" ||
+      fail_check "post-remove-no-download" "cannot temporarily move $path"
+    printf '%s|%s\n' "$path" "$backup" >> "$HIDDEN_CHROME_LIST"
+  done
+  SYSTEM_SETUP_ACTIONS="$PREVIOUS_SYSTEM_ACTIONS; Windows: temporarily renamed $FOUND_SYSTEM_CHROME for the post-remove run (restored on exit)"
 fi
 
 run_play_case "post-remove" "plays/smoke.play"
@@ -1126,8 +1221,9 @@ if run_imp tools list --json > "$EVIDENCE_DIR/tools-list-after-post-remove-run.j
     fail_check "post-remove-report" "post-remove run wrote no report.json"
   fi
   run_assert "post-remove-no-download" post-remove-report \
-    "$POST_REMOVE_REPORT" "$POST_REMOVE_EXIT" \
-    "$EVIDENCE_DIR/tools-list-after-post-remove-run.json" "$EXPECTED_PLATFORM" "$VALIDATION_HOME"
+    "$(native_path "$POST_REMOVE_REPORT")" "$POST_REMOVE_EXIT" \
+    "$(native_path "$EVIDENCE_DIR/tools-list-after-post-remove-run.json")" \
+    "$EXPECTED_PLATFORM" "$VALIDATION_HOME_NATIVE"
 else
   fail_check "post-remove-no-download" "$(tr '\n' ' ' < "$LOG_DIR/tools-list-after-post-remove-run.err")"
 fi

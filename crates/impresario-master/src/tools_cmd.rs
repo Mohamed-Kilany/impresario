@@ -841,31 +841,25 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn rejects_archive_entries_through_a_symlink() {
-        for entry_name in ["chrome-mac/dir/link/evil", "chrome-mac/link"] {
+        for (link, entry) in [
+            ("chrome-mac/dir/link", "chrome-mac/dir/link/evil"),
+            ("chrome-mac/link", "chrome-mac/link/evil"),
+        ] {
             let dir = tempfile::tempdir().expect("tempdir");
             let archive_path = dir.path().join("traverse.zip");
             let bytes = write_archive(|writer| {
-                if entry_name.contains("dir/link") {
-                    add_file(writer, "chrome-mac/dir/target/keep", b"keep");
-                    writer
-                        .add_symlink(
-                            "chrome-mac/dir/link",
-                            "target",
-                            zip::write::SimpleFileOptions::default(),
-                        )
-                        .expect("symlink");
-                    add_file(writer, entry_name, b"bad");
-                } else {
-                    add_file(writer, "chrome-mac/target/keep", b"keep");
-                    writer
-                        .add_symlink(
-                            "chrome-mac/link",
-                            "target",
-                            zip::write::SimpleFileOptions::default(),
-                        )
-                        .expect("symlink");
-                    add_file(writer, entry_name, b"bad");
-                }
+                add_file(
+                    writer,
+                    &format!(
+                        "{}/target/keep",
+                        link.rsplit_once('/').map_or("", |(parent, _)| parent)
+                    ),
+                    b"keep",
+                );
+                writer
+                    .add_symlink(link, "target", zip::write::SimpleFileOptions::default())
+                    .expect("symlink");
+                add_file(writer, entry, b"bad");
             });
             std::fs::write(&archive_path, bytes).expect("write archive");
             let destination = dir.path().join("out");
@@ -873,7 +867,7 @@ mod tests {
                 .expect_err("a path through a symlink must fail");
             assert!(
                 matches!(error, Failure::Infra(_)),
-                "expected infra failure for {entry_name}"
+                "expected infra failure for {entry}"
             );
             assert!(!destination.exists(), "partial output must be removed");
         }

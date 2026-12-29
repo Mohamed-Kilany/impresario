@@ -181,8 +181,9 @@ both, as designed (see `docs/STATUS.md`).
   reports whether it is present; a run never downloads. On Windows the
   installer also grants the AppContainer RX ACEs the sandbox needs (I-123);
   on Unix the macOS app-bundle relative symlinks are accepted only after
-  target validation and traversal checks (I-264). Windows x64 is live-verified
-  here; the Linux x64/arm64 and macOS arm64/x64 matrix runbook is §4.2.
+  target validation and traversal checks (I-264). Windows x64 was live-verified
+  here; the CI matrix validates all five pinned archives (Windows x64, Linux
+  x64/arm64, macOS arm64/x64), runbook §4.2.
   `CHROME_BIN` and system Chrome remain supported.
 - `impresario-connector` is resolved as `$IMPRESARIO_CONNECTOR_BIN`, else a
   sibling of the master binary, else `impresario-connector` on `PATH` (I-33).
@@ -1844,9 +1845,9 @@ The native USB implementation exists but this host only had TCP reachability.
 6. Record the USB serial, driver, run id, probe report and any
    `DEVICE_UNAVAILABLE` output.
 
-### 4.2 Managed Chromium outside Windows x64 (HD-6)
+### 4.2 Managed Chromium validation matrix (HD-6)
 
-The four non-Windows archives are validated with release binaries built in CI,
+All five pinned archives are validated with release binaries built in CI,
 never a local build. Dispatch `CI` manually with
 `validate_managed_chromium=true`; the `managed-chromium` job is excluded from
 the PR gate and runs this matrix:
@@ -1857,6 +1858,7 @@ the PR gate and runs this matrix:
 | `ubuntu-24.04-arm` | `linux-arm64` |
 | `macos-15` | `mac-arm64` |
 | `macos-15-intel` | `mac-x64` |
+| `windows-latest` | `win64` |
 
 Each job builds `impresario` and `impresario-connector` with
 `cargo build --locked -p impresario-master -p impresario-connector --release`,
@@ -1899,12 +1901,14 @@ host setup (not for a host with no system browser): on Linux the script may set
 `kernel.apparmor_restrict_unprivileged_userns=0` through `sudo sysctl` and
 temporarily rename well-known system Chrome binaries; on macOS it uses
 `sandbox-exec` to hide `/Applications/Google Chrome.app`/`Chromium.app` (with a
-runtime preflight and `sudo mv` fallback when the sandbox does not hide them).
-Everything is restored on exit (and on failure) and recorded in
+runtime preflight and `sudo mv` fallback when the sandbox does not hide them);
+on Windows Git Bash it temporarily renames the well-known Chrome/Edge
+executables. Everything is restored on exit (and on failure) and recorded in
 `environment.txt`/`SUMMARY.md`. Chrome is never started with `--no-sandbox`.
 
-A local run on Linux/macOS can use the same script against release binaries
-from a CI artifact:
+A local run on Linux, macOS or Windows Git Bash can use the same script
+against release binaries from a CI artifact (Windows accepts the paths without
+the `.exe` suffix):
 
 ```sh
 bash scripts/validate-managed-chromium.sh <platform> <impresario> \
