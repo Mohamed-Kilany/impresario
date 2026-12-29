@@ -3097,6 +3097,7 @@ dependencies = [
  "impresario-apple-auth",
  "impresario-apple-device",
  "impresario-clients",
+ "impresario-connector",
  "impresario-core",
  "impresario-inspector-core",
  "impresario-language",

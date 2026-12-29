@@ -68,6 +68,7 @@ class MainActivity : Activity() {
             Triple(R.id.stub_scenario_keys, "Key log", KeysActivity::class.java),
             Triple(R.id.stub_scenario_info, "Device info", InfoActivity::class.java),
             Triple(R.id.stub_scenario_media, "Playback", MediaActivity::class.java),
+            Triple(R.id.stub_scenario_webview, "WebView", WebViewActivity::class.java),
         )
     }
 }

@@ -241,6 +241,33 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
 
 ## Current state (last updated 2026-12-29)
 
+- **INS-R7 Android WebView bridge device-validated; Apple WKWebView
+  detection/degradation only (2026-12-29, PR #166, I-263):**
+  `feat/ins-r7-webview-bridges` (code commit `89bfde3`, rebased on `master`
+  `e87c7a0`) adds `WebViewBridge`/`AdbWebViewBridge` (native ADB discovery of
+  `@webview_devtools_remote_<pid>` via `/proc/net/unix` + `localabstract:`
+  loopback forward, per-package cache/release), the master WebView manager
+  (CDP DOM snapshot via the shared connector inspector script, `context=WEBVIEW`
+  nodes under the native WebView node with mapped ids/scaled geometry,
+  tap/type/scroll/swipe routing and focused ref-less type, key/keyboard stay
+  native, 2 s failure backoff), `WEBVIEW_NOT_DEBUGGABLE`/`WEBVIEW_UNAVAILABLE`
+  degraded reasons, connector optional CDP domain (`Log`/`Page`) `-32601`
+  tolerance and socket-pump Drop abort, and an Android stub `WebView` scenario
+  (instrumented scenario count 9). Apple `webView` nodes are detected and
+  degrade with `WEBVIEW_UNAVAILABLE` keeping the native subtree; no WebKit
+  bridge is implemented (tvOS has no WebKit; no iOS device used per user
+  instruction). Device validation with manual CI run `52565053010` artifacts
+  on the Android phone (`android-phone`, `10.85.185.196:38721`, Realme RMX3997
+  Android 16; artifact hashes in the ignored `SUMMARY.md`) passed: `device check
+  --refresh` exit 0, inspector attach 19 nodes, WebView row -> 16 nodes with 6
+  `context=WEBVIEW` DOM nodes and 0 degraded, locator verify (`testid` and
+  `context=WEBVIEW`), tap-by-ref `webview-taps=1`, type-by-ref `ins-r7` and
+  ref-less `-nr` (`webview-echo:ins-r7-nr`), native Back/re-entry re-bridged,
+  and detach 200 with the WebView forward listener released and no
+  `impresario*` processes. Degradation paths and Apple detection are
+  unit-tested only; evidence `target/device-setup/ins-r7-20261229/evidence/`
+  (ignored, `SUMMARY.md`). Local hints only: scoped `cargo check`, webview unit
+  tests 8/8, connector optional-domain test 1/1, clippy; GitHub CI is the gate.
 - **SEC-R4/SEC-R5 merged; Tizen, Apple tvOS, LG webOS and Android TV
   device-validated (2026-12-29, PR #162 `f2f9497`, #163 `3e3a9d1`, #164
   `9f5b611`, I-262):** `rsa` 0.10.0 / `curve25519-dalek` 5.1.1 and the vendored
@@ -1386,11 +1413,11 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   CI-artifact device pass is recorded above; the rest of RD-7 remains open. The
   Playwright suite landed in #81, the accessibility scan in #83, and the visual
   baselines in #85.
-- **Working tree:** `master` at `3e3a9d1` (PR #162 merged as `f2f9497`,
-  #163 `3e3a9d1`, #164 `9f5b611`) plus the uncommitted 2026-12-29 Tizen,
-  Apple tvOS, LG webOS and Android TV evidence updates in
-  `docs/STATUS.md`/`AGENTS.md`/`docs/THIRD_PARTY.md`
-  (ignored evidence under `target/device-setup/sec-r4-r5-20261229/`); the only
+- **Working tree:** `master` at `e87c7a0` (PR #165 recorded the 2026-12-29
+  Tizen/Apple tvOS/LG webOS/Android TV SEC-R4/R5 verification). Branch
+  `feat/ins-r7-webview-bridges` holds INS-R7 code commit `89bfde3` plus the
+  2026-12-29 WebView device evidence/doc updates (PR #166 open); ignored
+  evidence under `target/device-setup/ins-r7-20261229/`; the only
   intentionally untracked file remains `logos/impresario-big.png`. The closed
   docs catch-up records #158/#159/#155/#156/#160 and closed #150/#153/#154.
   Earlier merges: the Playwright suite (#81 `c4e7cd1`), accessibility audit
@@ -1449,8 +1476,10 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   signing identity/fresh pairing CA (iOS not contacted), webOS `rpassword`
   interactive prompt/fresh key fetch, and Android phone/USB nusb ADB, plus the
   inspector backlog tracked in `INSPECTOR.md`
-  (INS-R7/R11/R13; `RD-7` and `INS-R15` done; `INS-R1` closed 2026-12-23 by the
-  iPhone Layer B QA-harness acceptance; `INS-R16`/`INS-R17` closed 2026-12-23).
+  (INS-R11/R13; INS-R7 Android WebView bridge done and Apple
+  WKWebView detection/degradation-only, PR #166 open; `RD-7` and `INS-R15`
+  done; `INS-R1` closed 2026-12-23 by the iPhone Layer B QA-harness
+  acceptance; `INS-R16`/`INS-R17` closed 2026-12-23).
   Both `INS-R15` device gaps closed on 2026-12-27: LG webOS real second-app
   `com.intigral.webtv` (`stc-tv`; 64 nodes rev 14, browser-shell 11/11,
   `stub` 28 nodes rev 15, detach 200; built-in `browser` still 0 CDP page
@@ -1493,15 +1522,16 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   and fresh host key) passed with CI run `52466999972` (see top).
 - **Next:** the post-`master-20261225` device verification plan is complete for
   Tizen, Apple tvOS, LG webOS and Android TV with CI artifact `52466999972`
-  (`3e3a9d1`); residual sub-paths listed under Open remain unverified. Next
-  queued work: INS-R7 (Android WebView and Apple WKWebView bridges), then
-  T3-R9 (managed Chromium on Linux/macOS). Finish the full non-DRM production
+  (`3e3a9d1`); residual sub-paths listed under Open remain unverified. INS-R7
+  is implemented and Android WebView device-validated (PR #166 open; Apple
+  WKWebView degradation-only, I-263); next queued work: T3-R9 (managed Chromium
+  on Linux/macOS). Finish the full non-DRM production
   `stc tv` iOS validation
   when the device/network is available (timeout auto-detach/reattach,
   handshake-timeout reattach and numeric-keypad `type`); PR #158 is merged and
   #150/#153/#154 were closed by that merge, but the unverified remainder must
   not be claimed. `INS-R15` is done on both LG webOS and Tizen (2026-12-27);
-  remaining open inspector items are INS-R7/R11/R13. The 2026-12-23 keyboard validation
+  remaining open inspector items are INS-R11/R13. The 2026-12-23 keyboard validation
   left the iPhone at the empty production STC TV login screen because no
   credentials were in the environment; when credentials are available, restore
   production login only via env-fed helpers and verify profile picker/Home. On

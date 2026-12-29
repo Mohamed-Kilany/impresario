@@ -545,17 +545,52 @@ impl AdbClient {
         Ok(())
     }
 
-    /// PID of `package`, if running.
-    pub async fn pid_of(&self, package: &str) -> Result<Option<u32>, AdbError> {
+    /// PIDs of `package`'s processes, in `pidof` order. Empty when the
+    /// package is not running.
+    pub async fn pids_of(&self, package: &str) -> Result<Vec<u32>, AdbError> {
+        if package.is_empty()
+            || !package.chars().all(|character| {
+                character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | ':')
+            })
+        {
+            return Err(AdbError::Usage(format!(
+                "invalid Android package name '{package}'; expected [A-Za-z0-9._:]"
+            )));
+        }
         let output = self.exec(&format!("pidof {package}")).await?;
         if output.exit_code != 0 {
-            return Ok(None);
+            return Ok(Vec::new());
         }
         Ok(output
             .stdout_text()
             .split_whitespace()
-            .next()
-            .and_then(|value| value.parse::<u32>().ok()))
+            .filter_map(|value| value.parse::<u32>().ok())
+            .collect())
+    }
+
+    /// PID of `package`, if running.
+    pub async fn pid_of(&self, package: &str) -> Result<Option<u32>, AdbError> {
+        Ok(self.pids_of(package).await?.into_iter().next())
+    }
+
+    /// The Android WebView DevTools socket of `package`'s process, when the
+    /// app has enabled WebView debugging (`@webview_devtools_remote_<pid>` in
+    /// `/proc/net/unix`). The returned name is the abstract socket name
+    /// without the leading `@`, ready for `localabstract:<name>`.
+    pub async fn webview_devtools_socket(&self, package: &str) -> Result<Option<String>, AdbError> {
+        let pids = self.pids_of(package).await?;
+        if pids.is_empty() {
+            return Ok(None);
+        }
+        let output = self.exec("cat /proc/net/unix").await?;
+        if output.exit_code != 0 {
+            return Err(AdbError::Command {
+                command: "cat /proc/net/unix".to_string(),
+                exit: output.exit_code,
+                message: output.summary(600),
+            });
+        }
+        Ok(parse_webview_devtools_socket(&output.stdout_text(), &pids))
     }
 
     /// One `getprop` value (never interpolates unchecked text into the shell).
@@ -934,12 +969,54 @@ fn parse_level(line: &str) -> crate::log::LogLevel {
     }
 }
 
+/// Find the `@webview_devtools_remote_<pid>` socket belonging to one of
+/// `pids` in a `/proc/net/unix` listing. Returns the abstract socket name
+/// without the leading `@` (the form `localabstract:` expects).
+#[must_use]
+pub fn parse_webview_devtools_socket(proc_net_unix: &str, pids: &[u32]) -> Option<String> {
+    const PREFIX: &str = "@webview_devtools_remote_";
+    let mut sockets: Vec<(u32, String)> = Vec::new();
+    for line in proc_net_unix.lines() {
+        let Some(path) = line.split_whitespace().last() else {
+            continue;
+        };
+        let Some(rest) = path.strip_prefix(PREFIX) else {
+            continue;
+        };
+        let Ok(pid) = rest.parse::<u32>() else {
+            continue;
+        };
+        let name = format!("webview_devtools_remote_{pid}");
+        if !sockets.iter().any(|(_, existing)| existing == &name) {
+            sockets.push((pid, name));
+        }
+    }
+    pids.iter().find_map(|pid| {
+        sockets
+            .iter()
+            .find(|(socket_pid, _)| socket_pid == pid)
+            .map(|(_, name)| name.clone())
+    })
+}
+
 /// Forward a local loopback port to `tcp:<device_port>` using a direct
 /// ADB connection. Returns the local port; the task owns the listener and
 /// connection and stops when aborted.
 pub async fn spawn_forward(
     client: &AdbClient,
     device_port: u16,
+    local_port: u16,
+) -> Result<tokio::task::JoinHandle<()>, AdbError> {
+    spawn_forward_destination(client, &format!("tcp:{device_port}"), local_port).await
+}
+
+/// Forward a local loopback port to an arbitrary ADB service destination
+/// (`tcp:<port>`, `localabstract:<name>`, ...). The destination is sent
+/// NUL-terminated on the wire. The task owns the listener and connection and
+/// stops when aborted.
+pub async fn spawn_forward_destination(
+    client: &AdbClient,
+    forward_destination: &str,
     local_port: u16,
 ) -> Result<tokio::task::JoinHandle<()>, AdbError> {
     use libadb::channel::SelectResult;
@@ -949,6 +1026,7 @@ pub async fn spawn_forward(
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", local_port))
         .await
         .map_err(AdbError::protocol)?;
+    let destination = format!("{forward_destination}\0");
     let handle = tokio::spawn(async move {
         let mut connection = match client.connect().await {
             Ok(connection) => connection,
@@ -957,7 +1035,6 @@ pub async fn spawn_forward(
                 return;
             }
         };
-        let destination = format!("tcp:{device_port}\0");
         loop {
             let Ok((local, _peer)) = listener.accept().await else {
                 return;
@@ -1070,6 +1147,33 @@ mod tests {
         assert_eq!(first.public_key_wire(), second.public_key_wire());
         assert!(dir.path().join("adbkey").is_file());
         assert!(dir.path().join("adbkey.pub").is_file());
+    }
+
+    #[test]
+    fn webview_devtools_socket_matches_the_app_pid() {
+        let listing = "\
+Num       RefCount Protocol Flags    Type St Inode Path
+0000000000000000: 00000002 00000000 00010000 0001 01  1001 @adb_forward
+0000000000000000: 00000002 00000000 00010000 0001 01  1002 @webview_devtools_remote_4321
+0000000000000000: 00000002 00000000 00010000 0001 01  1003 @webview_devtools_remote_99
+";
+        assert_eq!(
+            parse_webview_devtools_socket(listing, &[4321]).as_deref(),
+            Some("webview_devtools_remote_4321")
+        );
+        assert_eq!(
+            parse_webview_devtools_socket(listing, &[99, 4321]).as_deref(),
+            Some("webview_devtools_remote_99")
+        );
+        assert_eq!(parse_webview_devtools_socket(listing, &[7]), None);
+        assert_eq!(parse_webview_devtools_socket("", &[4321]), None);
+        assert_eq!(
+            parse_webview_devtools_socket(
+                "0: 0 0 0 0 0 1 @webview_devtools_remote_4321x\n",
+                &[4321]
+            ),
+            None
+        );
     }
 
     #[test]

@@ -80,6 +80,17 @@ pub struct RawCdpBackend {
     writer: JoinHandle<()>,
 }
 
+impl Drop for RawCdpBackend {
+    fn drop(&mut self) {
+        // Cancellation safety: dropping a backend (for example when a WebView
+        // connect times out) must stop the socket pumps, not leave them
+        // owning the connection until the peer closes.
+        self.reader.abort();
+        self.writer.abort();
+        self.state.fail_all("the CDP backend was dropped");
+    }
+}
+
 impl RawCdpBackend {
     /// Connect, start the read/write pumps and enable the required domains
     /// (`Runtime`, `Log`, `Page`; spec 10.3).
@@ -145,10 +156,26 @@ impl RawCdpBackend {
             reader,
             writer,
         };
-        for method in ["Runtime.enable", "Log.enable", "Page.enable"] {
-            backend.call(method, json!({})).await.map_err(|error| {
-                BackendError::device_unavailable(format!("{method} failed on {ws_url}: {error}"))
-            })?;
+        // Runtime is required for every caller. Log and Page are optional on
+        // embedded WebViews (Android WebView, INS-R7), where an unsupported
+        // domain must not prevent the Runtime-backed inspector bridge.
+        if let Err(error) = backend.call("Runtime.enable", json!({})).await {
+            backend.reader.abort();
+            backend.writer.abort();
+            return Err(BackendError::device_unavailable(format!(
+                "Runtime.enable failed on {ws_url}: {error}"
+            )));
+        }
+        for method in ["Log.enable", "Page.enable"] {
+            if let Err(error) = backend.call(method, json!({})).await {
+                if error.code != impresario_core::command::WireErrorCode::UnsupportedAction {
+                    backend.reader.abort();
+                    backend.writer.abort();
+                    return Err(BackendError::device_unavailable(format!(
+                        "{method} failed on {ws_url}: {error}"
+                    )));
+                }
+            }
         }
         Ok(backend)
     }
@@ -620,6 +647,58 @@ mod tests {
             panic!("expected a text CDP frame");
         };
         serde_json::from_str(text.as_str()).expect("JSON CDP frame")
+    }
+
+    /// Embedded WebViews (Android WebView, INS-R7) may reject the optional
+    /// `Log`/`Page` domains while `Runtime` works; connect must keep the
+    /// Runtime-backed session instead of failing.
+    #[tokio::test]
+    async fn connect_tolerates_unsupported_optional_domains() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("listener");
+        let addr = listener.local_addr().expect("addr");
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.expect("accept");
+            let mut ws = tokio_tungstenite::accept_async(stream)
+                .await
+                .expect("websocket");
+            while let Some(message) = ws.next().await {
+                let Ok(Message::Text(text)) = message else {
+                    break;
+                };
+                let request: Value = serde_json::from_str(text.as_str()).expect("request");
+                let id = request.get("id").and_then(Value::as_u64).expect("id");
+                let method = request
+                    .get("method")
+                    .and_then(Value::as_str)
+                    .expect("method");
+                let reply = match method {
+                    "Log.enable" | "Page.enable" => json!({
+                        "id": id,
+                        "error": {"code": -32601, "message": "Method not found"}
+                    }),
+                    "Runtime.evaluate" => json!({
+                        "id": id,
+                        "result": {"result": {"type": "object", "value": {"ok": true}}}
+                    }),
+                    _ => json!({"id": id, "result": {}}),
+                };
+                ws.send(Message::text(reply.to_string()))
+                    .await
+                    .expect("reply");
+                if method == "Runtime.evaluate" {
+                    break;
+                }
+            }
+        });
+        let backend = RawCdpBackend::connect(&format!("ws://{addr}/devtools/page/1"))
+            .await
+            .expect("connect");
+        let value = backend.evaluate("({ok:true})").await.expect("evaluate");
+        assert_eq!(value.get("ok"), Some(&Value::Bool(true)));
+        backend.close().await;
+        server.await.expect("server");
     }
 
     /// A key dispatch with a custom budget must still wait for the device

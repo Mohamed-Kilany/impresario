@@ -454,6 +454,14 @@ pub enum DegradedReason {
     Timeout,
     NotInspectable,
     FlutterSemanticsOff,
+    /// A native WebView is present but exposes no debuggable DOM socket
+    /// (INS-R7); its native accessibility subtree is kept.
+    #[serde(rename = "WEBVIEW_NOT_DEBUGGABLE")]
+    WebviewNotDebuggable,
+    /// A native WebView bridge failed to list, connect or snapshot its page
+    /// (INS-R7); its native accessibility subtree is kept.
+    #[serde(rename = "WEBVIEW_UNAVAILABLE")]
+    WebviewUnavailable,
     Unsupported,
     Partial,
     Error,

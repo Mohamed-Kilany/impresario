@@ -281,9 +281,18 @@ scheduler remain out of scope.
 | iOS / tvOS | XCUITest runner viewport snapshot; device-first OS target (SpringBoard/PineBoard) | Fingerprint polling | D-pad/focus/Select, type (tvOS keyboard-focus fix #66), scroll, Home/System Settings | iPhone/tvOS 2026-11-15/16; Apple TV switching/settings 2026-12-13; CI-artifact device-first/launch/Settings pass 2026-12-20 |
 | Flutter | Layer A semantics / Layer B bridge / widget enrichment / visual fallback | Same as host platform | Same as host platform | Android A51 harness 2026-12-02; Flutter web Layer A host-browser 2026-12-18; iOS QA harness Layer B 2026-12-23 (INS-R1) |
 
-Known platform limits: Android WebView and Apple WKWebView devtools DOM bridges
-are not implemented (content appears only through the platform accessibility
-tree); cross-origin web frames stay opaque; Apple has no push events.
+Known platform limits: Android WebView DOM content is bridged over the app's
+`@webview_devtools_remote_<pid>` DevTools socket through CDP (INS-R7,
+2026-12-29) and merged under the native WebView node as `context=WEBVIEW` nodes
+with scaled geometry; input targeting those nodes is routed through CDP (tap,
+type, scroll, swipe, focused ref-less type) while key/keyboard input stays
+native. A non-debuggable WebView keeps its native accessibility subtree and
+records `WEBVIEW_NOT_DEBUGGABLE`; a failed bridge records
+`WEBVIEW_UNAVAILABLE`. Apple WKWebView nodes (`raw.type == "webView"`) are
+detected and keep the native accessibility subtree with `WEBVIEW_UNAVAILABLE`
+only: no WebKit remote-inspector bridge is implemented, tvOS has no WebKit and
+no iOS device was available (I-263). Cross-origin web frames stay opaque;
+Apple has no push events.
 
 ## 6. Open decisions and constraints
 
@@ -330,7 +339,7 @@ Open items first; completed items are kept as one-line evidence records.
 
 | ID | Item | Status / next action |
 |---|---|---|
-| INS-R7 | Android WebView bridge and Apple WKWebView bridge | **Partial**: same-origin web iframe traversal is CI-verified; Android/Apple WebView content is only in the platform accessibility tree. Bridges not implemented |
+| INS-R7 | Android WebView bridge and Apple WKWebView bridge | **Android done; Apple degradation-only (2026-12-29, PR #166, I-263).** Same-origin web iframe traversal was already CI-verified. Android WebView content is now bridged over CDP: `/proc/net/unix` discovers `@webview_devtools_remote_<pid>` for the attached package, the native ADB transport forwards `localabstract:` to a loopback port, the connector's inspector script snapshots the WebView page, and the DOM is merged under the native WebView node as `context=WEBVIEW` nodes (mapped ids `1<<48 + slot*1<<36 + dom_id`, bounds scaled into the WebView rect) with native WebView descendants replaced on success. Input targeting a merged ref routes tap/type/scroll/swipe through the same CDP session (focused ref-less type resolves the focused WEBVIEW node; key/keyboard stay native). No debuggable socket records `WEBVIEW_NOT_DEBUGGABLE`; bridge failures record `WEBVIEW_UNAVAILABLE`; both keep the native subtree. Apple WKWebView nodes (`raw.type == "webView"`) are detected and record `WEBVIEW_UNAVAILABLE` without a WebKit bridge (tvOS has no WebKit; no iOS device was used per user instruction). Device validation on the Android phone (Realme RMX3997, Android 16) with CI run `52565053010` artifacts passed: 6 `context=WEBVIEW` DOM nodes, locator verify (`testid` and `context=WEBVIEW`), tap-by-ref (`webview-taps=1`), type-by-ref and ref-less type, native Back + re-entry, and detach cleanup with no lingering forward listener/process. Degradation paths remain unit-tested only (no non-debuggable WebView app on the device; tvOS has no WebView). Evidence: §8.1 and `target/device-setup/ins-r7-20261229/evidence/` |
 | INS-R11 | Appium Inspector baseline and full device benchmark | **Deferred**: no Appium/device baseline available; only the mock core benchmark exists. Run on real hardware when available |
 | INS-R13 | Owner review of `CLI.md`, `WEB.md`, `MCP.md`, `INSPECTOR.md` | **Deferred**: owner review |
 | INS-R14 | Committed Playwright suite + SPA stack migration | **Done** = RD-6 (2026-12-17). The suite lives in `crates/impresario-master/tests/inspector-ui` (shell, palette/shortcuts, search, scene authoring, device switching/re-attach, input/freeze/read-only, locator lab, axe accessibility and Linux visual baselines against the mock API), with `check-ids.mjs`/`check-assets.mjs`; the SPA source is TypeScript + Preact + Vite under `crates/impresario-master/spa/` with committed flat assets and CI typecheck/build/drift checks in the `inspector UI` job (I-240, PR #89). The 2026-12-18 mock specs are UI regression only and do not close any device acceptance gap (RD-7/INS-R15) |
@@ -350,6 +359,48 @@ Open items first; completed items are kept as one-line evidence records.
 
 ### 8.1 Device evidence kept for acceptance
 
+- **Android WebView bridge device validation (2026-12-29, PR #166, I-263):**
+  no local build. Used the Windows CLI/connector artifact and same-run Android
+  APKs from manual CI run `52565053010` at PR head `89bfde3`:
+  `impresario.exe` SHA256
+  `6BD1CA98D28D6B6C9CF365282AD1CBC556BA30B82A9AB132DD376CE3F33A5BF4`,
+  connector `7AF32445F1092668CFAE9188DAD16CA73FA72EBA5B8644A380F840FCE696CF07`;
+  `agent-debug.apk` `9F6065AEFE36B9E9FBFBF259736AD0E8F48FE4155C041859F77DA568D3494B4B`,
+  `agent-instrumentation-debug.apk`
+  `E6B64EF416BD97F49976A181C614C4BBE1EC303801F5446F90B8161329FB3E1F`,
+  `agent-target-stub-debug.apk`
+  `2AEC1C3E1BBED9C12731CF08CB6B1FD33A8C80BC9C65FED28EB828D4D8827EAC`.
+  Device `android-phone` (`10.85.185.196:38721`, wireless-debugging connect
+  port found through mDNS `_adb-tls-connect._tcp` after native
+  `impresario device pair`; pairing code not recorded), Realme RMX3997,
+  Android 16 (`device check --refresh` exit 0, 720x1604 @2x, UiAutomator2).
+  Inspector `--device android-phone --app stub --port 7341` attached 19 nodes
+  rev 1; tapping the home WebView row (`testid=stub_scenario_webview`) settled
+  rev 4 at 16 nodes with 0 degraded entries: 10 native nodes plus 6
+  `context=WEBVIEW` DOM nodes (`source_path` `webview:0`) under the native
+  WebView container, including heading, button, count, text box and echo.
+  Locator verify `testid=webview-heading` and
+  `role=heading[name="WebView scenario"][context=WEBVIEW]` returned count 1,
+  unique/visible/stable (`e281474976710658`). Tap-by-ref on
+  `testid=webview-button` `e281474976710659` returned HTTP 200 rev 5 and
+  changed `webview-count` to `webview-taps=1`; tap-by-ref on
+  `testid=webview-input` rev 6 then type-by-ref `ins-r7` HTTP 200 rev 7 gave
+  value `ins-r7` and echo `webview-echo:ins-r7`; ref-less `type -nr` returned
+  HTTP 200 rev 8 and appended to `ins-r7-nr` (echo `webview-echo:ins-r7-nr`,
+  `focused=true`). Key `back` stayed native and returned home (19 nodes,
+  0 WEBVIEW, 0 degraded); re-entering the WebView bridged 6 DOM nodes again
+  at rev 12. Screenshots: 58,780 and 60,736-byte PNGs. While bridged the
+  inspector PID listened on 7341 (inspector), 53881 (agent) and 53908
+  (WebView DevTools forward); `POST /api/detach` returned HTTP 200
+  (`attached:false`, nodes 0), left only 7341 (the cached WebView forward was
+  released), the inspector was stopped, port 7341 closed and no
+  `impresario*` processes remained. Not device-triggered: the
+  `WEBVIEW_NOT_DEBUGGABLE`/`WEBVIEW_UNAVAILABLE` degradation paths (the stub
+  WebView activity enables WebContents debugging and no non-debuggable
+  WebView app was available) and the Apple WKWebView degradation path (tvOS
+  only, no WebKit; no iOS device) remain unit-tested only. Evidence:
+  `target/device-setup/ins-r7-20261229/evidence/` (ignored, `SUMMARY.md`,
+  snapshots, locator/input responses, listeners, screenshots, SHA-256 list).
 - **iOS inspector P0 fixes and partial device validation (2026-12-28, PR #158,
   I-261; device network lost mid-pass):** iPhone13,2, iOS 27.3.1 (`24C101`),
   UDID `00008101-0016506A0CD0001E` at `192.168.93.21`, production `stc tv`
@@ -1643,14 +1694,35 @@ are historical references, not a second spec.
   signing/cross-app gap in `INS-R15` both closed on 2026-12-27 (real installed
   `com.intigral.webtv` developer app and `samsung`-profile-signed `stub` with
   real STC TV switching), so `INS-R15` is done. `INS-R16`/`INS-R17` closed by
-  PR #138 (2026-12-23) and `INS-R1` on 2026-12-23; open inspector items are
-  INS-R7/R11/R13. Device evidence (including the 2026-12-27 LG TV + Tizen
+  PR #138 (2026-12-23) and `INS-R1` on 2026-12-23. The Android WebView bridge
+  part of `INS-R7` landed with PR #166 and was device-validated on the Android
+  phone on 2026-12-29 (Apple WKWebView detection/degradation only, I-263);
+  open inspector items are INS-R11/R13. Device evidence (including the
+  2026-12-29 Android WebView bridge pass, the 2026-12-27 LG TV + Tizen
   signing/cross-app pass, LG webOS/Tizen/Android/Apple/iPhone browser-shell
   passes, Apple renewal and Flutter web Layer A host-browser acceptance) is
   recorded above.
 
 ## 12. Change log
 
+- **2026-12-29 (Android WebView CDP bridge; Apple WKWebView degradation,
+  INS-R7, PR #166, I-263):** added `WebViewBridge`/`AdbWebViewBridge` in
+  `impresario-clients` (validated package names, `/proc/net/unix`
+  `@webview_devtools_remote_<pid>` discovery matched to `pidof <package>`,
+  native ADB `localabstract:` forward with per-package cache and abort cleanup),
+  `crates/impresario-master/src/inspector/webview.rs` (target detection, mapped
+  ids, merge/geometry scaling/collision handling, managed CDP sessions with a
+  2 s failure backoff, input routing, Apple degradation, 8 unit tests), and
+  `Snapshotter`/`Actor`/attach/detach wiring. `RawCdpBackend::connect`
+  tolerates `-32601` for optional `Log.enable`/`Page.enable` domains and its
+  `Drop` aborts the socket pumps. Added `DegradedReason::WebviewNotDebuggable`/
+  `WebviewUnavailable` and wire conversion, plus the Android stub `WebView`
+  scenario and updated instrumented scenario counts. Device-validated on the
+  Android phone (Realme RMX3997 Android 16) with CI run `52565053010`
+  artifacts: 6 `context=WEBVIEW` DOM nodes merged, locators, tap/type/ref-less
+  type, native Back/re-entry and clean detach; degradation paths unit-tested
+  only. Details in §8/§8.1; evidence under
+  `target/device-setup/ins-r7-20261229/evidence/` (`SUMMARY.md`).
 - **2026-12-23 (workspace visual refresh + four-step scene composer, PR #140,
   I-253):** restyled the embedded SPA (`spa/public/app.css`, refreshed
   dark/light tokens, wider responsive columns, card/typography/spacing
