@@ -287,6 +287,10 @@ fn ci_workflow_stays_valid_and_runs_the_documented_gates() {
         !needs.contains(&"windows-artifact"),
         "the manual windows-artifact job must not gate pull requests"
     );
+    assert!(
+        !needs.contains(&"managed-chromium"),
+        "the manual managed-chromium validation job must not gate pull requests"
+    );
     assert_runs(
         "gate",
         gate,
@@ -295,6 +299,136 @@ fn ci_workflow_stays_valid_and_runs_the_documented_gates() {
             "needs.apple.result",
             "needs.platform-check.result",
         ],
+    );
+}
+
+#[test]
+fn managed_chromium_validation_is_a_manual_four_platform_matrix() {
+    let doc = workflow();
+    let input = doc
+        .get("on")
+        .and_then(|on| on.get("workflow_dispatch"))
+        .and_then(|dispatch| dispatch.get("inputs"))
+        .and_then(|inputs| inputs.get("validate_managed_chromium"))
+        .expect("workflow_dispatch input validate_managed_chromium");
+    assert_eq!(
+        input.get("type").and_then(|value| value.as_str()),
+        Some("boolean")
+    );
+    assert_eq!(
+        input.get("default").and_then(|value| value.as_bool()),
+        Some(false)
+    );
+
+    let job = job(&doc, "managed-chromium");
+    let condition = job.get("if").and_then(|value| value.as_str()).unwrap_or("");
+    assert!(
+        condition.contains("workflow_dispatch")
+            && condition.contains("inputs.validate_managed_chromium"),
+        "managed-chromium must only run on manual dispatch with validate_managed_chromium: {condition}"
+    );
+    assert_runs_on(job, "${{ matrix.os }}");
+
+    let include = job
+        .get("strategy")
+        .and_then(|strategy| strategy.get("matrix"))
+        .and_then(|matrix| matrix.get("include"))
+        .and_then(|include| include.as_sequence())
+        .expect("managed-chromium matrix include");
+    let mut pairs = std::collections::BTreeSet::new();
+    for entry in include {
+        let os = entry
+            .get("os")
+            .and_then(|value| value.as_str())
+            .expect("matrix os");
+        let platform = entry
+            .get("platform")
+            .and_then(|value| value.as_str())
+            .expect("matrix platform");
+        pairs.insert((os.to_string(), platform.to_string()));
+    }
+    let expected: std::collections::BTreeSet<(String, String)> = [
+        ("ubuntu-24.04", "linux64"),
+        ("ubuntu-24.04-arm", "linux-arm64"),
+        ("macos-15", "mac-arm64"),
+        ("macos-15-intel", "mac-x64"),
+    ]
+    .into_iter()
+    .map(|(os, platform)| (os.to_string(), platform.to_string()))
+    .collect();
+    assert_eq!(
+        pairs, expected,
+        "managed-chromium must cover Linux x64/arm64 and macOS arm64/x64"
+    );
+    assert!(
+        pairs.iter().all(|(os, _)| !os.starts_with("windows")),
+        "managed Chromium is already validated on Windows x64"
+    );
+
+    assert_runs(
+        "managed-chromium",
+        job,
+        &[
+            "cargo build --locked -p impresario-master -p impresario-connector --release",
+            "bash scripts/validate-managed-chromium.sh",
+            "\"${{ matrix.platform }}\"",
+            "target/release/impresario",
+            "target/release/impresario-connector",
+        ],
+    );
+    let steps = job
+        .get("steps")
+        .and_then(|steps| steps.as_sequence())
+        .expect("managed-chromium steps");
+    let libraries_step = steps
+        .iter()
+        .find(|step| {
+            step.get("name")
+                .and_then(|name| name.as_str())
+                .is_some_and(|name| name == "Install headless Chromium runtime libraries")
+        })
+        .expect("managed-chromium Linux runtime library step");
+    assert_eq!(
+        libraries_step
+            .get("if")
+            .and_then(|condition| condition.as_str()),
+        Some("startsWith(matrix.os, 'ubuntu')")
+    );
+    let libraries_run = libraries_step
+        .get("run")
+        .and_then(|run| run.as_str())
+        .expect("runtime library install command");
+    for package in [
+        "--no-install-recommends",
+        "libnss3",
+        "libasound2t64",
+        "libgbm1",
+    ] {
+        assert!(
+            libraries_run.contains(package),
+            "headless Chromium library install is missing `{package}`"
+        );
+    }
+    let validate_step = steps
+        .iter()
+        .find(|step| {
+            step.get("run")
+                .and_then(|run| run.as_str())
+                .is_some_and(|run| run.contains("validate-managed-chromium.sh"))
+        })
+        .expect("managed-chromium validation step");
+    assert_eq!(
+        validate_step
+            .get("env")
+            .and_then(|env| env.get("IMPRESARIO_ALLOW_SYSTEM_SETUP"))
+            .and_then(|value| value.as_str()),
+        Some("1"),
+        "the managed-chromium job must explicitly enable the documented host setup"
+    );
+    assert_uploads(
+        "managed-chromium",
+        job,
+        &["impresario-managed-chromium-${{ matrix.platform }}"],
     );
 }
 

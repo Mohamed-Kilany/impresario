@@ -471,6 +471,79 @@ fn grant_sandbox_access(_destination: &Path) -> Result<(), Failure> {
     Ok(())
 }
 
+fn extract_failure(destination: &Path, message: String) -> Failure {
+    let _ = std::fs::remove_dir_all(destination);
+    Failure::Infra(message)
+}
+
+/// True when any component of `relative` (including the path itself) is a
+/// symbolic link created by an earlier archive entry. Extracting through a
+/// link could otherwise turn a lexically safe entry into a write outside the
+/// destination.
+fn traverses_symlink(
+    relative: &Path,
+    symlinks: &std::collections::BTreeSet<std::path::PathBuf>,
+) -> bool {
+    let mut prefix = std::path::PathBuf::new();
+    for component in relative.components() {
+        prefix.push(component.as_os_str());
+        if symlinks.contains(&prefix) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Validate a symlink target before creating it on Unix. Chrome for Testing's
+/// macOS app bundle contains internal relative links such as `Current -> A`
+/// and `Resources -> Versions/Current/Resources`; unlike a Windows extraction
+/// those links are required for the browser to start. Only relative targets
+/// made of plain path components that stay inside the extraction root are
+/// accepted; absolute paths, `.`/`..`, platform prefixes and paths whose
+/// ancestors are links are rejected.
+#[cfg(unix)]
+fn safe_symlink_target(relative: &Path, target: &str) -> Result<std::path::PathBuf, String> {
+    if target.is_empty() {
+        return Err(format!(
+            "symbolic link {} has an empty target",
+            relative.display()
+        ));
+    }
+    if target.contains('\0') {
+        return Err(format!(
+            "symbolic link {} has a target containing a NUL byte",
+            relative.display()
+        ));
+    }
+    let path = Path::new(target);
+    let mut normalized = std::path::PathBuf::new();
+    let mut saw_component = false;
+    for component in path.components() {
+        match component {
+            std::path::Component::Normal(part) => {
+                normalized.push(part);
+                saw_component = true;
+            }
+            std::path::Component::CurDir
+            | std::path::Component::ParentDir
+            | std::path::Component::RootDir
+            | std::path::Component::Prefix(_) => {
+                return Err(format!(
+                    "symbolic link {} target {target:?} must be relative and stay inside the extraction root",
+                    relative.display()
+                ));
+            }
+        }
+    }
+    if !saw_component {
+        return Err(format!(
+            "symbolic link {} has an empty target",
+            relative.display()
+        ));
+    }
+    Ok(normalized)
+}
+
 fn extract(
     artifact: &ChromiumArtifact,
     archive_path: &Path,
@@ -489,6 +562,10 @@ fn extract(
         Failure::Infra(format!("cannot create {}: {error}", destination.display()))
     })?;
     grant_sandbox_access(destination)?;
+    #[cfg(unix)]
+    let mut symlinks = std::collections::BTreeSet::new();
+    #[cfg(not(unix))]
+    let symlinks = std::collections::BTreeSet::new();
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(|error| {
             Failure::Infra(format!(
@@ -497,14 +574,14 @@ fn extract(
             ))
         })?;
         let Some(name) = entry.enclosed_name() else {
-            let _ = std::fs::remove_dir_all(destination);
             let entry_name = entry
                 .name()
                 .map(|name| name.into_owned())
                 .unwrap_or_default();
-            return Err(Failure::Infra(format!(
-                "archive entry {entry_name:?} escapes the extraction root"
-            )));
+            return Err(extract_failure(
+                destination,
+                format!("archive entry {entry_name:?} escapes the extraction root"),
+            ));
         };
         let Ok(relative) = name.strip_prefix(artifact.archive_root) else {
             continue;
@@ -512,25 +589,85 @@ fn extract(
         if relative.as_os_str().is_empty() {
             continue;
         }
-        let out = destination.join(relative);
+        let relative = relative.to_path_buf();
+        if traverses_symlink(&relative, &symlinks) {
+            let entry_name = entry
+                .name()
+                .map(|name| name.into_owned())
+                .unwrap_or_default();
+            return Err(extract_failure(
+                destination,
+                format!(
+                    "archive entry {entry_name:?} traverses a symbolic link; refusing to extract it"
+                ),
+            ));
+        }
+        let out = destination.join(&relative);
         if entry.is_dir() {
             std::fs::create_dir_all(&out).map_err(|error| {
                 Failure::Infra(format!("cannot create {}: {error}", out.display()))
             })?;
             continue;
         }
-        if entry
+        let is_symlink = entry
             .unix_mode()
-            .is_some_and(|mode| mode & 0o170000 == 0o120000)
-        {
-            let _ = std::fs::remove_dir_all(destination);
-            let entry_name = entry
-                .name()
-                .map(|name| name.into_owned())
-                .unwrap_or_default();
-            return Err(Failure::Infra(format!(
-                "archive entry {entry_name:?} is a symbolic link; refusing to extract it"
-            )));
+            .is_some_and(|mode| mode & 0o170000 == 0o120000);
+        if is_symlink {
+            #[cfg(unix)]
+            {
+                let entry_name = entry
+                    .name()
+                    .map(|name| name.into_owned())
+                    .unwrap_or_default();
+                let mut bytes = Vec::new();
+                let mut limited = (&mut entry).take(4097);
+                limited.read_to_end(&mut bytes).map_err(|error| {
+                    extract_failure(
+                        destination,
+                        format!("cannot read symbolic link {entry_name:?}: {error}"),
+                    )
+                })?;
+                if bytes.len() > 4096 {
+                    return Err(extract_failure(
+                        destination,
+                        format!("symbolic link {entry_name:?} has an oversized target"),
+                    ));
+                }
+                let target = String::from_utf8(bytes).map_err(|_| {
+                    extract_failure(
+                        destination,
+                        format!("symbolic link {entry_name:?} target is not UTF-8"),
+                    )
+                })?;
+                let target = safe_symlink_target(&relative, &target)
+                    .map_err(|message| extract_failure(destination, message))?;
+                if let Some(parent) = out.parent() {
+                    std::fs::create_dir_all(parent).map_err(|error| {
+                        Failure::Infra(format!("cannot create {}: {error}", parent.display()))
+                    })?;
+                }
+                std::os::unix::fs::symlink(&target, &out).map_err(|error| {
+                    extract_failure(
+                        destination,
+                        format!("cannot create symbolic link {}: {error}", out.display()),
+                    )
+                })?;
+                symlinks.insert(relative);
+                continue;
+            }
+            #[cfg(not(unix))]
+            {
+                let entry_name = entry
+                    .name()
+                    .map(|name| name.into_owned())
+                    .unwrap_or_default();
+                return Err(extract_failure(
+                    destination,
+                    format!(
+                        "archive entry {entry_name:?} is a symbolic link; refusing to extract it on this platform"
+                    ),
+                ));
+            }
         }
         if let Some(parent) = out.parent() {
             std::fs::create_dir_all(parent).map_err(|error| {
@@ -603,5 +740,168 @@ mod tests {
             force: false,
         };
         assert!(matches!(install(&home, &args), Err(Failure::Usage(_))));
+    }
+
+    fn test_artifact(archive_root: &'static str) -> ChromiumArtifact {
+        ChromiumArtifact {
+            platform: "mac-arm64",
+            version: "test",
+            url: "https://example.invalid/chrome.zip",
+            sha256: "test",
+            archive_root,
+            binary: "chrome",
+            size_bytes: 0,
+        }
+    }
+
+    fn write_archive(build: impl FnOnce(&mut zip::ZipWriter<std::io::Cursor<Vec<u8>>>)) -> Vec<u8> {
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        build(&mut writer);
+        writer.finish().expect("finish archive").into_inner()
+    }
+
+    fn add_file(writer: &mut zip::ZipWriter<std::io::Cursor<Vec<u8>>>, name: &str, data: &[u8]) {
+        let options = zip::write::SimpleFileOptions::default().unix_permissions(0o644);
+        writer.start_file(name, options).expect("start file");
+        writer.write_all(data).expect("write file");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn extracts_internal_relative_symlinks_from_macos_style_archives() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let archive_path = dir.path().join("chrome.zip");
+        let bytes = write_archive(|writer| {
+            add_file(
+                writer,
+                "chrome-mac/Google Chrome.app/Contents/Versions/A/chrome",
+                b"binary",
+            );
+            writer
+                .add_symlink(
+                    "chrome-mac/Google Chrome.app/Contents/Versions/Current",
+                    "A",
+                    zip::write::SimpleFileOptions::default(),
+                )
+                .expect("symlink");
+            writer
+                .add_symlink(
+                    "chrome-mac/Google Chrome.app/Contents/Resources",
+                    "Versions/Current/Resources",
+                    zip::write::SimpleFileOptions::default(),
+                )
+                .expect("symlink");
+        });
+        std::fs::write(&archive_path, bytes).expect("write archive");
+        let destination = dir.path().join("out");
+        extract(&test_artifact("chrome-mac"), &archive_path, &destination).expect("extract");
+        let current = destination.join("Google Chrome.app/Contents/Versions/Current");
+        assert_eq!(
+            std::fs::read_link(&current).expect("read link"),
+            Path::new("A")
+        );
+        assert_eq!(
+            std::fs::read(destination.join("Google Chrome.app/Contents/Versions/A/chrome"))
+                .expect("binary"),
+            b"binary"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_unsafe_symlink_targets_and_removes_partial_output() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let artifact = test_artifact("chrome-mac");
+        for target in ["../outside", "/etc/passwd", "A/../../outside", "."] {
+            let archive_path = dir.path().join("unsafe.zip");
+            let bytes = write_archive(|writer| {
+                writer
+                    .add_symlink(
+                        "chrome-mac/link",
+                        target,
+                        zip::write::SimpleFileOptions::default(),
+                    )
+                    .expect("symlink");
+            });
+            std::fs::write(&archive_path, bytes).expect("write archive");
+            let destination = dir.path().join("out");
+            let error = extract(&artifact, &archive_path, &destination)
+                .expect_err("unsafe symlink target must fail");
+            assert!(
+                matches!(error, Failure::Infra(_)),
+                "expected infra failure for target {target:?}"
+            );
+            assert!(
+                !destination.exists(),
+                "partial output must be removed for target {target:?}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_archive_entries_through_a_symlink() {
+        for entry_name in ["chrome-mac/dir/link/evil", "chrome-mac/link"] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let archive_path = dir.path().join("traverse.zip");
+            let bytes = write_archive(|writer| {
+                if entry_name.contains("dir/link") {
+                    add_file(writer, "chrome-mac/dir/target/keep", b"keep");
+                    writer
+                        .add_symlink(
+                            "chrome-mac/dir/link",
+                            "target",
+                            zip::write::SimpleFileOptions::default(),
+                        )
+                        .expect("symlink");
+                    add_file(writer, entry_name, b"bad");
+                } else {
+                    add_file(writer, "chrome-mac/target/keep", b"keep");
+                    writer
+                        .add_symlink(
+                            "chrome-mac/link",
+                            "target",
+                            zip::write::SimpleFileOptions::default(),
+                        )
+                        .expect("symlink");
+                    add_file(writer, entry_name, b"bad");
+                }
+            });
+            std::fs::write(&archive_path, bytes).expect("write archive");
+            let destination = dir.path().join("out");
+            let error = extract(&test_artifact("chrome-mac"), &archive_path, &destination)
+                .expect_err("a path through a symlink must fail");
+            assert!(
+                matches!(error, Failure::Infra(_)),
+                "expected infra failure for {entry_name}"
+            );
+            assert!(!destination.exists(), "partial output must be removed");
+        }
+    }
+
+    #[cfg(not(unix))]
+    #[test]
+    fn refuses_symlink_entries_on_windows() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let archive_path = dir.path().join("link.zip");
+        let bytes = write_archive(|writer| {
+            add_file(writer, "chrome-win64/chrome.exe", b"binary");
+            writer
+                .add_symlink(
+                    "chrome-win64/link",
+                    "target",
+                    zip::write::SimpleFileOptions::default(),
+                )
+                .expect("symlink");
+        });
+        std::fs::write(&archive_path, bytes).expect("write archive");
+        let destination = dir.path().join("out");
+        let error = extract(&test_artifact("chrome-win64"), &archive_path, &destination)
+            .expect_err("Windows must refuse symlink entries");
+        assert!(
+            matches!(error, Failure::Infra(ref message) if message.contains("symbolic link")),
+            "unexpected error: {error:?}"
+        );
+        assert!(!destination.exists(), "partial output must be removed");
     }
 }

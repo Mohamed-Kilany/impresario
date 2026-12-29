@@ -49,7 +49,7 @@ Completed TASK-2 partial IDs (evidence in `docs/STATUS.md`/`docs/DECISIONS.md`):
 | T3-R6 | Netflix-class streaming journey with a user account | TASK-3 Definition of done 3 | No (account/content) | deferred - 2026-12-22 iPhone pass used production `stc tv` for app/inspector checks and opened its Live TV EPG/player overlay; after the iOS 27.3.1 update Netflix (`com.netflix.Netflix`) is installed and launches to its real welcome/Sign In screen, but no credentials/account were available so no authenticated Netflix browsing/streaming or decoded-frame/paused playback journey is claimed; 2026-12-23 checks again had no STC TV/Netflix credentials and no FairPlay material, so no authenticated streaming/DRM run was attempted |
 | T3-R7 | HD-8: one four-device matrix with native transports and media probes | HD-8 | All device classes have passes, but Apple product sets are one-platform-per-process and no single four-device run exists | blocked (split runs possible) |
 | T3-R8 | HD-5: Android USB data path on hardware | HD-5 | No USB ADB interface exposed | deferred |
-| T3-R9 | HD-6: managed Chromium on Linux/macOS | HD-6 | Only Windows x64 downloaded/launched locally here; Linux/macOS validation needs CI runners (matrix workflow validation planned) | deferred (next) |
+| T3-R9 | HD-6: managed Chromium on Linux/macOS | HD-6 | Implementation ready (headless local web endpoint, safe Unix symlinks, four-platform `validate_managed_chromium` CI matrix + script); matrix evidence pending | in progress |
 | T3-R10 | HD-2: paid-team App Store Connect API-key provisioning | HD-2 | No (paid key) | deferred |
 
 Completed TASK-3 IDs (evidence in `docs/STATUS.md`):

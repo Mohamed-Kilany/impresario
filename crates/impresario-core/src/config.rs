@@ -604,7 +604,7 @@ impl DeviceConfig {
     #[must_use]
     pub fn target_endpoint(&self) -> String {
         match self.platform {
-            Platform::Web if self.is_local() => "launch".to_string(),
+            Platform::Web if self.is_local() => "launch:headless".to_string(),
             Platform::Web => format!("ws://{}:9222", self.socket_host()),
             Platform::WebOs | Platform::Tizen => String::new(),
             Platform::Android | Platform::AndroidTv => {
@@ -2118,7 +2118,7 @@ devices:
 
         let web = &devices.devices[6];
         assert_eq!(web.effective_transport(), TransportKind::Launch);
-        assert_eq!(web.target_endpoint(), "launch");
+        assert_eq!(web.target_endpoint(), "launch:headless");
     }
 
     #[test]

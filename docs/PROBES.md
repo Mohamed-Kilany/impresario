@@ -330,8 +330,10 @@ the Galaxy A51 phone (`run 20261116-102116-0599`) and TCL TV (`run 20261116-1022
 passed `Showing` coverage/decoded and `Player` Playing with position/duration/muted, while
 USB remains deferred (`HD-5`/`HD-8`). The Apple TV hook/position/resolution path and the
 uniform empty-slot control ran on hardware on 2026-11-04, while Apple decoder/DRM claims
-remain unverifiable (`HD-1`). Web probes on other managed Chromium archives are part of
-`HD-6`; real-TV CDP and the `Player` probe are hardware-verified on LG/Tizen (2026-10-29).
+remain unverifiable (`HD-1`). Web probes on the non-Windows managed Chromium
+archives are exercised by the T3-R9 CI matrix (`scripts/validate-managed-chromium.sh`;
+see `docs/DEVICES.md` §4.2, `HD-6`); real-TV CDP and the `Player` probe are
+hardware-verified on LG/Tizen (2026-10-29).
 
 ## Unverified work
 
