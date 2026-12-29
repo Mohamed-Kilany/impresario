@@ -1,6 +1,6 @@
 # Remaining tasks
 
-Last audited: 2026-12-27. Sources: `TASK.md`, `TASK-1.md`, `TASK-2.md`,
+Last audited: 2026-12-29. Sources: `TASK.md`, `TASK-1.md`, `TASK-2.md`,
 `TASK-3.md`, `INSPECTOR.md`, `docs/STATUS.md`, `docs/DECISIONS.md`.
 
 This file tracks **open non-inspector work** by ID. Inspector design, backlog
@@ -12,7 +12,7 @@ documents or code comments cite them.
 Status legend: `todo`, `in progress`, `blocked`, `deferred` (needs hardware,
 credentials, a clean host or an owner decision), `done`.
 
-## 1. Device state (last known, 2026-12-27)
+## 1. Device state (last known, 2026-12-29)
 
 Evidence for each row is in `docs/STATUS.md` dated sections and
 `INSPECTOR.md` §8.1 (all hardware validation used downloaded CI artifacts, not
@@ -20,7 +20,7 @@ local builds).
 
 | Device | Platform | Last known state |
 |---|---|---|
-| `android-phone` (`192.168.93.76`) | Android phone, SM-A515F, Android 13 | CI APKs from run `50778653823` at `ba4f5c7`; device-first attach/browser-shell pass 2026-12-21; wireless-debugging port is dynamic (last `34453`) |
+| `android-phone` (`10.85.185.196:38721`) | Android phone, Realme RMX3997, Android 16 | CI CLI/connector and APK artifacts from manual run `52565053010` at PR #166 head `89bfde3`; `device check --refresh` exit 0 over native ADB; INS-R7 WebView bridge validated 2026-12-29 (stub `WebView` scenario: 6 `context=WEBVIEW` DOM nodes under the native WebView node, locator verify `testid=webview-heading` and `context=WEBVIEW`, tap-by-ref `webview-taps=1`, type-by-ref `ins-r7`, ref-less type `ins-r7-nr`, native Back/re-entry re-bridged, detach 200 released cached forward; degradation paths unit-tested only). Evidence `target/device-setup/ins-r7-20261229/evidence/` (ignored). Pairing was done with the native `impresario device pair` flow and the connect port found via mDNS `_adb-tls-connect._tcp`; pairing code not stored, wireless-debugging endpoint is dynamic |
 | `androidtv` (`192.168.93.22`) | Android TV, G03_4K_GB, Android 11 | Inspector/notifications/Settings/activate passes 2026-12-20/21; STC TV `com.intigral.jawwytv` |
 | `samsung-tv` (`192.168.93.17`) | Tizen TV, Tizen 9.0 | STC TV `aMu5lvXNXE.JawwyTV`; live browser-shell 10/10 on 2026-12-21. On 2026-12-27 the guided Samsung account login created signing profile `samsung` (DUID `P7CIFS3MU3C26`, author/distributor valid through `2027-12-27T11:15:26Z`/`:27Z`); `device check` passed with profile coverage, `app install stub` re-signed/installed `impresario.stub` and `app check stub` passed (exit 0), and real cross-app re-attach closed `INS-R15`: `stc-tv` 99 nodes rev 16 real STC TV Home (`role=heading[name="My profile"]` resolve unique `e96` rev 17 before CDP degradation/`NO_SCREENSHOT`), `stub` 28 nodes rev 22 heading verify unique/visible/stable `e5` + 1920x1080 PNG 116,162 bytes, detach 200; preinstalled YouTube/Browser/Netflix and numeric ids still reject `0 debug` (not claimed); Tizen uninstall and authenticated STC TV login not claimed; package IDs max 10 chars |
 | `lg-webos` (`192.168.93.35`) | LG webOS TV (OpenSSH 6.1) | PR #126 legacy SSH fallback; `stub` attach/locator/browser-shell 10/10 on 2026-12-21; real second-app content switch validated 2026-12-27 with the real installed developer app `com.intigral.webtv` (`stc-tv`): `/api/app stc-tv` 409 designed, `/api/attach` 200 settling 64 nodes rev 14 with real `STC stg` page target and 1920x1080 login-screen PNG (1,731,099 bytes), `role=button[name="Explore"]` unique/visible/stable `e31`, live browser-shell 11/11, return `/api/attach stub` 200 at 28 nodes rev 15 and detach 200; `dev/listApps` shows only `com.impresario.stub` and `com.intigral.webtv` inspectable (built-in `browser` still 0 CDP page targets and is not claimed); LG webOS gap in `INS-R15` closed |
@@ -49,7 +49,7 @@ Completed TASK-2 partial IDs (evidence in `docs/STATUS.md`/`docs/DECISIONS.md`):
 | T3-R6 | Netflix-class streaming journey with a user account | TASK-3 Definition of done 3 | No (account/content) | deferred - 2026-12-22 iPhone pass used production `stc tv` for app/inspector checks and opened its Live TV EPG/player overlay; after the iOS 27.3.1 update Netflix (`com.netflix.Netflix`) is installed and launches to its real welcome/Sign In screen, but no credentials/account were available so no authenticated Netflix browsing/streaming or decoded-frame/paused playback journey is claimed; 2026-12-23 checks again had no STC TV/Netflix credentials and no FairPlay material, so no authenticated streaming/DRM run was attempted |
 | T3-R7 | HD-8: one four-device matrix with native transports and media probes | HD-8 | All device classes have passes, but Apple product sets are one-platform-per-process and no single four-device run exists | blocked (split runs possible) |
 | T3-R8 | HD-5: Android USB data path on hardware | HD-5 | No USB ADB interface exposed | deferred |
-| T3-R9 | HD-6: managed Chromium on Linux/macOS | HD-6 | Only Windows x64 downloaded/launched here | deferred |
+| T3-R9 | HD-6: managed Chromium on Linux/macOS | HD-6 | Only Windows x64 downloaded/launched locally here; Linux/macOS validation needs CI runners (matrix workflow validation planned) | deferred (next) |
 | T3-R10 | HD-2: paid-team App Store Connect API-key provisioning | HD-2 | No (paid key) | deferred |
 
 Completed TASK-3 IDs (evidence in `docs/STATUS.md`):
