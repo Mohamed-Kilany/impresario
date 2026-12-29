@@ -129,11 +129,11 @@ unrun checks stay `unverifiable`/not claimed.
   `RD-7` and `INS-R15` are done, see `INSPECTOR.md` §7-§8.
 - **Other deferred/open items:** `T2-R4` (clean-VM), `T3-R3` (iOS local-network
   prompt), `T3-R5` (FairPlay/DRM asset), `T3-R6` (streaming journey),
-  `T3-R7` (four-device matrix), `T3-R8` (Android USB), `T3-R9` (managed
-  Chromium on Linux/macOS plus Windows CI regression; implementation and
-  five-platform `validate_managed_chromium` matrix ready, evidence pending), `T3-R10`
-  (paid-team API key), `HD-2`/`HD-5`/`HD-6`/`HD-8`, and local `ai/` stack
-  device evidence `AI-D1`..`AI-D6`.
+  `T3-R7` (four-device matrix), `T3-R8` (Android USB), `T3-R10` (paid-team API
+  key), `HD-2`/`HD-5`/`HD-8`, and local `ai/` stack device evidence
+  `AI-D1`..`AI-D6`. `T3-R9`/`HD-6` was validated by five-platform CI matrix
+  run `52589408844` (section below); only post-PR-#168 Windows `SUMMARY.md`
+  generation awaits a future matrix run.
 - **Security / post-release device validation:** `SEC-R4` (rsa 0.9.10 /
   Dependabot #31) and `SEC-R5` (curve25519-dalek 4.1.3) are merged on `master`
   (#162 `f2f9497`, I-262) together with #163 (`3e3a9d1`, russh 0.67.1) and
@@ -171,6 +171,53 @@ unrun checks stay `unverifiable`/not claimed.
   and full editor npm audit run in CI.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
+
+## T3-R9/HD-6 managed Chromium five-platform validation (2026-12-29)
+
+PR #167 merged the T3-R9/HD-6 implementation (I-264) into `master` as
+`a4db739` (validated commit `7d2e71d`). Manual `workflow_dispatch` CI run
+`52589408844` at `7d2e71d` completed `success` on all five `managed chromium`
+jobs with release CLI/connector binaries built by CI (no local binary):
+
+| Platform | Runner | Job ID | Pinned Chrome for Testing 155.0.8059.84 SHA-256 | Host setup used (restored on exit) |
+|---|---|---|---|---|
+| `linux64` | `ubuntu-24.04` | `162746751980` | `cf0f049892dea22e6a6db26d47ed0d7776b7158edcbec4634086633df8bafcbc` | `kernel.apparmor_restrict_unprivileged_userns` 1 -> 0; temporarily renamed `/usr/bin/{google-chrome,google-chrome-stable,chromium,chromium-browser}` for the post-remove check |
+| `linux-arm64` | `ubuntu-24.04-arm` | `162746659393` | `1692a407908867de88eb1f1b2a93ca47c348d8fb2e3c04752d966e0f2e0344b4` | `kernel.apparmor_restrict_unprivileged_userns` 1 -> 0 |
+| `mac-arm64` | `macos-15` | `162746656793` | `13b9e98ce56f5ce18e100a009f455c9285f399e7c9dc8a76fdf2f3a9755bb5f2` | `sandbox-exec` hid `/Applications/Google Chrome.app` for the post-remove check |
+| `mac-x64` | `macos-15-intel` | `162746745346` | `d805a173118daa5f6f5cf464500789e1e00022a9a6aed8abfec821ab828fa862` | `sandbox-exec` hid `/Applications/Google Chrome.app` for the post-remove check |
+| `win64` | `windows-latest` | `162746659166` | `507f2a031441d10c62b5e3d4e863f09ac1198a571c1419976cbd8387f639afde` | AppContainer ACLs applied during extraction; temporary system Chrome/Edge hiding for the post-remove check |
+
+Each platform passed 16/16 checks (downloaded artifacts, not local runs):
+generated workspace `validate`; consent refusal without `--yes` exits 2 with
+the exact refusal message and leaves the isolated home empty with no
+tools/cache download; `tools list --json` shows the pinned version/SHA-256 and
+no install; `tools install chromium --yes` exits 0 with `checksum ok`;
+`tools list --json` reports the executable under
+`tools/chromium/155.0.8059.84/<platform>`; `doctor --json` reports `web` ready,
+`managed (tools/chromium)` and device detail `launch · launch:headless`;
+headless smoke play exits 0 (`steps=3`); media play exits 0 (`steps=3`,
+`probes=3`, sources `dom,eme_hook,html_media,screenshot_region`); hook play
+exits 0 (`steps=4`, `probes=2`, sources
+`app_hook,dom,eme_hook,html_media,screenshot_region`); missing-piece play exits
+1 with `CHECK_FAILED` and `state=Playing=fail`; `tools remove chromium` removes
+the payload with no managed files left; post-remove play with system browsers
+hidden exits 3 with `DEVICE_UNAVAILABLE 'no Chromium found'` and no downloads
+or installed payload.
+
+Evidence was downloaded to ignored
+`target/device-setup/t3-r9-20261229/evidence/{linux64,linux-arm64,mac-arm64,mac-x64,win64}/`.
+The Linux and macOS artifacts include `SUMMARY.md`, `environment.txt`,
+`checks.tsv`, logs, JSON reports, workspace and installed path. The `win64`
+artifact includes `checks.tsv` (16/16 pass), `environment.txt`, `doctor.json`,
+reports, logs and workspace, but no `SUMMARY.md`: Windows Python encoded the
+middle dot in `doctor`'s `launch · launch:headless` detail as the legacy raw
+byte `0xB7` in `checks.tsv`, so the summary writer raised `UnicodeDecodeError`
+after all checks had passed. PR #168 (`fix/t3-r9-windows-summary-utf8`, code
+commit `7f00cfd`) exports `PYTHONUTF8=1`/`PYTHONIOENCODING=utf-8` and reads
+`checks.tsv` with `errors="replace"`. No post-fix Windows matrix run has been
+dispatched, so fixed Windows `SUMMARY.md` generation remains unverified
+pending that run. Local hints only for the fix: `bash -n`, embedded Python
+compile and `cargo fmt --all -- --check`; no local test or binary was run.
 
 ## INS-R7 Android WebView bridge device verification (2026-12-29)
 
@@ -3700,7 +3747,7 @@ the snapshot recorded on 2026-11-04.
 | `impresario workspace new --example` / `validate` / `parse` / `device list` | done | CLI unit tests + integration test against the committed `examples/` workspace (`tests/parse_json.rs`: JSON stdout snapshot, exit codes); `workspace new` writes the split device/app example and refuses to overwrite without `--force` (I-102/I-103; `init` is gone); `validate` now resolves `App:` headers against the merged apps layer and shows the app count |
 | `impresario device check` (alias `devices check`) | done | `tests/devices_check.rs`: DeviceInfo line + summary via the real binary, name selection, unknown name → 2, rejected handshake → 3, missing configs → 2; mock rows assert handshake/shutdown with no `Session` stream. Non-interactive; it does not take an app (it probes the device, not an app) |
 | `impresario doctor` | done (TASK-2 Phase 3, resilience I-132) | per-platform report (`ready`/`degraded`/`unavailable`/`planned`) with what is needed, what was found, the chosen rung and the exact fix; configured devices are probed and reported individually; managed browser and host-key status are included. `--json` emits the stable machine shape; it never downloads or installs; exit is nonzero only on `unavailable`/configured-device failure (unsupported platforms without a device stay `planned`). A broken workspace config or devices file no longer aborts the command: `config_errors` and `device_errors` are reported, every remaining platform/tool probe still runs, and the command then exits 2. Live with `adb` absent from `PATH`: Android, Android TV and web `ready`, exit 0 (`target/phase3-doctor.json`). Unit tests cover status formatting, JSON shape and exit semantics; `tests/doctor_cli.rs` regression-tests a malformed config plus devices file and asserts the probes/JSON survive |
-| `impresario tools` (managed Chromium) | done (TASK-2 Phase 3, I-123) | `tools list`, `tools install chromium`, `tools remove chromium`; install requires interactive consent or `--yes`, downloads only the pinned Chrome for Testing 155.0.8059.84 archive for the current platform, verifies its SHA-256 before extraction (the pinned size is shown for consent), stages under `~/.impresario/tools/chromium/<version>/<platform>`, and grants the two Windows AppContainer RX ACEs needed by the sandbox. `doctor` only reports. Verified with a managed headless run without `--no-sandbox` and a full 9/9 web E2E; Windows-only ACL path live-tested, other platforms pinned but not downloaded here (gap 16) |
+| `impresario tools` (managed Chromium) | done (TASK-2 Phase 3, I-123) | `tools list`, `tools install chromium`, `tools remove chromium`; install requires interactive consent or `--yes`, downloads only the pinned Chrome for Testing 155.0.8059.84 archive for the current platform, verifies its SHA-256 before extraction (the pinned size is shown for consent), stages under `~/.impresario/tools/chromium/<version>/<platform>`, and grants the two Windows AppContainer RX ACEs needed by the sandbox. `doctor` only reports. Verified with a managed headless run without `--no-sandbox` and a full 9/9 web E2E; Windows-only ACL path live-tested, other platforms pinned then; all five platforms later validated by T3-R9 CI matrix run `52589408844` (I-264; gap 16 closed) |
 | `impresario run` (planner/executor) | done | planner: 20 unit tests (compilation, selectors, timeouts, secrets, bounds); executor: `tests/run_mock.rs` (16 scenarios against `MockAgent`: pass/fail exit codes, timeout+cancel by id, dropped-stream reconnect, retries/flaky with LAUNCH→RESTART, fail-fast across devices, parallel vs serial timing, `app_reset` never/per_act/per_play, tag/act selection, screenshot files, capability gaps, secret redaction, Ctrl-C → 130); CLI: `tests/run_cli.rs` (default reporters, html base64, no secret in any artifact, missing workspace → 2) |
 | `impresario lsp` | done (spec 13; full editor surface Phase 5) | in-process client over a real duplex stream with real `Content-Length` framing (`tests/common/lsp.rs`): `tests/lsp_diagnostics.rs` (open/change/close, overlay precedence over disk, the 150 ms debounce coalescing a burst, the UTF-16 vs UTF-8 offset difference after a surrogate pair, config-file diagnostics, device warnings switched by `didChangeConfiguration` in all three settings shapes, unsaved files outside the configured directories), `tests/lsp_features.rs` (completion contexts incl. device-filtered keys, hover selector tables, definitions, document symbols), `tests/lsp_editor.rs` (references, prepare-rename/rename, workspace symbols, folding, semantic tokens, signature help, code actions, document/range/on-type formatting, inlay hints, code lenses), `tests/lsp_corpus.rs` (the shared corpus and feature probes over JSON-RPC), `tests/lsp_watch.rs` (external edits, a `scenes` directory created after start, editor noise never triggers an analysis), `tests/lsp_cli.rs` (the real binary exits 0 when stdin closes); plus LSP unit tests. Every feature routes through the shared `impresario-language` service; `docs/LSP.md` is updated. |
 | `impresario-language` + standalone VS Code extension | done (TASK-2 Phase 5, I-134...I-137) | The pure `impresario-language` crate is the single editor service (index, diagnostics, text, completion, navigation, formatting, actions). The LSP and the standalone WASM front end both call it; the extension host suite passed on VS Code 1.143.1/Windows. Standalone uses `impresario-language-wasm` (raw JSON ABI, no wasm-bindgen) with `impresario.mode: auto\|lsp\|standalone`; its watcher is debounced (150 ms) and its text cache re-reads only changed files. The shared `fixtures/lang-corpus/` runs in all three front ends. `npm run test:unit` covers corpus parity plus a 1,170-file benchmark (observed under 100 ms initial / under 60 ms re-analysis on this host); `npm run test:host` covers activation, diagnostics, completion, hover, definition, formatting (document/range/on-type), symbols and code actions. `npm run package` produced a 10-file VSIX containing the extension bundles, WASM, grammar, snippets, language configuration, manifest and README. No runtime network access. |
@@ -3774,7 +3821,7 @@ at runtime; packaging uses in-process crates and Android uses `libadb`.
 
 Recorded 2026-10-22 with I-133 and extended for Phase 6 (I-145), the TASK-3
 probes and the 2026-10-25 hardware window (I-146/I-147). The items below are the remaining device/platform verification
-work; HD-3/HD-4/HD-7 are now closed, while HD-1/HD-2/HD-5/HD-6/HD-8 remain
+work; HD-3/HD-4/HD-6/HD-7 are now closed, while HD-1/HD-2/HD-5/HD-8 remain
 deferred and are not code-gate blockers. "Evidence today"
 describes what actually ran on this host. The LG/Tizen runbooks in
 `docs/DEVICES.md` retain their hardware logs; the Apple hook receiver and
@@ -3788,7 +3835,7 @@ with decoder/DRM honestly unverifiable.
 | HD-3 | webOS TV transport and install | **Closed 2026-10-29.** The full native SSH/SFTP/luna transport, deterministic IPK packaging and install/launch/forward path ran on the LG TV at `192.168.93.116` (SSH 9922, key server 9991). The Developer Mode passphrase is now saved per device name in the OS credential store (`impresario device passphrase <name>`); the 2026-10-29 run used the session-only `IMPRESARIO_WEBOS_PASSPHRASE` override. This TV rejects SFTP writes, so the SSH `cat > /media/developer/temp/...` fallback is the live upload path. `com.impresario.stub` 1.0.1 -> 1.0.2 passed 105/105 steps (`20261029-065359-d11c`, 26.5 s) and 1.0.2 -> 1.0.3 passed 105/105 (`20261029-082618-7cc3`, 27.1 s), including install verification, launch, SSH-forwarded CDP and the `Player => Video Playing` probe. The earlier 2026-10-21 four-device run used the connector/web path, not this native transport. | Closed; runbook `docs/DEVICES.md` §1.3 retained for re-verification |
 | HD-4 | Tizen TV transport, install and signing | **Closed 2026-10-29.** The native SDB transport, version-gated re-signing, verified app-list install and forwarding are implemented and replay-tested. On 2026-10-25 the Samsung TV completed `device check` over SDB: the handshake finished without an AUTH challenge, then capabilities, DUID `P7CIFS3MU3C26`, 864 apps, Tizen 9.0, staging `/home/owner/share/tmp/sdk_tools`, and the signing-required warning. A self-signed profile reached certificate validation and was rejected with `[118, -12] Invalid certificate chain with certificate in signature`. On 2026-10-29 the native `impresario sign tizen profile create` flow obtained a Samsung-issued author/distributor profile for DUID `P7CIFS3MU3C26` through the browser login (no Tizen Studio); the TV installed and launched package `impresario` / app `impresario.stub` and passed 105/105 steps (`20261029-082529-96bd`, 30.8 s), including `0 debug`, forwarded CDP and the `Player => Video Playing` probe. Tizen package IDs are limited to 10 characters; longer IDs fail with `[118, -4] Load archive info fail`. | Closed; runbook `docs/DEVICES.md` §1.4 retained for re-verification |
 | HD-5 | Android USB data and playback probes | The native `libadb`/nusb path is implemented, but this host exposed no ADB USB interface; all live phone/TV runs used TCP. Windows WinUSB setup and the USB session limits need a hardware pass (gap 15). The Android media stub, hook and playback probes now pass on the phone and TV (2026-11-16); USB itself remains unexercised, and exact decoder/DRM facts remain vendor-dependent. | Phase 6/7 hardware window; runbook `docs/DEVICES.md` §4.1 |
-| HD-6 | Managed Chromium outside Windows x64 | Five archives are pinned with size and SHA-256. Only Windows x64 download, extraction, AppContainer ACLs and headless launch ran locally (gap 16). T3-R9 adds the `launch:headless` local web endpoint, safe internal-symlink extraction on Unix, `scripts/validate-managed-chromium.sh` and a manual five-platform CI matrix (Windows x64, Linux x64/arm64, macOS arm64/x64); CI matrix evidence is still pending (I-264). | Phase 6/7 release-matrix window; runbook `docs/DEVICES.md` §4.2 |
+| HD-6 | Managed Chromium outside Windows x64 | **Validated 2026-12-29 (I-264).** Five archives are pinned with version, size and SHA-256. T3-R9 adds the `launch:headless` local web endpoint, safe internal-symlink extraction on Unix, `scripts/validate-managed-chromium.sh` and the manual five-platform CI matrix; run `52589408844` at `7d2e71d` passed all five jobs (`linux64`, `linux-arm64`, `mac-arm64`, `mac-x64`, `win64`) with 16/16 checks each covering download, extraction, headless launch, smoke/media/hook/missing probes, removal and post-remove no-download behavior. The `win64` artifact lacked `SUMMARY.md` because of the pre-fix Python Unicode encoding bug; PR #168 (`7f00cfd`) fixes it and a post-fix Windows matrix summary run is pending. | Closed; runbook `docs/DEVICES.md` §4.2 retained for re-verification |
 | HD-7 | Real-TV CDP and web launch | **Closed 2026-10-29.** The connector is verified against headless Chrome. On both TVs the native transport launched the app, forwarded the inspector port, and handed the connector a working WebSocket: LG through SSH `direct-tcpip`, Tizen through `0 debug` plus an SDB `tcp:` forward. The shared 105-step play passed on both (`20261029-082618-7cc3`, 27.1 s; `20261029-082529-96bd`, 30.8 s), including D-pad keys, text entry, screenshots and the `Player => Video Playing` probe. The Tizen forward now retries transient sdbd handshake drops. | Closed; runbooks §1.3/§1.4 retained for re-verification |
 | HD-8 | Fresh re-run of the Phase 4 device matrix | The four-device run `20261021-080459-ec51` and LG-only run `20261021-080418-843e` passed on 2026-10-21 and remain the acceptance evidence. LG and Tizen TVs are now individually hardware-verified through the native transports: LG 105/105 (`20261029-082618-7cc3`), Tizen 105/105 (`20261029-082529-96bd`), both including the `Player => Video Playing` probe. The Apple TV has a working agent path (I-150/I-152) and its full short-id 105-step stub play passed (`20261028-110828-b477`). No single run has yet exercised all four device classes together with the native transports and media probes; that fresh matrix remains the open item. | Phase 6/7 regression window after Phase 7; runbook `docs/DEVICES.md` §4.3 |
 
@@ -3851,7 +3898,7 @@ still state the limits, and no command reports success for an unverified path.
   `Player => Video Playing` probe acceptance on both TVs. The deeper media
   probes and paused playback are now recorded on both Apple targets; HD-1 still
   covers the local-network prompt and iOS hook/decoder evidence (the fresh DDI
-  mount closed on 2026-11-16), while HD-2/HD-5/HD-6/HD-8 remain open (the iPhone
+  mount closed on 2026-11-16), while HD-2/HD-5/HD-8 remain open (the iPhone
   transport and inspector/suite evidence is in the priority section).
 
 ## Known gaps and risks
@@ -4007,13 +4054,17 @@ marked, so the numbers used elsewhere remain stable.
     skipped because USB ADB carries one session, and the forward fallback
     refuses to start while instrumentation is running; both return explicit
     guidance instead of silently degrading.
-16. Managed Chromium is live-verified on **Windows x64 only**. All five
-    platform archives are pinned with version, size and SHA-256; the Linux and
-    macOS downloads, extraction and headless browser launches are exercised by
-    the T3-R9 `validate_managed_chromium` CI matrix (I-264) and are pending
-    until that matrix runs here. The Windows AppContainer ACL grant is
-    Windows-only; Unix extraction accepts validated internal relative symlinks
-    for the macOS app bundle. No managed download is attempted by `doctor` or a
+16. **Managed Chromium is validated on all five pinned platforms — closed
+    2026-12-29 (I-264).** T3-R9 CI matrix run `52589408844` at `7d2e71d`
+    passed 16/16 checks on Windows x64, Linux x64/arm64 and macOS arm64/x64
+    (download, pinned SHA-256, extraction, headless launch, probes, removal and
+    no-browser/no-download). The earlier Windows x64 live-verified path remains
+    recorded above. The Windows AppContainer ACL grant is Windows-only; Unix
+    extraction accepts validated internal relative symlinks for the macOS app
+    bundle. The `win64` job passed every check in that run but its `SUMMARY.md`
+    was absent because of the Python encoding bug fixed by PR #168 (`7f00cfd`);
+    a post-fix Windows matrix run has not been dispatched, so fixed summary
+    output remains unverified. No managed download is attempted by `doctor` or a
     run without an installed copy.
 17. **Phase 4 live multi-device acceptance — closed 2026-10-21.** The
     four-device detached run `20261021-080459-ec51` passed with local Chrome,
