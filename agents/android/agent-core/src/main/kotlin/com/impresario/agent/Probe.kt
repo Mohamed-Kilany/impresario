@@ -187,12 +187,20 @@ class ProbeCollector(
     ) {
         val first = extras?.mediaSnapshot()
         val drm = extras?.drmSnapshot()
+        val firstAudio = extras?.audioPlaybackSnapshot()
+        val resources = extras?.mediaResourceSnapshot()
+        val firstSurface = extras?.surfaceSnapshot()
         val pause = window.coerceIn(250, 1000).coerceAtMost(timeoutMs.coerceAtLeast(250)) / 2
-        if (command.kind == ProbeKind.PROBE_KIND_PLAYER && pause > 0) {
+        val waited = command.kind == ProbeKind.PROBE_KIND_PLAYER && pause > 0
+        if (waited) {
             delay(pause)
         }
-        val second = extras?.mediaSnapshot() ?: first
+        val second = if (waited) extras?.mediaSnapshot() ?: first else first
+        val secondAudio = if (waited) extras?.audioPlaybackSnapshot() ?: firstAudio else firstAudio
+        val secondSurface = if (waited) extras?.surfaceSnapshot() ?: firstSurface else firstSurface
         val media = second ?: first
+        val audio = secondAudio ?: firstAudio
+        val surface = secondSurface ?: firstSurface
         val found = element != null
 
         val stateClaims = command.claimsList.filter { it.claim.startsWith("state=") }
@@ -215,7 +223,16 @@ class ProbeCollector(
             val statuses = linkedMapOf<String, Pair<String, EvidenceClass>>()
             val mediaSource = media?.origin ?: "media_session"
             media?.state?.let { statuses[mediaSource] = it to EvidenceClass.EVIDENCE_CLASS_AUTHORITATIVE }
-            if (media?.activeAudio == true && media.state == null) {
+            audio?.let { snapshot ->
+                audioStatus(snapshot)?.let { status ->
+                    statuses["audio_playback"] = status to EvidenceClass.EVIDENCE_CLASS_SYSTEM
+                }
+            }
+            surfaceAdvancing(firstSurface, secondSurface)?.let { advancing ->
+                statuses["surfaceflinger"] = (if (advancing) "Playing" else "Paused") to
+                    EvidenceClass.EVIDENCE_CLASS_SYSTEM
+            }
+            if (media?.activeAudio == true && media.state == null && audio == null) {
                 statuses["audio_playback"] = "Playing" to EvidenceClass.EVIDENCE_CLASS_SYSTEM
             }
             if (statuses.isEmpty() && stateClaims.isNotEmpty()) {
@@ -226,7 +243,7 @@ class ProbeCollector(
                 for ((source, status) in statuses) {
                     claimEvidence(
                         source = source,
-                        kind = "media_state",
+                        kind = if (source == "surfaceflinger") "frame_advancing" else "media_state",
                         observationType = "enum",
                         observation = status.first,
                         cls = status.second,
@@ -242,27 +259,61 @@ class ProbeCollector(
             when {
                 claim.claim.startsWith("drm.enabled=") -> {
                     val expected = claim.claim.removePrefix("drm.enabled=").toBooleanStrictOrNull() ?: continue
-                    val enabled = drm?.enabled ?: continue
-                    claimEvidence(
-                        source = drm.origin ?: "media_drm",
-                        kind = "drm_enabled",
-                        observationType = "bool",
-                        observation = enabled.toString(),
-                        cls = EvidenceClass.EVIDENCE_CLASS_AUTHORITATIVE,
-                        claim = claim.claim,
-                        truth = enabled == expected,
-                        windowMs = window.toInt(),
-                    )
+                    val windowMs = window.toInt()
+                    drm?.enabled?.let { enabled ->
+                        val hook = drm.origin == "app_hook"
+                        claimEvidence(
+                            source = drm.origin ?: "media_drm",
+                            kind = "drm_enabled",
+                            observationType = "bool",
+                            observation = enabled.toString(),
+                            cls = if (hook) {
+                                EvidenceClass.EVIDENCE_CLASS_AUTHORITATIVE
+                            } else {
+                                EvidenceClass.EVIDENCE_CLASS_SYSTEM
+                            },
+                            claim = claim.claim,
+                            truth = enabled == expected,
+                            windowMs = windowMs,
+                        )
+                    }
+                    // Hookless protected-playback signals: an active DRM
+                    // session or secure codec held by the target pid, or a
+                    // secure/protected SurfaceFlinger layer for the target
+                    // package. Absence never proves DRM-disabled.
+                    val signals = mutableListOf<Pair<String, String>>()
+                    if ((resources?.drmSessions ?: 0) > 0) signals += "media_drm" to "drm_session"
+                    if (resources?.secureCodec == true) signals += "media_codec" to "secure_codec"
+                    if (surface?.secure == true || surface?.protectedContent == true) {
+                        signals += "surfaceflinger" to "protected_surface"
+                    }
+                    for ((source, kind) in signals) {
+                        claimEvidence(
+                            source = source,
+                            kind = kind,
+                            observationType = "bool",
+                            observation = "true",
+                            cls = EvidenceClass.EVIDENCE_CLASS_SYSTEM,
+                            claim = claim.claim,
+                            truth = expected,
+                            windowMs = windowMs,
+                        )
+                    }
                 }
                 claim.claim.startsWith("drm.provider=") -> {
                     val expected = claim.claim.removePrefix("drm.provider=")
                     val provider = drm?.provider ?: continue
+                    val hook = drm.origin == "app_hook"
                     claimEvidence(
                         source = drm.origin ?: "media_drm",
                         kind = "drm_provider",
                         observationType = "enum",
                         observation = provider,
-                        cls = EvidenceClass.EVIDENCE_CLASS_AUTHORITATIVE,
+                        cls = if (hook) {
+                            EvidenceClass.EVIDENCE_CLASS_AUTHORITATIVE
+                        } else {
+                            EvidenceClass.EVIDENCE_CLASS_SYSTEM
+                        },
                         claim = claim.claim,
                         truth = provider.equals(expected, ignoreCase = true),
                         windowMs = window.toInt(),
@@ -275,22 +326,25 @@ class ProbeCollector(
         var t1: Double? = null
         var t2: Double? = null
         for (assertion in command.assertionsList) {
-            val observed = observe(assertion.property, media, drm, fullscreen) ?: continue
+            val observed = observe(assertion.property, media, drm, fullscreen, resources, surface)
+            if (observed.isEmpty()) continue
             if (assertion.property == "position") {
-                t1 = first?.positionSeconds ?: (observed.first as? Double)
-                t2 = observed.first as? Double
+                t1 = first?.positionSeconds ?: (observed.first().value as? Double)
+                t2 = observed.first().value as? Double
             }
-            addEvidence(
-                Evidence(
-                    source = observed.second,
-                    kind = "property:${assertion.property}",
-                    observationType = observed.third,
-                    observation = observed.first.toString(),
-                    cls = observed.fourth,
-                    supports = setOf(assertion.claimId()),
-                ),
-                window.toInt(),
-            )
+            for (item in observed) {
+                addEvidence(
+                    Evidence(
+                        source = item.source,
+                        kind = "property:${assertion.property}",
+                        observationType = item.type,
+                        observation = item.value.toString(),
+                        cls = item.cls,
+                        supports = setOf(assertion.claimId()),
+                    ),
+                    window.toInt(),
+                )
+            }
         }
         // No delta/framerate observation: MediaSession does not expose frame
         // counters. The core turns the missing property into UNVERIFIABLE.
@@ -298,6 +352,30 @@ class ProbeCollector(
             // Keep the samples meaningful for the report; no synthesized
             // framerate claim is added.
         }
+    }
+
+    private fun audioStatus(snapshot: AudioPlaybackSnapshot): String? {
+        if (!snapshot.hasPlayer) return null
+        if (snapshot.playing || "started" in snapshot.states) return "Playing"
+        if ("paused" in snapshot.states) return "Paused"
+        if (snapshot.states.any { it == "stopped" || it == "idle" || it == "released" }) return "Idle"
+        return null
+    }
+
+    private fun surfaceAdvancing(first: SurfaceSnapshot?, second: SurfaceSnapshot?): Boolean? {
+        if (first?.videoLayer == null || second?.videoLayer == null) return null
+        if (first.videoLayer != second.videoLayer) return null
+        val beforeSlot = first.bufferSlot
+        val afterSlot = second.bufferSlot
+        val beforeHandle = first.bufferHandle
+        val afterHandle = second.bufferHandle
+        val changed = (beforeHandle != null && afterHandle != null && beforeHandle != afterHandle) ||
+            (beforeSlot != null && afterSlot != null && beforeSlot != afterSlot)
+        if (changed) return true
+        if ((beforeHandle != null && afterHandle != null) || (beforeSlot != null && afterSlot != null)) {
+            return false
+        }
+        return null
     }
 
     private fun rectOf(element: ElementHandle?): Rect? =
@@ -312,10 +390,10 @@ class ProbeCollector(
     }
 
     private data class Observation(
-        val first: Any,
-        val second: String,
-        val third: String,
-        val fourth: EvidenceClass,
+        val value: Any,
+        val source: String,
+        val type: String,
+        val cls: EvidenceClass,
     )
 
     private fun observe(
@@ -323,41 +401,61 @@ class ProbeCollector(
         media: MediaSnapshot?,
         drm: DrmSnapshot?,
         fullscreen: Boolean?,
-    ): Observation? {
+        resources: MediaResourceSnapshot?,
+        surface: SurfaceSnapshot?,
+    ): List<Observation> {
         val source = media?.origin ?: "media_session"
         val drmSource = drm?.origin ?: "media_drm"
         val auth = EvidenceClass.EVIDENCE_CLASS_AUTHORITATIVE
-        return when (property) {
-            "position" -> media?.positionSeconds?.let { Observation(it, source, "number", auth) }
-            "duration" -> media?.durationSeconds?.let { Observation(it, source, "number", auth) }
-            "buffered" -> null
-            "rate" -> media?.rate?.let { Observation(it, source, "number", auth) }
-            "volume" -> media?.volume?.let { Observation(it, source, "number", auth) }
-            "muted" -> media?.muted?.let { Observation(it, source, "bool", auth) }
-            "live" -> null
-            "looping" -> null
-            "fullscreen" -> fullscreen?.let {
-                Observation(it, "a11y_tree", "bool", EvidenceClass.EVIDENCE_CLASS_HEURISTIC)
+        val system = EvidenceClass.EVIDENCE_CLASS_SYSTEM
+        val drmClass = if (drm?.origin == "app_hook") auth else system
+        fun mediaObs(value: Any?, type: String): List<Observation> =
+            value?.let { listOf(Observation(it, source, type, auth)) } ?: emptyList()
+        fun surfaceDimension(): List<Observation> {
+            val snapshot = surface ?: return emptyList()
+            val width = snapshot.widthPx
+            val height = snapshot.heightPx
+            return when {
+                property == "width" && width != null ->
+                    listOf(Observation(width, "surfaceflinger", "number", system))
+                (property == "height" || property == "resolution") && height != null && height > 0 ->
+                    listOf(Observation(height, "surfaceflinger", "number", system))
+                else -> emptyList()
             }
-            "width" -> media?.widthPx?.let { Observation(it, source, "number", auth) }
-            "height" -> media?.heightPx?.let { Observation(it, source, "number", auth) }
-            "resolution" -> media?.heightPx?.takeIf { it > 0 }?.let { Observation(it, source, "number", auth) }
-            "bitrate" -> null
-            "framerate" -> null
-            "droppedFrames" -> null
-            "videoCodec" -> null
-            "audioCodec" -> null
-            "decoder" -> null
-            "secure" -> drm?.enabled?.let { Observation(it, drmSource, "bool", auth) }
-            "audioTrack" -> media?.audioTrack?.let { Observation(it, source, "text", auth) }
-            "subtitleTrack" -> media?.subtitleTrack?.let { Observation(it, source, "text", auth) }
-            "error" -> media?.error?.let { Observation(it, source, "text", auth) }
-            "license" -> drm?.license?.let { Observation(it, drmSource, "text", auth) }
-            "keyStatus" -> drm?.keyStatus?.let { Observation(it, drmSource, "text", auth) }
-            "securityLevel" -> drm?.securityLevel?.let { Observation(it, drmSource, "text", auth) }
-            "keySystem" -> drm?.provider?.let { Observation(it, drmSource, "text", auth) }
-            "hdcp" -> drm?.hdcp?.let { Observation(it, drmSource, "text", auth) }
-            else -> null
+        }
+        return when (property) {
+            "position" -> mediaObs(media?.positionSeconds, "number")
+            "duration" -> mediaObs(media?.durationSeconds, "number")
+            "buffered", "live", "looping", "bitrate", "framerate", "droppedFrames",
+            "videoCodec", "audioCodec" -> emptyList()
+            "rate" -> mediaObs(media?.rate, "number")
+            "volume" -> mediaObs(media?.volume, "number")
+            "muted" -> mediaObs(media?.muted, "bool")
+            "fullscreen" -> fullscreen?.let {
+                listOf(Observation(it, "a11y_tree", "bool", EvidenceClass.EVIDENCE_CLASS_HEURISTIC))
+            } ?: emptyList()
+            "width" -> mediaObs(media?.widthPx, "number").ifEmpty { surfaceDimension() }
+            "height" -> mediaObs(media?.heightPx, "number").ifEmpty { surfaceDimension() }
+            "resolution" -> mediaObs(media?.heightPx?.takeIf { it > 0 }, "number").ifEmpty { surfaceDimension() }
+            "decoder" -> resources?.codecs?.firstOrNull()?.let {
+                listOf(Observation(it, "media_codec", "text", system))
+            } ?: emptyList()
+            "secure" -> buildList {
+                drm?.enabled?.let { add(Observation(it, drmSource, "bool", drmClass)) }
+                resources?.secureCodec?.let { add(Observation(it, "media_codec", "bool", system)) }
+                if (surface?.secure == true || surface?.protectedContent == true) {
+                    add(Observation(true, "surfaceflinger", "bool", system))
+                }
+            }
+            "audioTrack" -> mediaObs(media?.audioTrack, "text")
+            "subtitleTrack" -> mediaObs(media?.subtitleTrack, "text")
+            "error" -> mediaObs(media?.error, "text")
+            "license" -> drm?.license?.let { listOf(Observation(it, drmSource, "text", drmClass)) } ?: emptyList()
+            "keyStatus" -> drm?.keyStatus?.let { listOf(Observation(it, drmSource, "text", drmClass)) } ?: emptyList()
+            "securityLevel" -> drm?.securityLevel?.let { listOf(Observation(it, drmSource, "text", drmClass)) } ?: emptyList()
+            "keySystem" -> drm?.provider?.let { listOf(Observation(it, drmSource, "text", drmClass)) } ?: emptyList()
+            "hdcp" -> drm?.hdcp?.let { listOf(Observation(it, drmSource, "text", drmClass)) } ?: emptyList()
+            else -> emptyList()
         }
     }
 

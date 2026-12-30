@@ -5,7 +5,11 @@
 
 Low-level ADB (Android Debug Bridge) wire-protocol library for Rust.
 
-Talks to a device directly over TCP or USB — no `adbd` fork/exec, no
+> Impresario patch: Android USB (`nusb` and the `usb` feature alias) is
+> removed from this vendored copy (I-265); only TCP/wireless ADB is used.
+> See `PATCHES.md`.
+
+Talks to a device directly over TCP — no `adbd` fork/exec, no
 `adb` binary, no platform-tools dependency. `no_std + alloc` core with
 optional async runtimes; a separate `libadb-ffi` crate exposes a C ABI.
 
@@ -32,9 +36,7 @@ handler). The `libadb-ffi` crate is where those live.
 |---------|-------------------------------------------------------------------------|
 | `tokio` | `tokio::net::TcpStream` transport (default)                             |
 | `smol`  | `smol::net::TcpStream` transport; combinable with `tokio`               |
-| `nusb`  | USB transport via `nusb` (pure-Rust); combinable with `rusb`            |
-| `rusb`  | USB transport via `rusb` (libusb); combinable with `nusb`               |
-| `usb`   | Convenience alias — enables the default USB backend (`nusb`)            |
+| `rusb`  | Upstream optional USB transport; not enabled by Impresario (I-265)      |
 | `split` | Full-duplex `Reader`/`Writer` pair with no bundled runtime (pulls in `std`); implied by every feature above |
 | `runtime` | Set by `tokio` and `smol`, not by hand: it lets the examples say they need one of the two |
 | `keys`  | Built-in RSA host key (`keys::AdbKey`): generation, PKCS#8 load/save, ADB public-key encoding; `no_std + alloc` |
@@ -43,15 +45,8 @@ handler). The `libadb-ffi` crate is where those live.
 | `pairing` | `adb pair`: put a key on a device that has never seen it; implies `tls` |
 
 Features are additive: any combination compiles. Which runtime dials a
-socket and which backend opens a USB device are type arguments
-(`transport::runtime::Runtime`, `transport::UsbBackend`), not features,
-so an unrelated crate enabling `smol` or `rusb` cannot change what your
-code talks to. To use the libusb backend, disable defaults and enable
-`rusb` directly:
-
-```toml
-libadb = { version = "0.6", default-features = false, features = ["tokio", "rusb"] }
-```
+socket is a type argument (`transport::runtime::Runtime`), not a feature.
+Impresario uses `NoUsb` and never enables a USB backend.
 
 The core crate is `no_std + alloc`; any runtime feature pulls in `std`.
 
@@ -190,58 +185,35 @@ programs (`cargo run -p libadb --example shell_v2 -- 127.0.0.1:5555 …`).
   `ProtocolError::TlsRequired` (`ADB_ERR_TLS_REQUIRED` from C).
 - `adb pair` needs the `pairing` feature — on `libadb-ffi` too, where
   it adds `adb_pair`. A key the device already trusts, one approved at
-  a USB prompt, is accepted over TLS without it: adbd checks both
-  against the same store.
+  its authorization prompt, is accepted over TLS without it: adbd checks
+  both against the same store.
 - The wireless-debugging port changes every time the setting is switched
   on, and this crate does no DNS-SD, so the caller supplies it.
 - With delayed ack negotiated, an `OKAY` must carry its 4-byte credit,
   as AOSP's adbd always does; the operation that received a creditless
   one fails with `ShortReadyPayload` rather than having a budget
   guessed for it.
-- USB reads cannot be cancelled safely mid-transfer on either backend:
-  `select` takes effect between reads (see `ReadCancelSafety`), and
-  aborting an in-flight read forfeits the connection. The `rusb`
-  backend blocks the thread the transfer runs on — a runtime pool
-  thread, or the caller itself under the `Inline` runtime and under
-  `Tokio` outside an active Tokio runtime — until the device answers
-  or detaches; `nusb` waits without parking an OS thread.
+- Impresario's vendored copy removes the `nusb` USB backend and uses
+  `NoUsb`; USB targets cannot be opened. See `PATCHES.md`.
 
 ## Transports
 
 - `TokioTcp` — wraps `tokio::net::TcpStream`
 - `SmolTcp` — wraps `smol::net::TcpStream`
-- `transport::nusb::UsbTransport` / `transport::rusb::UsbTransport` —
-  USB transports with device discovery by VID:PID or serial, one per
-  backend. Both implement `embedded_io_async::{Read, Write}` +
-  `libadb::Splittable` and are reached through the same
-  `connect::<Runtime, Backend>("usb://…")` entry point (enumeration is offloaded
-  to the runtime's blocking pool so it never stalls the executor). They
-  differ in trade-offs — pure-Rust `nusb` does async bulk transfers via
-  its own IO backend, `rusb`/libusb wraps blocking ones — and in their
-  error enums (`UsbError`, `UsbConnectError` have different variants and
-  wrap different underlying types), so switching backends touches any
-  code that names those types.
 - Any type implementing `embedded_io_async::{Read, Write}` +
   `libadb::Splittable` works as a custom transport
 
-Runtime and backend are chosen per call site, so a build may carry all
-of them at once:
+Runtime and backend are chosen per call site. Impresario connects with
+`NoUsb`, so `usb://` fails at runtime and `tcp://` works:
 
 ```rust,ignore
-use libadb::transport::{any, common::NoUsb, nusb::Nusb, rusb::Rusb};
-use libadb::transport::runtime::{Smol, Tokio};
+use libadb::transport::{any, common::NoUsb};
+use libadb::transport::runtime::Tokio;
 
-let a = any::connect::<Tokio, Nusb>("usb://18d1:4ee7").await?;
-let b = any::connect::<Smol, Rusb>("usb://serial/ABC123").await?;
-
-// `NoUsb` is a choice, not a statement about the build: both
-// backends above are compiled in, and this call still fails at
-// runtime because it asked for neither.
+let tcp = any::connect::<Tokio, NoUsb>("tcp://127.0.0.1:5555").await?;
 let Err(err) = any::connect::<Tokio, NoUsb>("usb://").await else {
     unreachable!("NoUsb cannot serve usb://")
 };
-// tcp:// works regardless of the backend parameter.
-let tcp = any::connect::<Tokio, NoUsb>("tcp://127.0.0.1:5555").await?;
 ```
 
 `Connection::split()` gives you a full-duplex `Reader` / `Writer` pair
@@ -271,9 +243,9 @@ transport so callers see a fully blocking API. The header lives at
 - structured feature queries (`adb_connection_has_feature`,
   `adb_feature_name`, `adb_connection_features`)
 
-Build (no async runtime is linked; add `--features usb` or
-`--features rusb` for USB transport support, `--features tls` for
-wireless debugging, `--features pairing` for `adb_pair` as well):
+Build (no async runtime is linked; add `--features tls` for wireless
+debugging and `--features pairing` for `adb_pair` as well; this vendored
+copy removes Android `nusb` USB support):
 
 ```sh
 cargo build -p libadb-ffi --features pairing
@@ -293,7 +265,7 @@ and `adb pair` from C in
 ```
 libadb/                    # core protocol library (rlib, no_std + alloc)
   src/base/                wire protocol, channels, banner, auth trait
-  src/transport/           TCP (tokio/smol) and USB (nusb or rusb) transports
+  src/transport/           TCP (tokio/smol) transport; upstream USB paths patched out (I-265)
   src/shell/v{1,2}.rs      shell services
   src/{exec,cmd,abb}.rs    exec / cmd-fallback / Android Binder Bridge
   src/{logcat,sync}.rs     logcat stream and file-sync protocol

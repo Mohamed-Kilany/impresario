@@ -122,9 +122,12 @@ next to it) instead of driving taps from the host.
   LG webOS real-app pass and Tizen signing/cross-app pass closed both gaps in
   `INS-R15` (preinstalled YouTube/Browser/Netflix still reject `0 debug`, and
   Tizen uninstall/authenticated STC TV login are not claimed). Other open
-  limits are Android USB, non-Windows managed Chromium, a clean-VM check,
+  limits are non-Windows managed Chromium, a clean-VM check,
   `T3-R3`/`T3-R5`/`T3-R6`, and the nightly fuzz target (the stable proptest
-  suite covers never-panics). See the current-gaps summary in
+  suite covers never-panics). Android USB is no longer supported (removed in
+  I-265); hookless player/DRM probes (I-266) target production STC TV on
+  `androidtv` and `appletv`, while Android phone and iOS/iPhone mobile
+  validation is deferred by decision. See the current-gaps summary in
   `docs/STATUS.md`, `REMAINING-TASKS.md` and `INSPECTOR.md` §8.
 
 ## Pointers

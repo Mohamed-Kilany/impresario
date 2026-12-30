@@ -1,11 +1,11 @@
 //! Low-level ADB (Android Debug Bridge) wire-protocol library.
 //!
-//! Talks to a device directly over TCP or USB — no `adbd` fork/exec,
-//! no `adb` binary, no platform-tools dependency.
+//! Talks to a device directly over TCP (or an optional USB backend) — no
+//! `adbd` fork/exec, no `adb` binary, no platform-tools dependency.
 //!
 //! The core protocol layer is `no_std + alloc`. Any runtime feature
-//! (`tokio`, `smol`, `nusb`, `rusb`) implicitly enables `std` — the
-//! split Reader/Writer pair and USB backends rely on std sync
+//! (`tokio`, `smol`, `rusb`) implicitly enables `std` — the split
+//! Reader/Writer pair and optional USB backend rely on std sync
 //! primitives. For pure `no_std + alloc` builds, use the crate with
 //! `default-features = false` and bring your own `embedded_io_async`
 //! transport.
@@ -18,9 +18,7 @@
 //! |---------|----------------------------------------------------------------------------|
 //! | `tokio` | TCP transport over `tokio::net::TcpStream` (default)                       |
 //! | `smol`  | TCP transport over `smol::net::TcpStream`; may be combined with `tokio`    |
-//! | `nusb`  | USB transport via `nusb` (pure-Rust); may be combined with `rusb`          |
-//! | `rusb`  | USB transport via `rusb` (libusb); may be combined with `nusb`             |
-//! | `usb`   | Convenience alias enabling the default USB backend (`nusb`)                |
+//! | `rusb`  | Optional USB transport via `rusb` (libusb); Impresario leaves it off     |
 //! | `split` | [`split`] Reader/Writer pair with no bundled runtime; pulls in `std`. Implied by every feature above |
 //! | `runtime` | Set by `tokio` and `smol`, not by hand: it lets the examples require one of the two |
 //! | `keys`  | Built-in RSA host key (`keys::AdbKey`): generation, PKCS#8/PKCS#1 load, PKCS#8 save, ADB public-key encoding. `no_std + alloc` |
@@ -87,8 +85,8 @@
 //!
 //! # Transports
 //!
-//! `TokioTcp`, `SmolTcp`, `transport::nusb::UsbTransport`,
-//! `transport::rusb::UsbTransport`, or any user type implementing
+//! `TokioTcp`, `SmolTcp`, `transport::rusb::UsbTransport` (with the `rusb`
+//! feature), or any user type implementing
 //! `embedded_io_async::{Read, Write}` plus [`Splittable`]. For concurrent
 //! read and write tasks on the same connection, see
 //! [`Connection::split`] and the resulting `Reader` / `Writer` pair.

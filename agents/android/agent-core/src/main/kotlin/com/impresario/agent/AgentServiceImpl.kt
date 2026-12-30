@@ -199,11 +199,11 @@ class AgentState(
             source("a11y_tree", true, "system", "UiAutomator accessibility tree"),
             source("screenshot_region", true, "authoritative", "UiAutomation screenshot region analysis"),
             source("media_session", true, "authoritative", "dumpsys media_session for the target package"),
-            source("audio_playback", false, "system", "AudioManager is system-wide, not app-scoped"),
-            source("media_drm", true, "system", "dumpsys media.drm plus a target-package match"),
+            source("audio_playback", true, "system", "dumpsys audio players filtered to the target pid"),
+            source("media_drm", true, "system", "media.drm dump and media.resource_manager DRM sessions for the target pid"),
             source("app_hook", true, "authoritative", "debug-only ImpresarioHook logcat marker"),
-            source("media_codec", false, "system", "codec counters are not exposed for arbitrary apps"),
-            source("surfaceflinger", false, "system", "SurfaceFlinger layer parser not implemented"),
+            source("media_codec", true, "system", "media.resource_manager codecs and secure flags for the target pid"),
+            source("surfaceflinger", true, "system", "SurfaceFlinger layer flags, buffer size and shown video buffer for the target package"),
             source("net_flow", false, "system", "network metadata collector not implemented"),
         )
 

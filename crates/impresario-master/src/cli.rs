@@ -3729,11 +3729,7 @@ mod tests {
     #[test]
     fn select_devices_all_names_and_unknown() {
         use impresario_core::platforms::Platform;
-        let device = |name: &str| {
-            let mut device = DeviceConfig::new(name, Platform::Android, "192.168.1.60");
-            device.connection.serial = Some("emulator-5554".to_string());
-            device
-        };
+        let device = |name: &str| DeviceConfig::new(name, Platform::Android, "192.168.1.60");
         let devices = vec![device("a"), device("b")];
         assert_eq!(select_devices(&devices, &[]).expect("all").len(), 2);
         assert_eq!(
@@ -3759,11 +3755,7 @@ mod tests {
 
     #[test]
     fn select_devices_expands_actor_groups() {
-        let device = |name: &str| {
-            let mut device = DeviceConfig::new(name, Platform::Web, "127.0.0.1");
-            device.connection.serial = Some("web".to_string());
-            device
-        };
+        let device = |name: &str| DeviceConfig::new(name, Platform::Web, "127.0.0.1");
         let devices = vec![device("a"), device("b"), device("c")];
         let groups = BTreeMap::from([("pair".to_string(), vec!["a".to_string(), "c".to_string()])]);
 

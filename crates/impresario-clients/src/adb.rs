@@ -2,9 +2,10 @@
 //!
 //! This module speaks the ADB wire protocol directly through `libadb`; no
 //! `adb` binary is spawned at runtime (D-19). It owns the host key in the
-//! Impresario key store, TCP and USB connections, wireless pairing, shell v2,
+//! Impresario key store, TCP/wireless connections, wireless pairing, shell v2,
 //! sync pushes and log streaming. Higher layers only see [`AdbClient`] and
-//! the plain data types below.
+//! the plain data types below. Android USB is not supported (I-265): Android
+//! and Android TV devices are reached over TCP/wireless debugging only.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -20,12 +21,10 @@ use libadb::shell::v2::{self as shell_v2, Frame};
 use libadb::sync;
 use libadb::tls::{TlsClientConfig, TlsIdentity};
 use libadb::transport::any;
-use libadb::transport::common::Transport;
-use libadb::transport::nusb::Nusb;
+use libadb::transport::common::{NoUsb, Transport};
 use libadb::transport::runtime::{Runtime, Tokio};
 use libadb::transport::tls::MaybeTls;
 use libadb::{Connection, Feature};
-use nusb::MaybeFuture;
 
 /// Default port for classic (non-TLS) ADB over TCP.
 pub const DEFAULT_TCP_PORT: u16 = 5555;
@@ -38,52 +37,32 @@ const REQUIRED_FEATURES: &[Feature] = &[
     Feature::SendrecvV2,
 ];
 
-/// A native ADB connection with TLS-capable TCP and USB halves.
-pub type AdbConnection = Connection<
-    Transport<MaybeTls<<Tokio as Runtime>::Tcp>, <Nusb as libadb::UsbBackend<Tokio>>::Transport>,
->;
+/// A native ADB connection with a TLS-capable TCP transport and no USB
+/// backend (`NoUsb`).
+pub type AdbConnection = Connection<Transport<MaybeTls<<Tokio as Runtime>::Tcp>, NoUsb>>;
 
-/// How to reach the device's `adbd`.
+/// How to reach the device's `adbd` over TCP, including Android 11+ wireless
+/// debugging (TLS).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AdbTarget {
-    /// Direct TCP, including Android 11+ wireless debugging (TLS).
-    Tcp { host: String, port: u16 },
-    /// USB selector: a device serial, `VID:PID`, or empty for the first
-    /// device that exposes the ADB interface.
-    Usb { selector: String },
+pub struct AdbTarget {
+    host: String,
+    port: u16,
 }
 
 impl AdbTarget {
+    /// Construct a TCP target.
+    #[must_use]
+    pub fn new(host: impl Into<String>, port: u16) -> Self {
+        Self {
+            host: host.into(),
+            port,
+        }
+    }
+
     /// Resolve the target from a device definition.
     pub fn for_device(device: &DeviceConfig) -> Result<Self, AdbError> {
         match device.effective_transport() {
-            TransportKind::Usb => {
-                let selector = device
-                    .connection
-                    .serial
-                    .clone()
-                    .or_else(|| device.connection.host.clone())
-                    .filter(|value| !value.trim().is_empty())
-                    .ok_or_else(|| {
-                        AdbError::Unsupported(format!(
-                            "device '{}' uses the USB transport but has no serial; \
-                             run `impresario device discover` and set connection.serial",
-                            device.name
-                        ))
-                    })?;
-                Ok(Self::Usb { selector })
-            }
             TransportKind::Tcp | TransportKind::Network => {
-                if let Some(serial) = device.connection.serial.as_deref() {
-                    if let Some((host, port)) = split_host_port(serial) {
-                        return Ok(Self::Tcp { host, port });
-                    }
-                    return Err(AdbError::Unsupported(format!(
-                        "device '{}' serial '{serial}' is not HOST:PORT; use transport usb \
-                         for a USB serial",
-                        device.name
-                    )));
-                }
                 let host = device.host().to_string();
                 if host.trim().is_empty() {
                     return Err(AdbError::Unsupported(format!(
@@ -92,7 +71,7 @@ impl AdbTarget {
                     )));
                 }
                 let port = device.protocol_port().unwrap_or(DEFAULT_TCP_PORT);
-                Ok(Self::Tcp { host, port })
+                Ok(Self::new(host, port))
             }
             other => Err(AdbError::Unsupported(format!(
                 "transport '{}' does not support an Android device",
@@ -101,63 +80,43 @@ impl AdbTarget {
         }
     }
 
-    /// Parse an explicit target from the wizard/CLI: `HOST:PORT`, `usb://`,
-    /// `usb://serial/...`, or a bare USB serial.
+    /// Parse an explicit target from the wizard/CLI: `HOST:PORT` (optional
+    /// `tcp://` prefix). Android USB targets are rejected (I-265).
     pub fn parse(value: &str) -> Result<Self, AdbError> {
         let value = value.trim();
         if value.is_empty() {
             return Err(AdbError::Usage("empty ADB target".to_string()));
         }
-        if let Some(rest) = value.strip_prefix("usb://") {
-            let selector = rest.strip_prefix("serial/").unwrap_or(rest);
-            return Ok(Self::Usb {
-                selector: selector.to_string(),
-            });
-        }
+        let value = value.strip_prefix("tcp://").unwrap_or(value);
         if let Some((host, port)) = split_host_port(value) {
-            return Ok(Self::Tcp { host, port });
+            return Ok(Self::new(host, port));
         }
-        if value.contains(':') || value.parse::<std::net::IpAddr>().is_ok() {
-            return Err(AdbError::Usage(format!(
-                "'{value}' is not HOST:PORT; wireless ADB needs the port shown on the device"
-            )));
-        }
-        Ok(Self::Usb {
-            selector: value.to_string(),
-        })
+        Err(AdbError::Usage(format!(
+            "'{value}' is not HOST:PORT; Android devices use wireless debugging \
+             and the port is shown on the device"
+        )))
     }
 
     /// The `libadb` URI for this target.
     #[must_use]
     pub fn uri(&self) -> String {
-        match self {
-            Self::Tcp { host, port } => format!("tcp://{host}:{port}"),
-            Self::Usb { selector } if selector.is_empty() => "usb://".to_string(),
-            Self::Usb { selector } => format!("usb://serial/{selector}"),
-        }
+        format!("tcp://{}:{}", self.host, self.port)
     }
 
     /// Stable display label used in diagnostics and log messages.
     #[must_use]
     pub fn label(&self) -> String {
-        match self {
-            Self::Tcp { host, port } => format!("{host}:{port}"),
-            Self::Usb { selector } if selector.is_empty() => "usb".to_string(),
-            Self::Usb { selector } => selector.clone(),
-        }
+        format!("{}:{}", self.host, self.port)
     }
 
     #[must_use]
-    pub fn is_usb(&self) -> bool {
-        matches!(self, Self::Usb { .. })
+    pub fn host(&self) -> &str {
+        &self.host
     }
 
     #[must_use]
-    pub fn host(&self) -> Option<&str> {
-        match self {
-            Self::Tcp { host, .. } => Some(host),
-            Self::Usb { .. } => None,
-        }
+    pub fn port(&self) -> u16 {
+        self.port
     }
 }
 
@@ -318,7 +277,7 @@ impl AdbClient {
             .map_err(|error| AdbError::Key(format!("cannot configure ADB TLS: {error}")))?;
         let uri = self.target.uri();
         let transport =
-            tokio::time::timeout(self.connect_timeout, any::connect::<Tokio, Nusb>(&uri))
+            tokio::time::timeout(self.connect_timeout, any::connect::<Tokio, NoUsb>(&uri))
                 .await
                 .map_err(|_| AdbError::Connect {
                     target: self.target.label(),
@@ -345,8 +304,9 @@ impl AdbClient {
             AdbError::connect(
                 &self.target,
                 format!(
-                    "{error}. If this is a new host key, confirm the USB debugging prompt \
-                     on the device (or pair wireless debugging with `impresario device pair`)"
+                    "{error}. If this is a new host key, confirm the debugging authorization \
+                     prompt on the device (or pair wireless debugging with \
+                     `impresario device pair`)"
                 ),
             )
         })?;
@@ -629,7 +589,7 @@ impl AdbClient {
     }
 }
 
-/// The comment shown in the device's "Allow USB debugging" dialog.
+/// The comment shown in the device's ADB authorization dialog.
 fn key_comment() -> String {
     let user = std::env::var("USERNAME")
         .or_else(|_| std::env::var("USER"))
@@ -797,56 +757,6 @@ pub async fn pair_wireless(target: &str, code: &str, key_dir: &Path) -> Result<S
             message: error.to_string(),
         })?;
     Ok(paired.guid)
-}
-
-/// One USB device exposing an ADB interface.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-pub struct UsbAndroidDevice {
-    pub serial: String,
-    pub vendor_id: u16,
-    pub product_id: u16,
-    pub product: String,
-    pub manufacturer: String,
-    pub driver: Option<String>,
-    pub adb_interface: bool,
-}
-
-/// Enumerate USB devices without opening or claiming them. On Windows the
-/// driver field shows whether WinUSB is bound; a missing ADB interface means
-/// the device is in charging-only mode or the OEM driver is unavailable.
-pub fn discover_usb() -> Result<Vec<UsbAndroidDevice>, AdbError> {
-    let devices = nusb::list_devices()
-        .wait()
-        .map_err(|error| AdbError::Protocol(format!("USB enumeration failed: {error}")))?;
-    let mut found = Vec::new();
-    for device in devices {
-        let adb_interface = device.interfaces().any(|interface| {
-            interface.class() == 0xff
-                && interface.subclass() == 0x42
-                && interface.protocol() == 0x01
-        });
-        let vendor_id = device.vendor_id();
-        let product_id = device.product_id();
-        let serial = device
-            .serial_number()
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(|| format!("{vendor_id:04x}:{product_id:04x}"));
-        #[cfg(target_os = "windows")]
-        let driver = device.driver().map(ToOwned::to_owned);
-        #[cfg(not(target_os = "windows"))]
-        let driver = None;
-        found.push(UsbAndroidDevice {
-            serial,
-            vendor_id,
-            product_id,
-            product: device.product_string().unwrap_or("").to_string(),
-            manufacturer: device.manufacturer_string().unwrap_or("").to_string(),
-            driver,
-            adb_interface,
-        });
-    }
-    found.sort_by(|left, right| left.serial.cmp(&right.serial));
-    Ok(found)
 }
 
 /// A discovered wireless-debugging endpoint from mDNS.
@@ -1091,26 +1001,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn targets_parse_tcp_usb_and_wireless() {
+    fn targets_parse_tcp_and_reject_legacy_usb() {
         assert_eq!(
             AdbTarget::parse("10.0.0.5:37565").expect("tcp"),
-            AdbTarget::Tcp {
-                host: "10.0.0.5".to_string(),
-                port: 37565
-            }
+            AdbTarget::new("10.0.0.5", 37565)
         );
         assert_eq!(
-            AdbTarget::parse("usb://serial/ABC123").expect("usb"),
-            AdbTarget::Usb {
-                selector: "ABC123".to_string()
-            }
+            AdbTarget::parse("tcp://10.0.0.5:5555").expect("tcp uri"),
+            AdbTarget::new("10.0.0.5", 5555)
         );
-        assert_eq!(
-            AdbTarget::parse("ABC123").expect("usb serial"),
-            AdbTarget::Usb {
-                selector: "ABC123".to_string()
-            }
-        );
+        assert!(AdbTarget::parse("usb://serial/ABC123").is_err());
+        assert!(AdbTarget::parse("usb://").is_err());
+        assert!(AdbTarget::parse("ABC123").is_err());
         assert!(AdbTarget::parse("10.0.0.5").is_err());
         assert!(AdbTarget::parse("10.0.0.5:notaport").is_err());
     }
@@ -1120,9 +1022,8 @@ mod tests {
         let tcp = AdbTarget::parse("127.0.0.1:5555").expect("tcp");
         assert_eq!(tcp.uri(), "tcp://127.0.0.1:5555");
         assert_eq!(tcp.label(), "127.0.0.1:5555");
-        let usb = AdbTarget::parse("usb://").expect("usb");
-        assert_eq!(usb.uri(), "usb://");
-        assert_eq!(usb.label(), "usb");
+        assert_eq!(tcp.host(), "127.0.0.1");
+        assert_eq!(tcp.port(), 5555);
     }
 
     #[test]

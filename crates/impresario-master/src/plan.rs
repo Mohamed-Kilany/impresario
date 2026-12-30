@@ -2468,9 +2468,7 @@ mod tests {
     fn device(platform: Platform) -> DeviceConfig {
         let mut device = DeviceConfig::new("dev", platform, "127.0.0.1");
         match platform {
-            Platform::Android | Platform::AndroidTv => {
-                device.connection.serial = Some("emulator-5554".to_string());
-            }
+            Platform::Android | Platform::AndroidTv => {}
             Platform::Ios | Platform::Tvos => {
                 device.connection.udid = Some("00008110-001A2345021E001E".to_string());
             }

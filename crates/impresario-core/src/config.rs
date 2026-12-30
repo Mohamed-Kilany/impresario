@@ -339,7 +339,6 @@ impl KeyDispatch {
 pub enum TransportKind {
     #[default]
     Auto,
-    Usb,
     Tcp,
     Network,
     Cdp,
@@ -353,7 +352,6 @@ impl TransportKind {
     pub fn as_str(self) -> &'static str {
         match self {
             TransportKind::Auto => "auto",
-            TransportKind::Usb => "usb",
             TransportKind::Tcp => "tcp",
             TransportKind::Network => "network",
             TransportKind::Cdp => "cdp",
@@ -381,8 +379,6 @@ pub struct DeviceConnection {
     pub host: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub port: Option<u16>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub serial: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub udid: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1484,7 +1480,6 @@ pub fn parse_devices(source: &str, path: &Path) -> ConfigOutcome<DevicesConfig> 
                 // `connection.port`.
                 device.connection.host = Some(device.ip.clone());
                 device.connection.transport = TransportKind::Auto;
-                device.connection.serial = None;
                 device.connection.udid = None;
                 device.connection.endpoint = None;
             }
@@ -1872,7 +1867,7 @@ pub fn validate_endpoint(platform: Platform, endpoint: &str) -> Result<(), Strin
                 Ok(())
             } else {
                 Err(format!(
-                    "'{endpoint}' is not a valid adb serial (^[A-Za-z0-9._:-]{{4,64}}$)"
+                    "'{endpoint}' is not a valid Android ADB endpoint (^[A-Za-z0-9._:-]{{4,64}}$)"
                 ))
             }
         }
@@ -2095,7 +2090,6 @@ devices:
         assert_eq!(webos.effective_transport(), TransportKind::Ssh);
         assert_eq!(webos.connection.host.as_deref(), Some("192.168.1.50"));
         assert_eq!(webos.connection.port, None);
-        assert_eq!(webos.connection.serial, None);
         assert_eq!(webos.connection.udid, None);
         assert_eq!(webos.connection.endpoint, None);
         assert_eq!(webos.connection.transport, TransportKind::Auto);

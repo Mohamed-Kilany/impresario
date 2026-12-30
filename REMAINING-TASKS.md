@@ -1,6 +1,6 @@
 # Remaining tasks
 
-Last audited: 2026-12-29. Sources: `TASK.md`, `TASK-1.md`, `TASK-2.md`,
+Last audited: 2026-12-30. Sources: `TASK.md`, `TASK-1.md`, `TASK-2.md`,
 `TASK-3.md`, `INSPECTOR.md`, `docs/STATUS.md`, `docs/DECISIONS.md`.
 
 This file tracks **open non-inspector work** by ID. Inspector design, backlog
@@ -48,13 +48,14 @@ Completed TASK-2 partial IDs (evidence in `docs/STATUS.md`/`docs/DECISIONS.md`):
 | T3-R5 | FairPlay/DRM test asset and certificate | HD-1 / TASK-3 DRM | No (credentials/content) | deferred - 2026-12-23 no FairPlay test asset, certificate or license server available; D-40 excludes them and no DRM/decoded protected-video claim is made |
 | T3-R6 | Netflix-class streaming journey with a user account | TASK-3 Definition of done 3 | No (account/content) | deferred - 2026-12-22 iPhone pass used production `stc tv` for app/inspector checks and opened its Live TV EPG/player overlay; after the iOS 27.3.1 update Netflix (`com.netflix.Netflix`) is installed and launches to its real welcome/Sign In screen, but no credentials/account were available so no authenticated Netflix browsing/streaming or decoded-frame/paused playback journey is claimed; 2026-12-23 checks again had no STC TV/Netflix credentials and no FairPlay material, so no authenticated streaming/DRM run was attempted |
 | T3-R7 | HD-8: one four-device matrix with native transports and media probes | HD-8 | All device classes have passes, but Apple product sets are one-platform-per-process and no single four-device run exists | blocked (split runs possible) |
-| T3-R8 | HD-5: Android USB data path on hardware | HD-5 | No USB ADB interface exposed | deferred |
 | T3-R10 | HD-2: paid-team App Store Connect API-key provisioning | HD-2 | No (paid key) | deferred |
+| T3-R11 | Mobile hookless probe validation (Android phone / iOS iPhone) | HD-1 / HD-5 / user decision | Android phone and iOS/iPhone are deliberately out of scope until the user says those devices are available; hookless player/DRM validation is limited to production STC TV on `androidtv` and `appletv` | deferred by decision (2026-12-30) |
 
 Completed TASK-3 IDs (evidence in `docs/STATUS.md`):
 - **T3-R1** (2026-11-16): Android phone/TV playback probes (`Showing` coverage/decoded, `Player` position/duration/muted), 8/8 steps each.
 - **T3-R2** (2026-11-16): paused playback verified on Android phone/TV and tvOS/iPhone, 14/14 steps each.
 - **T3-R4** (2026-11-16): fresh personalized DDI mount on tvOS `23J582` without `IMPRESARIO_APPLE_DDI` override, 111/111 steps.
+- **T3-R8** (2026-12-30, I-265): Android USB was removed completely rather than hardware-tested (HD-5 closed by removal): no `nusb`, no `usb://`/USB discovery/wizard/doctor/web surface, TCP/wireless debugging only; Apple `impresario apple pair-usb` is unchanged. Mobile hookless validation (Android phone/iOS) is intentionally deferred as T3-R11.
 - **T3-R9** (2026-12-29, I-264): five-platform `validate_managed_chromium` CI matrix run `52589408844` at `7d2e71d` passed 16/16 checks on `linux64`, `linux-arm64`, `mac-arm64`, `mac-x64` and `win64`; evidence under ignored `target/device-setup/t3-r9-20261229/evidence/`. The `win64` artifact lacks `SUMMARY.md` due to the pre-fix Python encoding issue; PR #168 (`7f00cfd`) fixes the script and a post-fix Windows matrix summary run remains pending.
 
 ## 4. Apple operational tasks

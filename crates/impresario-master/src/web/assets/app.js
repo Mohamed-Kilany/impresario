@@ -2042,31 +2042,12 @@ function renderDiscovery(target, discovery) {
     target.appendChild(h('p', { class: 'muted small', text: 'No parsed discovery result.' }));
     return;
   }
-  const usb = discovery.usb || [];
   const mdns = discovery.mdns || [];
   const errors = discovery.errors || [];
   target.appendChild(kv([
     ['Host ADB key', discovery.android_key || '—'],
-    ['USB devices', String(usb.length)],
     ['Wireless devices', String(mdns.length)],
   ]));
-  if (usb.length) {
-    target.appendChild(h('div', { class: 'table-wrap' }, h('table', {},
-      h('thead', {}, h('tr', {},
-        h('th', { text: 'Serial' }), h('th', { text: 'Product' }), h('th', { text: 'Vendor:Product' }),
-        h('th', { text: 'Driver' }), h('th', { text: 'ADB interface' }),
-      )),
-      h('tbody', {}, usb.map((row) => h('tr', {},
-        h('td', { class: 'mono small', text: row.serial }),
-        h('td', { class: 'small', text: [row.manufacturer, row.product].filter(Boolean).join(' ') || '—' }),
-        h('td', { class: 'mono small', text: `${row.vendor_id || '?'}:${row.product_id || '?'}` }),
-        h('td', { class: 'small', text: row.driver || '—' }),
-        h('td', { class: 'small' }, pill(row.adb_interface ? 'yes' : 'no', row.adb_interface ? 'ok' : 'warn')),
-      ))),
-    )));
-  } else {
-    target.appendChild(h('p', { class: 'empty', text: 'No USB Android devices discovered.' }));
-  }
   if (mdns.length) {
     target.appendChild(h('div', { class: 'table-wrap' }, h('table', {},
       h('thead', {}, h('tr', {},
@@ -2153,7 +2134,7 @@ async function screenOnboarding() {
       h('h3', { text: 'Discover Android devices' }),
       pill('native ADB · no adb binary', 'info'),
     ),
-    h('p', { class: 'muted small', text: 'Browses USB interfaces and wireless debugging services on this machine. Pairing codes stay a terminal/device handoff.' }),
+    h('p', { class: 'muted small', text: 'Browses wireless debugging services advertised over mDNS on this machine. Pairing codes stay a terminal/device handoff.' }),
     h('div', { class: 'row' },
       field('mDNS window (seconds)', discoveryTimeout, '1 to 60 seconds.'),
       button('Run discovery', () => discoverRun(discoveryOutput), ''),

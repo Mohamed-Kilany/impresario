@@ -54,6 +54,27 @@ while moving the crypto crates forward.
   not vendored.
 
 `src/pairing/spake2.rs` keeps the ADB SPAKE2 protocol vectors pinned; the
-wire output is unchanged. Otherwise `src/` matches the published 0.6.0
-sources. Re-check the patch on every upstream release and switch back to the
-registry crate when it supports `rsa` 0.10 and `curve25519-dalek` 5.
+wire output is unchanged.
+
+## Android USB removal (I-265)
+
+Impresario no longer uses ADB over USB (Android devices are reached over
+TCP/wireless debugging only). `nusb` was removed from the vendored crate:
+
+- `Cargo.toml`: deleted the `nusb` optional dependency and its `nusb`
+  feature, deleted the `usb` convenience alias and removed `usb` from the
+  docs.rs feature list. The upstream optional `rusb` feature remains declared
+  but is never enabled by Impresario.
+- `src/transport.rs` and `src/transport/nusb.rs`: deleted the `nusb` module
+  and backend. `common::NoUsb`, `Transport`, `UsbBackend` and the `usb://`
+  URI parser remain as upstream TCP-or-USB plumbing; Impresario passes
+  `NoUsb` so USB targets cannot be opened.
+- `src/lib.rs`, `src/transport/any.rs`, `src/transport/rusb.rs`: updated
+  docs that referenced the removed `nusb` backend and dropped the
+  nusb+rusb combination test.
+- `README.md`: documents the removal and the `NoUsb`/TCP-only usage;
+  upstream USB feature examples are removed.
+
+Otherwise `src/` matches the published 0.6.0 sources. Re-check the patch on
+every upstream release and switch back to the registry crate when it supports
+`rsa` 0.10 and `curve25519-dalek` 5.

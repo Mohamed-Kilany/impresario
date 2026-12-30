@@ -145,7 +145,11 @@ final class FakeUIDriver: UIDriver, DriverExtras, @unchecked Sendable {
     var elementIdentityProvider: ((FakeElement) -> FocusIdentity?)?
     var mediaSnapshotValue: MediaSnapshot?
     var drmSnapshotValue: DrmSnapshot?
+    var audioSessionSnapshotValue: AudioSessionSnapshot?
+    var nowPlayingUISnapshotValue: NowPlayingUISnapshot?
+    var nowPlayingUISnapshotQueue: [NowPlayingUISnapshot] = []
     var regionCoverageValue: Double?
+    var regionLuminanceValue: RegionLuminance?
     var showingDecodedValue: Bool?
     var showingSourceValue: String?
     var openSettingsResult = false
@@ -174,6 +178,7 @@ final class FakeUIDriver: UIDriver, DriverExtras, @unchecked Sendable {
     private var _attributesCalls = 0
     private var _openSettingsCalls = 0
     private var _backgroundCalls = 0
+    private var nowPlayingCalls = 0
 
     private func locked<T>(_ body: () -> T) -> T {
         lock.lock()
@@ -381,7 +386,20 @@ final class FakeUIDriver: UIDriver, DriverExtras, @unchecked Sendable {
 
     func drmSnapshot() -> DrmSnapshot? { drmSnapshotValue }
 
+    func audioSessionSnapshot() -> AudioSessionSnapshot? { audioSessionSnapshotValue }
+
+    func nowPlayingUISnapshot() -> NowPlayingUISnapshot? {
+        if !nowPlayingUISnapshotQueue.isEmpty {
+            let index = min(nowPlayingCalls, nowPlayingUISnapshotQueue.count - 1)
+            nowPlayingCalls += 1
+            return nowPlayingUISnapshotQueue[index]
+        }
+        return nowPlayingUISnapshotValue
+    }
+
     func regionCoverage(png: Data, rect: CGRect) -> Double? { regionCoverageValue }
+
+    func regionLuminance(png: Data, rect: CGRect) -> RegionLuminance? { regionLuminanceValue }
 
     func showingDecoded(_ e: ElementRef) -> Bool? { showingDecodedValue }
 

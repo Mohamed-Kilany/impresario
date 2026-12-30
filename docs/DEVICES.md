@@ -651,7 +651,8 @@ as an error. The refresh applies only to `android`/`androidtv` devices.
 ### 2.1 Prerequisites
 
 - For **using** an Android device with the product: nothing beyond the device
-  and network/USB access. The product creates its own ADB host key under
+  and network access over TCP/wireless debugging (Android USB is not supported;
+  I-265). The product creates its own ADB host key under
   `~/.impresario/keys/adbkey` and speaks the protocol itself (D-19/I-121).
 - For **building or manually debugging** the agent: Android SDK with
   `platform-tools` (`adb`), `emulator`, `cmdline-tools` (`sdkmanager`,
@@ -1091,17 +1092,15 @@ apps:
 - Screenshots use `UiDevice.takeScreenshot()`; windows with `FLAG_SECURE`
   render black (documented limitation).
 - App logs are not part of the agent's `StreamLogs` (agent-internal logs only,
-  D-11); the master collects device logcat natively for diagnostics. Over USB,
-  host-side logcat is skipped because the single USB ADB session is busy with
-  instrumentation; use TCP for full logcat/forwarding, or the agent log stream
-  (I-121).
+  D-11); the master collects device logcat natively for diagnostics.
 - ADB-over-TCP devices are the normal path; `adb connect` is development-only
   and not needed by the product. The master dials the dynamically allocated
   agent port at the configured device IP.
-- USB: `libadb`/`nusb` needs a WinUSB-compatible ADB driver on Windows. USB
-  discovery is implemented but not live-verified here; host logcat is skipped
-  and the forwarding fallback refuses to run with instrumentation, returning
-  explicit guidance.
+- Android USB is not supported: the Android transport, discovery, wizard,
+  doctor and web surfaces accept TCP/wireless debugging only (`HOST:PORT`
+  optional `tcp://`; `usb://` and bare serials are rejected; I-265). Apple
+  `impresario apple pair-usb` is unrelated and remains supported for initial
+  iPhone/iPad pairing.
 - Only the agent app needs `INTERNET` (I-62); the app under test is driven
   cross-app and needs no permissions (the stub declares none).
 - `terminate`/`restart`/clear-data/`background` of the app under test never
@@ -1111,13 +1110,14 @@ apps:
 ### 2.9 Native ADB transport, discovery, pairing and doctor (Phase 3)
 
 - No `adb` executable is started. The master opens the ADB connection with
-  `libadb` over TCP or USB (`nusb`), authenticates with the key at
+  `libadb` over TCP/wireless debugging (the vendored crate passes `NoUsb`;
+  Android USB was removed, I-265), authenticates with the key at
   `~/.impresario/keys/adbkey` (created on first use), and uses shell v2, sync
   install and native `tcp:` forwarding. On Windows, a fresh key is created by
   Impresario because of the `libadb` key-store path bug recorded as I-122.
-- `impresario device discover [--json] [--timeout SECS]` browses USB, classic
-  TCP and mDNS connect/pairing services. Discovery is a separate diagnostic;
-  the device file itself stays at type and IP.
+- `impresario device discover [--json] [--timeout SECS]` browses mDNS
+  wireless-debugging connect/pairing services. Discovery is a separate
+  diagnostic; the device file itself stays at type and IP.
 - `impresario device pair HOST:PORT --code 123456 [--json]` performs the
   Android 11+ SPAKE2/TLS pairing as a separate setup step.
 - `impresario device wizard [--edit NAME] [--workspace] [--no-check]` asks for
@@ -1144,10 +1144,10 @@ apps:
   Pair device with pairing code; it expires quickly. Do not store the phone
   PIN or the pairing code in configuration.
 - In the web console, `device_discover` is a POST action (`timeout` 1-60 s, parsed
-  JSON under `data.discovery`) so a screen load never scans hardware; it renders
-  USB, mDNS and error entries. `device pair HOST:PORT --code <code>` stays a
-  terminal handoff because pairing codes are secrets; the Setup screen's add/edit
-  forms set the optional ADB port for `android`/`androidtv`.
+  JSON under `data.discovery`) so a screen load never scans the network; it renders
+  mDNS wireless-debugging entries and errors. `device pair HOST:PORT --code <code>`
+  stays a terminal handoff because pairing codes are secrets; the Setup screen's
+  add/edit forms set the optional ADB port for `android`/`androidtv`.
 
 ### 2.10 Playback probe harness (hardware-verified 2026-11-16)
 
@@ -1156,9 +1156,13 @@ H.264/AAC MP4, a decoded PNG, an empty image slot and a real `MediaSession`
 with play/pause/seek and D-pad focus. Build and install all three APKs as in
 §2.2/§2.5; no extra permission is needed. The agent advertises
 `PROBE_SHOWING`, `PROBE_PLAYER`, `PROBE_DRM` and its handshake lists
-`a11y_tree`, `screenshot_region`, `media_session`, `media_drm` and `app_hook`;
-`audio_playback` is explicitly unavailable because `AudioManager` is
-system-wide, not app-scoped.
+`a11y_tree`, `screenshot_region`, `media_session`, `audio_playback`, `media_codec`,
+`surfaceflinger`, `media_drm` and `app_hook` (I-266). The hookless channels
+(`dumpsys audio` players filtered to the target pid, `media.resource_manager`
+codecs/DRM sessions for the target pid, and SurfaceFlinger package layers with
+the video layer's changing buffer handle/slot) are SYSTEM evidence and can corroborate
+state or protected playback; the app hook remains AUTHORITATIVE. A missing or inactive
+system signal never proves DRM disabled.
 
 Enable the debug-only SDK by depending on `:impresario-hook`, calling
 `ImpresarioHook.start(context)` once (the stub does it in `MediaActivity`) and
@@ -1167,7 +1171,8 @@ agent reads the latest `IMPRESARIO_HOOK <json>` line with shell identity and
 ignores snapshots from another package or older than a minute. It does not
 parse app private files and does not require root. Without the SDK,
 decoded/source, license/key status and security level usually stay
-UNVERIFIABLE; MediaSession can still establish `Playing`/`Paused`.
+UNVERIFIABLE; MediaSession and the hookless system channels can still establish
+`Playing`/`Paused` and protected-resource signals.
 
 Expected probe behaviour on this hardware class (verify on the device, do not
 assume):
@@ -1178,9 +1183,12 @@ assume):
 - `Player => stub_media_video Playing` uses the MediaSession state; pausing
   through the buttons must flip it to Paused.
 - `DRM-disabled` needs the hook or a web `mediaKeys` observation; an empty
-  `dumpsys media.drm` is not proof (another app's session is never
-  attributed). `DRM-enabled` on a third-party app needs an active session
-  naming the target package or the hook; otherwise UNVERIFIABLE.
+  `dumpsys media.drm` or absent resource signals are not proof (another app's
+  session is never attributed). `DRM-enabled` on a third-party app needs
+  independent hookless SYSTEM signals (`media.resource_manager` DRM session,
+  secure codec, and/or a secure/protected SurfaceFlinger layer for the target
+  package) or the hook; otherwise UNVERIFIABLE. `drm.provider` generally needs
+  the hook on Android because `media.resource_manager` does not name it.
 - A `Check: Showing => NoSuchPiece` is a FAIL (authoritative absence). A present
   but uniform/blank selected region is also authoritative not-showing evidence,
   so bare `Showing` FAILs; use `Check: not Showing` to assert it. A painted
@@ -1201,8 +1209,11 @@ authoritative contradiction ends the check. Paused playback then passed on
 both targets through the media keys: `run 20261116-110113-0a92` on the phone
 paused at 1.714 s and `run 20261116-110200-b506` on the TV at 3.709 s; each
 reported `rate=0`, `duration=4.021`, `muted=true`, an identical position 2 s
-later, and resumed at `rate=1` (14/14 steps). `DRM-disabled` and Android USB
-remain unverified (HD-1/HD-5).
+later, and resumed at `rate=1` (14/14 steps). `DRM-disabled` remains
+unverified without the hook (I-266); Android USB was removed completely
+(I-265), so Android devices use TCP/wireless debugging only. The 2026-12-30
+hookless validation on production STC TV is recorded in `docs/STATUS.md`
+(mobile Android phone/iOS validation deferred by decision).
 
 ---
 
@@ -1816,34 +1827,20 @@ window.
 
 Phase 6 closed on fixture/replay evidence in 2026-10-23; the TV runbooks in
 §1.3/§1.4 above are now hardware-verified (2026-10-29). The remaining
-device/release checks below stay in the deferred window (tracked as HD-5 and
-HD-8 in `docs/STATUS.md`; HD-6 was validated on 2026-12-29, see §4.2). None of
+device/release checks below stay in the deferred window (tracked as HD-8 in
+`docs/STATUS.md`; HD-5 Android USB was removed in I-265; HD-6 was validated on 2026-12-29, see §4.2). None of
 them is a prerequisite for the Phase 6 code gates.
 
-### 4.1 Android USB data (HD-5)
+### 4.1 Android USB (HD-5, removed 2026-12-30)
 
-The native USB implementation exists but this host only had TCP reachability.
-
-1. On Windows, bind the phone/TV ADB interface to WinUSB (the device must
-   expose an ADB USB interface; a charge-only cable is not enough).
-2. USB is not exposed by the 1.0 public schema (type + IP only); the native
-   USB implementation remains an internal path for future work. Use the
-   device's TCP address for a run.
-3. Run `impresario device check`, then the full phone/TV smoke play with the
-   USB device and record `doctor --json`.
-4. Launch the stub media scenario and run playback probes:
-   `Check: Showing => stub_media_video with coverage>=50%, decoded`,
-   `Check: Player => stub_media_video Playing`,
-   `Check: Player => stub_media_video DRM-disabled`, plus the paused/position
-   assertions. With the `:impresario-hook` SDK linked, verify the
-   `IMPRESARIO_HOOK` logcat line is visible to the agent and that removing the
-   hook produces `unverifiable`, never a guessed PASS. Record whether
-   `dumpsys media.drm` exists on this vendor image.
-5. Verify the USB-specific behaviours: no host logcat while the single USB
-   session is owned by the agent, and an explicit refusal of the forwarding
-   fallback while instrumentation is running.
-6. Record the USB serial, driver, run id, probe report and any
-   `DEVICE_UNAVAILABLE` output.
+Android USB is no longer supported (I-265): `nusb` and the native ADB USB
+backend were removed, `AdbTarget` is TCP-only, and the wizard/discovery/doctor
+and web discovery surfaces are mDNS/TCP only. There is no Android USB runbook
+to run; use wireless debugging (`HOST:PORT`) and the TCP runbooks 2.2/2.5 above.
+Apple `impresario apple pair-usb` (3.3 above) is a separate Apple pairing flow
+and remains supported. Hookless player/DRM probes (I-266) are validated on
+production STC TV on `androidtv` and `appletv`; Android phone and iOS
+validation is deferred by decision until those devices are available.
 
 ### 4.2 Managed Chromium validation matrix (HD-6, validated 2026-12-29)
 

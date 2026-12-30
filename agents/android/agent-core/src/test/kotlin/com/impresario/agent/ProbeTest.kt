@@ -1,8 +1,10 @@
 package com.impresario.agent
 
+import impresario.v1.Impresario.EvidenceClass
 import impresario.v1.Impresario.ProbeAssertion
 import impresario.v1.Impresario.ProbeClaim
 import impresario.v1.Impresario.ProbeCommand
+import impresario.v1.Impresario.ProbeConfidence
 import impresario.v1.Impresario.ProbeKind
 import impresario.v1.Impresario.ProbeResult
 import impresario.v1.Impresario.Selector
@@ -35,14 +37,17 @@ class ProbeTest {
         claims: List<ProbeClaim> = emptyList(),
         assertions: List<ProbeAssertion> = emptyList(),
         windowMs: Int = 300,
-    ): ProbeCommand =
-        ProbeCommand.newBuilder()
+        minConfidence: ProbeConfidence? = null,
+    ): ProbeCommand {
+        val builder = ProbeCommand.newBuilder()
             .setKind(kind)
             .setSelector(selector())
             .addAllClaims(claims)
             .addAllAssertions(assertions)
             .setWindowMs(windowMs)
-            .build()
+        if (minConfidence != null) builder.setMinConfidence(minConfidence)
+        return builder.build()
+    }
 
     private fun collect(
         driver: FakeDriver,
@@ -126,7 +131,7 @@ class ProbeTest {
     }
 
     @Test
-    fun drmClaimsUseMediaDrmEvidence() {
+    fun mediaDrmDumpEvidenceIsSystemAndNeedsCorroboration() {
         val driver = FakeDriver().apply {
             addNode("piece", selector = "androidId:piece")
             drm = DrmSnapshot(enabled = true, provider = "Widevine")
@@ -141,9 +146,175 @@ class ProbeTest {
                 ),
             ),
         )
+        assertEquals(VerdictState.VERDICT_STATE_UNVERIFIABLE, verdict(result, "drm.enabled=true"))
+        assertEquals(VerdictState.VERDICT_STATE_UNVERIFIABLE, verdict(result, "drm.provider=Widevine"))
+        assertTrue(
+            result.evidenceList.any {
+                it.source == "media_drm" && it.class_ == EvidenceClass.EVIDENCE_CLASS_SYSTEM
+            },
+        )
+    }
+
+    @Test
+    fun hooklessAudioAndAdvancingSurfaceCorroboratePlaying() {
+        val layer = "SurfaceView - com.example.piece/com.example.piece.PlayerActivity#0"
+        val driver = FakeDriver().apply {
+            addNode("piece", selector = "androidId:piece")
+            audio = AudioPlaybackSnapshot(
+                hasPlayer = true,
+                playing = true,
+                states = listOf("started"),
+                usages = listOf("USAGE_MEDIA"),
+                playerTypes = listOf("android.media.MediaPlayer"),
+            )
+            surfaces = listOf(
+                SurfaceSnapshot(
+                    layers = listOf(layer),
+                    videoLayer = layer,
+                    widthPx = 1920,
+                    heightPx = 1080,
+                    bufferSlot = 0,
+                    bufferHandle = "0x1000",
+                ),
+                SurfaceSnapshot(
+                    layers = listOf(layer),
+                    videoLayer = layer,
+                    widthPx = 1920,
+                    heightPx = 1080,
+                    bufferSlot = 1,
+                    bufferHandle = "0x2000",
+                ),
+            )
+        }
+        val result = collect(
+            driver,
+            command(
+                ProbeKind.PROBE_KIND_PLAYER,
+                claims = listOf(claim("state=Playing")),
+                assertions = listOf(assertion("resolution", "=", "1080")),
+            ),
+        )
+        assertEquals(VerdictState.VERDICT_STATE_PASS, verdict(result, "state=Playing"))
+        // A single SYSTEM observation reaches inferred, below the default
+        // corroborated threshold.
+        assertEquals(VerdictState.VERDICT_STATE_UNVERIFIABLE, verdict(result, "property.resolution"))
+        assertTrue(result.evidenceList.any { it.source == "audio_playback" })
+        assertTrue(result.evidenceList.any { it.source == "surfaceflinger" })
+
+        val inferred = collect(
+            driver,
+            command(
+                ProbeKind.PROBE_KIND_PLAYER,
+                claims = listOf(claim("state=Playing")),
+                assertions = listOf(assertion("resolution", "=", "1080")),
+                minConfidence = ProbeConfidence.PROBE_CONFIDENCE_INFERRED,
+            ),
+        )
+        assertEquals(VerdictState.VERDICT_STATE_PASS, verdict(inferred, "property.resolution"))
+    }
+
+    @Test
+    fun hooklessPausedCorroboratesPausedAudioAndStaticSurface() {
+        val layer = "SurfaceView - com.example.piece/com.example.piece.PlayerActivity#0"
+        val driver = FakeDriver().apply {
+            addNode("piece", selector = "androidId:piece")
+            audio = AudioPlaybackSnapshot(
+                hasPlayer = true,
+                playing = false,
+                states = listOf("paused"),
+            )
+            surfaces = listOf(
+                SurfaceSnapshot(
+                    layers = listOf(layer),
+                    videoLayer = layer,
+                    bufferSlot = 2,
+                    bufferHandle = "0x5000",
+                ),
+                SurfaceSnapshot(
+                    layers = listOf(layer),
+                    videoLayer = layer,
+                    bufferSlot = 2,
+                    bufferHandle = "0x5000",
+                ),
+            )
+        }
+        val paused = collect(
+            driver,
+            command(
+                ProbeKind.PROBE_KIND_PLAYER,
+                claims = listOf(claim("state=Paused"), claim("state=Playing")),
+            ),
+        )
+        assertEquals(VerdictState.VERDICT_STATE_PASS, verdict(paused, "state=Paused"))
+        assertEquals(VerdictState.VERDICT_STATE_FAIL, verdict(paused, "state=Playing"))
+    }
+
+    @Test
+    fun hooklessDrmNeedsCorroboratedSystemSignals() {
+        val layer = "SurfaceView - com.example.piece/com.example.piece.PlayerActivity#0"
+        val driver = FakeDriver().apply {
+            addNode("piece", selector = "androidId:piece")
+            resources = MediaResourceSnapshot(
+                codecs = listOf("OMX.example.secure.video.decoder"),
+                codecTypes = listOf("video-codec"),
+                secureCodec = true,
+                drmSessions = 1,
+            )
+            surface = SurfaceSnapshot(
+                layers = listOf(layer),
+                videoLayer = layer,
+                secure = true,
+                protectedContent = true,
+                widthPx = 1920,
+                heightPx = 1080,
+            )
+        }
+        val result = collect(
+            driver,
+            command(
+                ProbeKind.PROBE_KIND_DRM,
+                claims = listOf(claim("drm.enabled=true")),
+                assertions = listOf(assertion("secure", "=", "true")),
+            ),
+        )
         assertEquals(VerdictState.VERDICT_STATE_PASS, verdict(result, "drm.enabled=true"))
-        assertEquals(VerdictState.VERDICT_STATE_PASS, verdict(result, "drm.provider=Widevine"))
-        assertTrue(result.evidenceList.any { it.source == "media_drm" })
+        assertEquals(VerdictState.VERDICT_STATE_PASS, verdict(result, "property.secure"))
+        val drmEvidence = result.evidenceList.filter { "drm.enabled=true" in it.supportsList }
+        assertEquals(
+            setOf("media_drm", "media_codec", "surfaceflinger"),
+            drmEvidence.map { it.source }.toSet(),
+        )
+        assertTrue(drmEvidence.all { it.class_ == EvidenceClass.EVIDENCE_CLASS_SYSTEM })
+    }
+
+    @Test
+    fun hooklessDrmDoesNotInferFromAbsence() {
+        val layer = "SurfaceView - com.example.piece/com.example.piece.PlayerActivity#0"
+        val driver = FakeDriver().apply {
+            addNode("piece", selector = "androidId:piece")
+            resources = MediaResourceSnapshot(
+                codecs = listOf("OMX.example.video.decoder"),
+                codecTypes = listOf("video-codec"),
+                secureCodec = false,
+                drmSessions = 0,
+            )
+            surface = SurfaceSnapshot(
+                layers = listOf(layer),
+                videoLayer = layer,
+                secure = false,
+                protectedContent = false,
+            )
+        }
+        val result = collect(
+            driver,
+            command(
+                ProbeKind.PROBE_KIND_DRM,
+                claims = listOf(claim("drm.enabled=true"), claim("drm.enabled=false")),
+            ),
+        )
+        assertEquals(VerdictState.VERDICT_STATE_UNVERIFIABLE, verdict(result, "drm.enabled=true"))
+        assertEquals(VerdictState.VERDICT_STATE_UNVERIFIABLE, verdict(result, "drm.enabled=false"))
+        assertTrue(result.evidenceList.none { it.source == "media_drm" || it.source == "media_codec" })
     }
 
     @Test

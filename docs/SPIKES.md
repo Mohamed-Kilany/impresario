@@ -30,7 +30,7 @@ project/agent research whose artefact exists but which was not re-run here;
 
 | ID | Capability (spec) | Status | Verdict | Rung | Decision |
 |---|---|---|---|---|---|
-| S-1 | Android without `adb` (§6.1) | settled | **go** - shipped on `libadb` 0.6.0 (MIT): USB/TCP/TLS/SPAKE2 pairing, shell v2, install/instrument, forwarding, logcat, screencap; live phone/TV with `adb` absent; USB data implemented but unverified | 1 | I-121/I-122 |
+| S-1 | Android without `adb` (§6.1) | settled | **go** - shipped on `libadb` 0.6.0 (MIT): TCP/TLS/SPAKE2 pairing, shell v2, install/instrument, forwarding, logcat, screencap; live phone/TV with `adb` absent; Android USB was removed in I-265 (TCP/wireless only) | 1 | I-121/I-122/I-265 |
 | S-2 | iOS/tvOS without Xcode tools (§6.2) | settled | **go** with recorded constraints (no direct-USB in `idevice`; iOS 17+ tunnel needs OS plumbing; XCTest end-to-end unverified) | 1 | I-95 |
 | S-3 | webOS without `ares-*` (§6.3) | settled | **go** — `russh`/`russh-sftp` build and pass a loopback probe on Windows; protocol facts cited from ares-cli 2.4.0/ares-cli-rs; hardware-verified on the LG TV 2026-10-29 (install/update/launch/CDP, 105/105) | 1 | I-99, I-157 |
 | S-4 | Tizen without `sdb`/`tizen` CLI (§6.4) | settled | **go** for the Rust sdb client + fixture mock; hardware-verified on the Samsung TV 2026-10-29 (Samsung-issued profile, install/launch/CDP, 105/105) | 1 | I-93, I-157 |
@@ -450,12 +450,14 @@ on this host.
 
 **Phase 3 outcome (shipped; supersedes the plan above).** The implementation
 does not use `adb_client` or our SPAKE2 port: `libadb` 0.6.0 (MIT) provides
-TCP/TLS, the USB `nusb` backend and Android 11+ pairing (TLS 1.3 + SPAKE2 +
-PeerInfo) behind direct host APIs, with no adb server or adb binary. The
-`AdbTransport` uses it for USB/TCP/mDNS discovery, key auth, shell v2/exec,
-sync install, instrumentation streams, `tcp:` forwarding, logcat, screencap,
-`pm clear`/force-stop, `getprop` and `ip route`. First-run key creation works
-around a Windows path bug in libadb's store (I-122).
+TCP/TLS and Android 11+ pairing (TLS 1.3 + SPAKE2 + PeerInfo) behind direct
+host APIs, with no adb server or adb binary. The `AdbTransport` uses it for
+mDNS/TCP connect, key auth, shell v2/exec, sync install, instrumentation
+streams, `tcp:` forwarding, logcat, screencap, `pm clear`/force-stop, `getprop`
+and `ip route`. Android USB (`nusb`, `usb://`, `usb:SERIAL`) was removed
+completely on 2026-12-30 (I-265); TCP/wireless debugging is the only Android
+transport. First-run key creation works around a Windows path bug in libadb's
+store (I-122).
 
 Live on 2026-10-20, `PATH` reduced to `C:\Windows\System32;C:\Windows`:
 Realme RMX3997 Android 16 (`run 20261020-153947-986f`, 86/86 steps), TCL
@@ -464,10 +466,10 @@ managed-Chromium web run (`20261020-154341-d767`, 9/9). mDNS discovered both
 Android targets; a fresh key paired through the pairing-code dialog and then
 passed `device check`; the wizard drove the same pairing flow from a fresh
 home and wrote `wizard_pair_phone`. Shell v2, getprop, `ip route` and a
-PNG-validated screencap were exercised live. The USB data path is implemented
-but not hardware-verified (no ADB interface was exposed by USB here; gap 15);
-host logcat is skipped over USB and forward+instrumentation is refused with
-explicit guidance. Decision I-121, key-store I-122.
+PNG-validated screencap were exercised live. The USB data path was implemented
+but never hardware-verified before it was removed on 2026-12-30 (I-265); Android
+USB is no longer supported (TCP/wireless debugging only). Decision I-121,
+key-store I-122.
 
 
 ## S-3 · webOS without `ares-*`
@@ -567,13 +569,13 @@ required path for a run. Each probe capability records its chosen rung here.
 | Web, webOS, Tizen DOM/media/EME collection | 1 | Connector CDP helpers plus the EME hook; AVPlay is used on Tizen only. Chromium is either the existing browser or the managed rung-3 browser, but the collector itself is in-process. | Fixture/replay verified on local Chromium; real-TV CDP and the `Player` probe are hardware-verified on LG/Tizen (2026-10-29). Deeper web probes remain fixture-only. |
 | Web in-app hook | 1 | `sdk/web/impresario-hook.js` sets a versioned `window.__impresarioHook.snapshot`; the connector reads it as AUTHORITATIVE. Nothing is downloaded and playback is not altered. | Fixture `fixtures/web/hook.html`; connector evidence path is unit/fixture-covered. |
 | Web screenshot-region coverage | 1 | Native PNG decode in the connector (no image tool, no shell). | Fixture verified with local PNG/WebM. |
-| Android showing / player / DRM collection | 1 | In-process Kotlin agent: accessibility tree, screenshot pixels, MediaSession state for the target package, and `dumpsys media.drm` only when it names that package. `dumpsys` text is read through the native ADB shell as a degraded structured-channel substitute, feature-detected and reported as such; no host `adb` process. AudioManager is not used because it is system-wide. | JVM probe tests cover collection and verdict mapping; the new probe path has not run on a phone/TV and is hardware-gated (`HD-5`). |
+| Android showing / player / DRM collection | 1 | In-process Kotlin agent: accessibility tree, screenshot pixels, MediaSession state for the target package, and hookless SYSTEM channels tied to the target pid/package: `dumpsys audio` players, `media.resource_manager` codecs/DRM sessions, SurfaceFlinger layers with the video layer's changing buffer handle/slot, plus conservative `dumpsys media.drm`. `dumpsys` text is read through the native ADB shell as a system signal; no host `adb` process. | JVM probe/parser tests cover collection and verdict mapping; hookless channels were added for production STC TV validation and results are recorded in `docs/STATUS.md`; Android USB was removed (I-265). |
 | Android screenshot-region coverage | 1 | `BitmapFactory` decode inside the instrumentation process (rung 1, no helper binary). | JVM/fake tests cover the evidence plumbing; pixel path is device-gated. |
-| Android in-app hook | 2 | Debug-only `:impresario-hook` library is linked by the app owner, requires `start(context)`, and logs `IMPRESARIO_HOOK <json>` with its package; the driver reads it with shell identity and rejects a foreign package. No download or host tool. | Stub app compiles and reports every 250 ms; on-device logcat read is hardware-gated (`HD-5`). |
+| Android in-app hook | 2 | Debug-only `:impresario-hook` library is linked by the app owner, requires `start(context)`, and logs `IMPRESARIO_HOOK <json>` with its package; the driver reads it with shell identity and rejects a foreign package. No download or host tool. | Stub app compiles and reports every 250 ms; hardware-exercised in the 2026-11-16 phone/TV probe runs and remains authoritative over hookless channels (I-266). |
 | iOS/tvOS accessibility and screenshot collection | 1/2 | XCUITest accessibility tree, hit testing and `XCUIScreen` screenshots in the signed XCTest runner (embedded payload = rung 2). | `ProbeCollector` tests pass on WSL; the tvOS Xcode target compiles unsigned in CI, and the signed runner/XCUITest path passed the 105-step play and 2026-11-04 media runs; the iPhone ran the inspector and the full 107-step suite over Wi-Fi on 2026-11-15. Deeper media-probe properties remain tvOS-only (`HD-1`). |
-| iOS/tvOS player/DRM and optional hook | 1/2 | `ImpresarioHook` Swift product POSTs a snapshot to the runner on `127.0.0.1:47831`; without it AVPlayer/FairPlay facts stay UNVERIFIABLE. The hook ships as source and is linked by the app owner. | `ProbeCollector` tests cover the mapping; the loopback hook and player position/resolution ran on tvOS on 2026-11-04. Decoder/FairPlay evidence is still unavailable, and the hook has not run on iOS hardware (`HD-1`). |
+| iOS/tvOS player/DRM and optional hook | 1/2 | `ImpresarioHook` Swift product POSTs a snapshot to the runner on `127.0.0.1:47831`; the hook stays AUTHORITATIVE. Hookless channels (`AVAudioSession`, accessibility player controls/time labels, screenshot black fraction) produce SYSTEM/HEURISTIC evidence, and protected-surface inference requires black region >=85% + UI playing + active audio (never black alone). | `ProbeCollector`/`NowPlayingUIHeuristics` tests cover mapping and gating; the 2026-11-04 tvOS hook run passed; hookless validation on production STC TV is recorded in `docs/STATUS.md`. License/key/security/hdcp still need the hook; no iOS-device pass for hookless probes (mobile validation deferred). |
 | iOS/tvOS host-assisted DVT, syslog and pcapd metadata | 3 (not implemented) | The `idevice` DVT/pcapd path was evaluated (S-2) but no host-assisted collector is shipped; `doctor` does not invoke it. Apple playback evidence uses the hook instead. | Explicitly unverified/deferred; no claim of implementation. |
-| iOS/tvOS protected-surface inference | 1 | Design: XCTest screenshot + hook/decoder corroboration; never a standalone verdict. | Not a shipped verdict path; protected frames are not captured. |
+| iOS/tvOS protected-surface inference | 1 | Hookless XCTest screenshot luminance (`blackFraction`), accessibility player controls (`NowPlayingUIHeuristics`) and `AVAudioSession` activity; gated inference requires a >=85% black region, UI playing and active system audio, three independent sources; never black alone, never a hook override. | Shipped in `ProbeCollector` (I-266) with unit tests; validation on production STC TV recorded in `docs/STATUS.md`; a visible picture or inactive audio never proves DRM disabled. |
 | Resident runner and OS autostart | 1 | Own per-user process using OS logon integration; tray icon is optional and best-effort (D-42). | Windows live tests planned in the resident phase; other OSes replay/runbook. |
 | Signing (Android, Apple, Tizen, webOS packaging) | 1/2 | Pure-Rust signing/packaging with embedded provider assets where required; no `openssl`, `apksigner`, `tar`, `ar` or `gzip` process. | Phase 6 fixtures green; Tizen/LG signing/install/launch hardware-verified 2026-10-29 (HD-3/HD-4/HD-7 closed). |
 | Apple `.p12` re-sign and Tizen profiles | 1 | `apple-codesign` as an unmodified crate (MPL-2.0), native PKCS#12/XML-DSig code, and native Samsung browser-assisted profile creation (discovery, callback, CSRs, certificates). | Local `.p12` sign verified; native Samsung profile creation and TV install verified 2026-10-29. |

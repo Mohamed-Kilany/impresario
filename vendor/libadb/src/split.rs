@@ -9,7 +9,7 @@
 //! [`Writer::write_channel`] or [`Writer::close_channel`].
 //!
 //! Available under the `split` feature (implied by every runtime
-//! feature: `tokio`, `smol`, `nusb`, `rusb`). Pulls `std` into the
+//! feature: `tokio`, `smol`, `rusb`). Pulls `std` into the
 //! build for its sync primitives; a pure `no_std` variant would need a
 //! no_std Mutex implementation and is not yet provided.
 //!

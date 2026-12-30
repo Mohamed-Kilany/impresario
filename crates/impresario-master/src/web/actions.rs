@@ -802,7 +802,7 @@ const ACTIONS: &[ActionDef] = &[
     },
     ActionDef {
         name: "device_discover",
-        description: "Discover Android devices over USB and wireless debugging (native ADB, no adb binary).",
+        description: "Discover Android wireless-debugging services over mDNS (native ADB, no adb binary).",
         params: &[param(
             "timeout",
             "integer",

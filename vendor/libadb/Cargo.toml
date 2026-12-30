@@ -27,7 +27,6 @@ repository = "https://github.com/tarigo/libadb"
 [package.metadata.docs.rs]
 features = [
     "tokio",
-    "usb",
     "host-keys",
     "tls",
     "pairing",
@@ -45,10 +44,6 @@ keys = [
     "dep:base64ct",
     "dep:zeroize",
     "dep:chacha20",
-]
-nusb = [
-    "split",
-    "dep:nusb",
 ]
 pairing = [
     "tls",
@@ -89,8 +84,6 @@ tokio = [
     "dep:embedded-io-adapters",
     "embedded-io-adapters/tokio-1",
 ]
-usb = ["nusb"]
-
 [lib]
 name = "libadb"
 crate-type = ["rlib"]
@@ -168,10 +161,6 @@ default-features = false
 
 [dependencies.log]
 version = "0.4"
-
-[dependencies.nusb]
-version = "0.1"
-optional = true
 
 [dependencies.rsa]
 version = "=0.10.0"

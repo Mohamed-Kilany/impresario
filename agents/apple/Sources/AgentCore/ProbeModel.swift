@@ -82,6 +82,8 @@ public enum ProbeEvidenceSourceSpec: String, Sendable, Equatable {
     case screenshotRegion = "screenshot_region"
     case mediaSession = "media_session"
     case mediaDrm = "media_drm"
+    case audioSession = "audio_session"
+    case nowPlayingUi = "now_playing_ui"
     case inAppHook = "app_hook"
 }
 
@@ -243,5 +245,59 @@ public struct DrmSnapshot: Sendable, Equatable, Codable {
         self.keyStatus = keyStatus
         self.securityLevel = securityLevel
         self.hdcp = hdcp
+    }
+}
+
+/// System audio activity observed in the runner process through the public
+/// `AVAudioSession` API. `otherAudioPlaying` reports that another app (the
+/// target while the runner stays silent) is producing audio; muted playback
+/// produces no audio, so `false` is never proof of pause on its own.
+public struct AudioSessionSnapshot: Sendable, Equatable {
+    public let otherAudioPlaying: Bool
+    public let secondaryAudioShouldBeSilencedHint: Bool?
+
+    public init(otherAudioPlaying: Bool, secondaryAudioShouldBeSilencedHint: Bool? = nil) {
+        self.otherAudioPlaying = otherAudioPlaying
+        self.secondaryAudioShouldBeSilencedHint = secondaryAudioShouldBeSilencedHint
+    }
+}
+
+/// Accessibility-derived player controls and time labels (HEURISTIC).
+/// `suggestedState` is `Playing` when a Pause control is exposed, `Paused`
+/// when a Play/Resume control is exposed, and `nil` when no state can be read.
+public struct NowPlayingUISnapshot: Sendable, Equatable {
+    public let hasControls: Bool
+    public let suggestedState: String?
+    public let elapsedSeconds: Double?
+    public let durationSeconds: Double?
+    public let playPauseLabel: String?
+
+    public init(
+        hasControls: Bool,
+        suggestedState: String? = nil,
+        elapsedSeconds: Double? = nil,
+        durationSeconds: Double? = nil,
+        playPauseLabel: String? = nil
+    ) {
+        self.hasControls = hasControls
+        self.suggestedState = suggestedState
+        self.elapsedSeconds = elapsedSeconds
+        self.durationSeconds = durationSeconds
+        self.playPauseLabel = playPauseLabel
+    }
+}
+
+/// Screenshot region luminance analysis. `blackFraction` is the share of
+/// opaque sampled pixels at or below the near-black threshold; it is never a
+/// DRM verdict by itself.
+public struct RegionLuminance: Sendable, Equatable {
+    public let coverage: Double
+    public let blackFraction: Double
+    public let meanLuminance: Double
+
+    public init(coverage: Double, blackFraction: Double, meanLuminance: Double) {
+        self.coverage = coverage
+        self.blackFraction = blackFraction
+        self.meanLuminance = meanLuminance
     }
 }
