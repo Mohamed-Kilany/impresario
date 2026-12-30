@@ -215,8 +215,11 @@ observation: retries are deliberately not applied.
 
 The same operation is the MCP tool `impresario_probe_inspect`; its
 `evidence.json` bundle is readable through `impresario_artifact_get` as an
-`evidence` artifact. Live command coverage is mock-driven; physical-device runs
-of the new command are still pending (see `docs/PROBES.md`).
+`evidence` artifact. Live command coverage is mock-driven; on 2026-12-30 the
+command was physically run on production STC TV on `androidtv` for `player`
+(`state=Playing`) and `drm` (`drm.enabled=true`), while `appletv` used the same
+probe through `run` inside one session (see `docs/PROBES.md` and
+`docs/STATUS.md`).
 
 ## Jobs and the background supervisor
 

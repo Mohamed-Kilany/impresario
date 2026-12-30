@@ -341,9 +341,16 @@ run view shows the same redacted `probe`, `reason` and `observed.*` details unde
 a failed or unverifiable step. MCP runs inherit the same planner, probe commands
 and policy.
 
-The live command and MCP tool are covered by mock-agent CLI/MCP tests. Physical
-device runs of the new command are still pending; the existing LG/Tizen/Apple TV
-hardware evidence exercised the same probe commands through `run`.
+The live command and MCP tool are covered by mock-agent CLI/MCP tests. On
+2026-12-30 `impresario probe` was physically run on production STC TV on
+`androidtv` for `player` (`state=Playing`) and `drm` (`drm.enabled=true`),
+both corroborated from hookless SYSTEM evidence (CI artifacts at `067b150`,
+runs `20261230-082425-aa87` and `20261230-082441-1a50`). The `appletv`
+hookless validation used the same probe through `run` (trailer navigation and
+`key down` control wake in one session; clear-trailer `state=Playing`
+corroborated, protected-DRM positive inference blocked by the signed-out STC
+TV login); existing LG/Tizen/Apple TV hardware evidence also exercised the
+same probe commands through `run`.
 
 ## Fixtures
 

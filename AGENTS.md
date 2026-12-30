@@ -203,7 +203,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   source. Keep the embedded output CSP-safe (`script-src 'self'`), with no
   external assets, and keep the scene authoring path dialog-free.
 - Record every deliberate deviation as a new `I-nn` row in `docs/DECISIONS.md`
-  (current last id is I-262). Track open non-inspector work by ID in
+  (current last id is I-266). Track open non-inspector work by ID in
   `REMAINING-TASKS.md`; record all inspector design, status, backlog and
   evidence in `INSPECTOR.md`; update `docs/STATUS.md` with what was verified
   and where the evidence lives.
@@ -239,8 +239,47 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   claim device results until renewed. Never record login credentials, tokens or
   TV app passwords in the repo or docs.
 
-## Current state (last updated 2026-12-29)
+## Current state (last updated 2026-12-30)
 
+- **Android USB removed and hookless probes device-validated on production
+  STC TV (2026-12-30, branch `feat/android-usb-removal-hookless-probes`,
+  PR #169, I-265/I-266):** `5e2aa45` removes Android USB completely (no
+  `nusb`; TCP/wireless debugging only; `TransportKind::Usb` and
+  `DeviceConnection.serial` removed as I-265 schema break; Apple `impresario
+  apple pair-usb` unchanged), adds hookless player/DRM probes for `androidtv`
+  and `appletv`, and `067b150` updates `Cargo.lock` (`zbus` 5.19.2/6.10.0,
+  `zvariant` 5.15.2) for RUSTSEC-2026-0740/0741 so `Rust advisories (cargo
+  audit)` passes. CI at `067b150`: PR CI run `52708528280` passed all jobs
+  and `all checks`, Dependency review `52708528274` and Rust advisories
+  `52708528254` passed; manual CI run `52708535496` built the Windows and
+  Android artifacts; Apple Xcode run `52711494852` built unsigned products
+  imported as `tvos-067b150` (signing verify exit 0). Device validation used
+  only these CI artifacts, no local build: evidence
+  `target/device-setup/hookless-20261230/evidence/` (`SUMMARY.md`,
+  `00-sha256.txt`). On `androidtv` production STC TV
+  `com.intigral.jawwytv/.feature.player.PlayerActivity` `probe player`
+  `state=Playing` (run `20261230-082425-aa87`) and `probe drm`
+  `drm.enabled=true` (run `20261230-082441-1a50`) both passed corroborated
+  from hookless SYSTEM evidence (`audio_playback` + `surfaceflinger`;
+  `media_drm` + `media_codec` + `surfaceflinger`), no hook; the stub was
+  never targeted and the temporary agent/stub packages were uninstalled.
+  On `appletv` production STC TV `net.gadm.tv` (`tvos-067b150`),
+  `device check` exited 0, inspector attached 59 nodes rev 3, and guest
+  clear trailer `Play trailer` showed visible video; controls auto-hide and
+  `key down` wakes them. `run` run `20261230-085723-dfc1` passed
+  `state=Playing` corroborated (`audio_session` SYSTEM Playing +
+  `now_playing_ui` Playing heuristic + screenshot black fraction 0.5705) and
+  returned `drm.enabled=true` `unverifiable` on the visible picture (gating
+  negative; black fraction 0.2799, no evidence inferred). Apple TV STC TV is
+  signed out at login; guest content only offers trailer and `Watch Now`
+  prompts sign in/sign up, so the positive protected-DRM inference path
+  (black >=0.85 + UI Playing + active audio) was not device-exercised on
+  Apple TV (unit tests only; no credentials available; positive
+  `drm.enabled=true` hardware evidence is Android TV only). Android phone and
+  iOS hookless validation are deferred by decision as `T3-R11`. Docs updated
+  in `docs/STATUS.md` (2026-12-30 section), `DEVICES.md`, `PROBES.md`,
+  `SPIKES.md`, `CLI.md`, `REMAINING-TASKS.md` and this file; PR #169 awaits
+  required checks/merge.
 - **INS-R7 Android WebView bridge device-validated; Apple WKWebView
   detection/degradation only (2026-12-29, PR #166 merged as `be4f23a`, I-263):**
   PR #166 (code commit `89bfde3`, rebased on `master` `e87c7a0`) adds
@@ -1437,14 +1476,16 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   CI-artifact device pass is recorded above; the rest of RD-7 remains open. The
   Playwright suite landed in #81, the accessibility scan in #83, and the visual
   baselines in #85.
-- **Working tree:** `master` at `a4db739` (PR #167 merged T3-R9/HD-6 managed
-  Chromium validation on 2026-12-29; earlier PR #166 merged INS-R7 Android
-  WebView bridge as `be4f23a` and PR #165 recorded the 2026-12-29
-  Tizen/Apple tvOS/LG webOS/Android TV SEC-R4/R5 verification). PR #168
+- **Working tree:** branch `feat/android-usb-removal-hookless-probes` (PR #169
+  open against `master` at `a4db739`; commits `5e2aa45` code, `067b150`
+  Cargo.lock advisory fix and the 2026-12-30 evidence/docs commit), ignored
+  evidence under `target/device-setup/`; the only intentionally untracked
+  file remains `logos/impresario-big.png`. `master` at `a4db739` includes
+  PR #167 (T3-R9/HD-6 managed Chromium validation), PR #166 (INS-R7 Android
+  WebView bridge, `be4f23a`), PR #168 (Windows UTF-8 summary fix,
+  `a586884`) and the earlier SEC-R4/R5 device evidence. PR #168
   (`fix/t3-r9-windows-summary-utf8`, code commit `7f00cfd`) carries the Windows
-  UTF-8 summary fix and the five-platform evidence docs; ignored evidence under
-  `target/device-setup/`; the only intentionally untracked file remains
-  `logos/impresario-big.png`. The closed
+  UTF-8 summary fix and the five-platform evidence docs; the closed
   docs catch-up records #158/#159/#155/#156/#160 and closed #150/#153/#154.
   Earlier merges: the Playwright suite (#81 `c4e7cd1`), accessibility audit
   (#83 `5f17a29`), visual baselines (#85 `d0c9f92`), the inspector redesign
@@ -1496,14 +1537,21 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   gap), the 2026-12-28 iOS P0 merge/partial validation and dependency PRs
   (#158/#159/#155/#156/#160), and dependency merge evidence. The only
   intentionally untracked file remains `logos/impresario-big.png`.
-- **Open:** SEC-R4/SEC-R5 are merged (#162 `f2f9497`) and Tizen, Apple tvOS,
-  LG webOS and Android TV are device-validated (2026-12-29); residual
-  unverified sub-paths are Tizen SDB AUTH/fresh profile creation, Apple fresh
-  signing identity/fresh pairing CA (iOS not contacted), webOS `rpassword`
-  interactive prompt/fresh key fetch, Android phone/USB nusb ADB, and
-  post-PR-#168 Windows managed Chromium `SUMMARY.md` generation (the T3-R9
-  matrix itself passed on all five platforms), plus the inspector backlog
-  tracked in `INSPECTOR.md`
+- **Open:** PR #169 (`feat/android-usb-removal-hookless-probes`) is open
+  pending required checks/merge; `HD-5`/`T3-R8` are closed by Android USB
+  removal (I-265), production STC TV hookless player/DRM was validated on
+  `androidtv` (positive state and DRM) and `appletv` (clear-trailer state
+  positive; protected-DRM positive inference blocked by the signed-out STC TV
+  login and no credentials), and mobile Android phone/iOS hookless validation
+  is deferred as `T3-R11`. SEC-R4/SEC-R5 are merged (#162 `f2f9497`) and
+  Tizen, Apple tvOS, LG webOS and Android TV are device-validated
+  (2026-12-29); residual unverified sub-paths are Tizen SDB AUTH/fresh
+  profile creation, Apple fresh signing identity/fresh pairing CA (iOS not
+  contacted), webOS `rpassword` interactive prompt/fresh key fetch, Android
+  phone/iOS hookless validation, and post-PR-#168 Windows managed Chromium
+  `SUMMARY.md` generation (the T3-R9 matrix itself passed on all five
+  platforms), plus the Apple TV protected-DRM positive hookless inference
+  path, plus the inspector backlog tracked in `INSPECTOR.md`
   (INS-R11/R13; INS-R7 Android WebView bridge done and Apple WKWebView
   detection/degradation-only, merged as `be4f23a`; `RD-7` and `INS-R15`
   done; `INS-R1` closed 2026-12-23 by the iPhone Layer B QA-harness
@@ -1548,15 +1596,20 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   on STC TV Home. Renew the profile before `2027-12-27T11:15Z`. On 2026-12-29
   the post-`master-20261225` SEC-R4/R5 Tizen checks (signing, install, runtime
   and fresh host key) passed with CI run `52466999972` (see top).
-- **Next:** the post-`master-20261225` device verification plan is complete for
-  Tizen, Apple tvOS, LG webOS and Android TV with CI artifact `52466999972`
-  (`3e3a9d1`); residual sub-paths listed under Open remain unverified. INS-R7
-  is implemented and Android WebView device-validated (PR #166 merged as
-  `be4f23a`; Apple WKWebView degradation-only, I-263); T3-R9/HD-6 is validated
-  on all five platforms (I-264, CI run `52589408844`, PR #167 merged as
-  `a4db739`), and PR #168 (`fix/t3-r9-windows-summary-utf8`) carries the
-  Windows UTF-8 summary fix plus the evidence docs; a post-fix Windows matrix
-  run remains pending to verify `SUMMARY.md`. Finish the full non-DRM production
+- **Next:** land PR #169 (`feat/android-usb-removal-hookless-probes`; Android
+  USB removal I-265, hookless probes I-266, Cargo.lock advisory fix and the
+  2026-12-30 evidence/docs) after its required checks. Then validate Apple TV
+  protected-DRM positive inference on production STC TV when a signed-in
+  session is available (currently signed out; guest content only plays a
+  clear trailer and `Watch Now` prompts sign in/sign up, with no credentials
+  available). Android phone/iOS hookless validation remains deferred as
+  `T3-R11`. Post-PR-#168 Windows managed-Chromium `SUMMARY.md` generation
+  still needs a matrix run. The post-`master-20261225` device verification
+  plan is complete for Tizen, Apple tvOS, LG webOS and Android TV with CI
+  artifact `52466999972` (`3e3a9d1`); residual sub-paths listed under Open
+  remain unverified. INS-R7 is merged (#166 `be4f23a`, I-263); T3-R9/HD-6 is
+  validated on all five platforms (I-264, CI run `52589408844`, #167
+  `a4db739`), and PR #168 (`a586884`) merged the Windows UTF-8 summary fix. Finish the full non-DRM production
   `stc tv` iOS validation
   when the device/network is available (timeout auto-detach/reattach,
   handshake-timeout reattach and numeric-keypad `type`); PR #158 is merged and

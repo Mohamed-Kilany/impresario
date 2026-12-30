@@ -1162,7 +1162,10 @@ with play/pause/seek and D-pad focus. Build and install all three APKs as in
 codecs/DRM sessions for the target pid, and SurfaceFlinger package layers with
 the video layer's changing buffer handle/slot) are SYSTEM evidence and can corroborate
 state or protected playback; the app hook remains AUTHORITATIVE. A missing or inactive
-system signal never proves DRM disabled.
+system signal never proves DRM disabled. On 2026-12-30 production STC TV
+`com.intigral.jawwytv` on `androidtv` validated `state=Playing` and
+`drm.enabled=true` through these hookless channels (runs
+`20261230-082425-aa87`/`20261230-082441-1a50`); the stub was not the target.
 
 Enable the debug-only SDK by depending on `:impresario-hook`, calling
 `ImpresarioHook.start(context)` once (the stub does it in `MediaActivity`) and
@@ -1838,9 +1841,13 @@ backend were removed, `AdbTarget` is TCP-only, and the wizard/discovery/doctor
 and web discovery surfaces are mDNS/TCP only. There is no Android USB runbook
 to run; use wireless debugging (`HOST:PORT`) and the TCP runbooks 2.2/2.5 above.
 Apple `impresario apple pair-usb` (3.3 above) is a separate Apple pairing flow
-and remains supported. Hookless player/DRM probes (I-266) are validated on
-production STC TV on `androidtv` and `appletv`; Android phone and iOS
-validation is deferred by decision until those devices are available.
+and remains supported. Hookless player/DRM probes (I-266) were validated on
+production STC TV: `androidtv` corroborated `state=Playing` and
+`drm.enabled=true` from hookless SYSTEM sources; `appletv` corroborated
+clear-trailer `state=Playing` while DRM stayed unverifiable on the visible
+picture, and protected-DRM positive inference awaits a logged-in STC TV
+session. Android phone and iOS validation is deferred by decision until those
+devices are available.
 
 ### 4.2 Managed Chromium validation matrix (HD-6, validated 2026-12-29)
 

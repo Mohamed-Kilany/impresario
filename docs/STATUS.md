@@ -1,7 +1,7 @@
 ﻿# Status
 
 Current development status and dated verification records. Last updated
-2026-12-29.
+2026-12-30.
 
 `AGENTS.md` "Current state"/"Next" is the short operational summary;
 `INSPECTOR.md` is the Element Inspector single source of truth;
@@ -13,8 +13,25 @@ took place; CI is the only authoritative Rust build/test gate, and device
 validation uses downloaded CI artifacts, never local builds. Unverifiable or
 unrun checks stay `unverifiable`/not claimed.
 
-## Current gaps at a glance (2026-12-29)
+## Current gaps at a glance (2026-12-30)
 
+- **Android USB removal and hookless probes (2026-12-30, PR #169,
+  I-265/I-266):** Android USB (`nusb`, native ADB USB transport, `usb://`
+  and serial targets, USB discovery/wizard/doctor/web surfaces) is removed
+  completely, closing `HD-5`/`T3-R8` by removal; Android is TCP/wireless
+  only and Apple `impresario apple pair-usb` is unchanged. Android phone and
+  iOS hookless validation is deferred as `T3-R11` by user decision.
+  Hookless player/DRM probes were validated on production STC TV with CI
+  artifacts at `067b150`: `androidtv` `probe player` state=Playing (run
+  `20261230-082425-aa87`) and `probe drm` `drm.enabled=true` (run
+  `20261230-082441-1a50`) were corroborated from hookless SYSTEM
+  sources; `appletv` clear trailer state=Playing was corroborated (run
+  `20261230-085723-dfc1`), while DRM gating correctly stayed unverifiable on
+  the visible picture. Apple TV protected-DRM positive inference remains
+  blocked by the signed-out STC TV login (no credentials). PR CI
+  `52708528280`, manual CI `52708535496` and Apple Xcode `52711494852`
+  passed at `067b150`; PR #169 is open pending docs/merge. Details, run IDs,
+  hashes and evidence are in the 2026-12-30 section below.
 - **Apple:** the Apple ID session and tvOS/iOS signing profiles were renewed
   on 2026-12-21 with the PR #130 CI artifact (`bb3ad63`, run `50795379823`):
   the interactive login completed 2FA (SMS refused, trusted-device code
@@ -129,11 +146,12 @@ unrun checks stay `unverifiable`/not claimed.
   `RD-7` and `INS-R15` are done, see `INSPECTOR.md` §7-§8.
 - **Other deferred/open items:** `T2-R4` (clean-VM), `T3-R3` (iOS local-network
   prompt), `T3-R5` (FairPlay/DRM asset), `T3-R6` (streaming journey),
-  `T3-R7` (four-device matrix), `T3-R8` (Android USB), `T3-R10` (paid-team API
-  key), `HD-2`/`HD-5`/`HD-8`, and local `ai/` stack device evidence
-  `AI-D1`..`AI-D6`. `T3-R9`/`HD-6` was validated by five-platform CI matrix
-  run `52589408844` (section below); only post-PR-#168 Windows `SUMMARY.md`
-  generation awaits a future matrix run.
+  `T3-R7` (four-device matrix), `T3-R10` (paid-team API key), `T3-R11`
+  (mobile Android phone/iOS hookless validation, deferred by decision),
+  `HD-2`/`HD-8` (`HD-5` closed by removal, I-265), and local `ai/` stack
+  device evidence `AI-D1`..`AI-D6`. `T3-R9`/`HD-6` was validated by
+  five-platform CI matrix run `52589408844` (section below); only
+  post-PR-#168 Windows `SUMMARY.md` generation awaits a future matrix run.
 - **Security / post-release device validation:** `SEC-R4` (rsa 0.9.10 /
   Dependabot #31) and `SEC-R5` (curve25519-dalek 4.1.3) are merged on `master`
   (#162 `f2f9497`, I-262) together with #163 (`3e3a9d1`, russh 0.67.1) and
@@ -171,6 +189,112 @@ unrun checks stay `unverifiable`/not claimed.
   and full editor npm audit run in CI.
 - **Tooling:** the `cargo-fuzz` target needs nightly/`cargo-fuzz` and is
   shipped unverified; the stable proptest never-panics suite runs in CI.
+
+## Android USB removal and hookless player/DRM probe validation (2026-12-30, PR #169, I-265/I-266)
+
+PR #169 (`feat/android-usb-removal-hookless-probes`, code commit `5e2aa45`
+plus Cargo.lock advisory fix `067b150`) removes Android USB completely
+(I-265) and adds hookless player/DRM probes for `androidtv` and `appletv`
+(I-266). The lockfile fix moves `zbus` 5.19.2/6.10.0 and `zvariant` 5.15.2 to
+resolve `RUSTSEC-2026-0740`/`RUSTSEC-2026-0741`; `Rust advisories (cargo
+audit)` passes on the unchanged dependency graph.
+
+- **CI gates at `067b150`:** PR CI run `52708528280` passed all jobs and
+  `all checks` (rustfmt, clippy, cargo test, Windows/macOS platform checks,
+  editor, inspector UI, Flutter, Android JVM/APKs, Apple SwiftPM, proto,
+  actionlint), plus Dependency review `52708528274` and Rust advisories
+  `52708528254`. The PR Apple Xcode run `52708528258` generated the wire
+  sources but its macOS build job was cancelled while queued; manual
+  `workflow_dispatch` Apple Xcode run `52711494852` passed (Swift wire
+  generation and unsigned tvOS/iOS build). Manual CI run `52708535496`
+  (`workflow_dispatch`, `build_windows_artifact=true`) passed and supplied
+  the Windows CLI/connector and Android APKs used below.
+- **Artifacts (same commit, hashes in the ignored evidence
+  `target/device-setup/hookless-20261230/evidence/00-sha256.txt`):**
+  `impresario-windows-x64` artifact digest
+  `sha256:047cfb7b3301eedb7541e7ee63b698e9c8298f581d9a770ee103c42b84846658`;
+  `impresario.exe` SHA256
+  `352D28BAE9C0769D72B26469F30151E988115C5C64D04DE4AF1198D3F949D748`,
+  `impresario-connector.exe` SHA256
+  `76665ECE8EF90AC35CFE6ED1D92B3C8DBA0EE0355F9B0A1960A886E121C171A8`;
+  Android agent artifact digest
+  `sha256:4a648db711c5295a9ac1adad511531a210d67302f97093ee5032c3d9a451c96c`
+  with `agent-debug.apk` SHA256
+  `FE60827983714B21955799C5967E88E413B62C2E8428DD020F2BE0DFA6736812`,
+  `agent-instrumentation-debug.apk` SHA256
+  `E6860502625EA55802E185D8109698DCC74B76F6ACCF87A8D8704DF94D04B341`,
+  `agent-target-stub-debug.apk` SHA256
+  `F3D95B4993D1A6DA8B7F78B701307FA557819612CD00617FD063BDDE33632CAD`;
+  Apple Xcode artifact `impresario-apple-unsigned` digest
+  `sha256:7289feec6f3348c799e775b54e05df91a738b56f47d9a507a6b949f82edd1ee8`,
+  imported as `tvos-067b150` and verified with
+  `apple signing verify --name default --products tvos-067b150 --with-stub`
+  (exit 0). No local Rust build or test binary was used.
+- **Android USB removal (I-265, closes HD-5/T3-R8 by removal):** `nusb` and
+  the native ADB USB backend/feature/module are deleted; `AdbTarget` accepts
+  only `HOST:PORT`/`tcp://` and rejects `usb://`/serials; USB discovery,
+  wizard, doctor, web table and USB logcat/forward branches are removed;
+  `TransportKind::Usb` and `DeviceConnection.serial` are removed as the
+  deliberate schema break recorded in I-265. Apple `impresario apple pair-usb`
+  and Apple pairing are untouched. Android phone/iOS hookless validation is
+  deliberately deferred as `T3-R11`, not dropped.
+- **Android TV production STC TV validation (`androidtv`, `G03_4K_GB`,
+  Android 11, 1920x1080 @2x, `192.168.93.22` TCP ADB):** target was the
+  installed production `stc tv` package `com.intigral.jawwytv` at
+  `com.intigral.jawwytv.feature.player.PlayerActivity` (branded `stc tv`,
+  `JawwyApplication`); the Impresario stub was never targeted, launched or
+  probed. `device check --refresh --plain` and `device check --plain` exited 0.
+  `probe player --device androidtv --app stc-tv --selector
+  "id:com.intigral.jawwytv:id/fl_player_container" --claim "state=Playing"
+  --json` exited 0 (run `20261230-082425-aa87`): verdict pass, confidence
+  `corroborated`, evidence `audio_playback`/`media_state` = `Playing` and
+  `surfaceflinger`/`frame_advancing` = `Playing` (both SYSTEM; no hook).
+  `probe drm` with claim `drm.enabled=true` exited 0 (run
+  `20261230-082441-1a50`): verdict pass, confidence `corroborated`, evidence
+  `media_drm`/`drm_session` = true, `media_codec`/`secure_codec` = true and
+  `surfaceflinger`/`protected_surface` = true (all SYSTEM; no hook). The
+  temporary `com.impresario.agent`, `com.impresario.agent.test` and
+  `com.impresario.stub` packages were uninstalled with `adb shell pm
+  uninstall`; final focus remained the production `PlayerActivity` with
+  active production audio. Evidence:
+  `target/device-setup/hookless-20261230/evidence/android/` (outputs and
+  report/evidence JSON copies for both runs).
+- **Apple TV production STC TV validation (`appletv`, `AppleTV6,2`,
+  tvOS 26.6.1 `23L781`, 1920x1080, `192.168.93.19`, production `net.gadm.tv`):**
+  `device check appletv --plain` exited 0 with products `tvos-067b150`.
+  Inspector attach reached production `stc-tv` (59 nodes rev 3, layer a; no
+  login-screen snapshot/screenshot was saved). Guest `Explore` -> `Spies In
+  Disguise` detail -> `Play trailer` played a visible clear trailer with
+  controls (`Pause`, `00:00:36`/`00:01:25`, progress slider); controls
+  auto-hid and `key down` woke them while playback advanced
+  (`00:00:14` -> `00:00:22`). A DSL run with `app_reset: never` navigated to
+  the trailer inside the same runner session, waited for controls to hide,
+  woke them with `key down`, then probed:
+  `run --play plays/probe-tvos.play --device appletv --unverifiable warn
+  --plain` exited 0 (run `20261230-085723-dfc1`, 42.9 s; `TrailerPlaying`
+  passed 15.1 s, `TrailerDrmGating` unverifiable). `state=Playing` was
+  `pass`/`corroborated` from `audio_session`/`audio_active` = `Playing`
+  (SYSTEM), `now_playing_ui`/`player_controls` = `Playing` (HEURISTIC) and
+  `screenshot_region`/`region_black_fraction` = 0.5705 (HEURISTIC), with no
+  hook. `drm.enabled=true` on the visible clear trailer was `unverifiable`
+  (confidence `none`; only `region_black_fraction` = 0.2799 heuristic, so
+  the gated protected-surface inference did not fire and no DRM evidence was
+  fabricated). An earlier harness attempt `20261230-085530-aff8` started on
+  the Details screen instead of the player and correctly returned
+  `state=Playing` fail with `Paused` audio/UI evidence; it is retained under
+  the evidence directory as the negative control. **Blocker:** production STC
+  TV on Apple TV was signed out at the login screen; guest content only
+  offers `Play trailer`, the content play button says `Subscribe now`, and
+  `Watch Now` prompts to sign in/sign up. No credentials were available, so
+  authenticated protected playback and the positive protected-surface
+  inference path on Apple TV were not device-exercised (unit tests only);
+  positive `drm.enabled=true` hardware evidence is Android TV only.
+  Android phone and iOS/iPhone validation were not attempted (`T3-R11`).
+  Evidence:
+  `target/device-setup/hookless-20261230/evidence/apple/` (inspector status,
+  screenshots, run output, report copies). Summary + hashes:
+  `target/device-setup/hookless-20261230/evidence/SUMMARY.md` and
+  `00-sha256.txt` (ignored).
 
 ## T3-R9/HD-6 managed Chromium five-platform validation (2026-12-29)
 
@@ -3834,7 +3958,7 @@ with decoder/DRM honestly unverifiable.
 | HD-2 | Apple D-19, signing and account | `impresario-apple-device` owns pairing verification, RSD tunnels, DDI, signing, AFC/InstallationProxy and direct-RSD XCUITest. Development provisioning is now pure Rust too: the primary free-team route is `impresario account login` (trusted-device, SMS, or legacy `hsa` 4-digit SMS) feeding `impresario apple signing provision`; paid teams may instead use an optional App Store Connect Team API key. Provisioning registers the device/App IDs, creates/reuses the RSA identity, downloads and validates profiles, and installs the signing set (I-153). App-specific passwords cannot authenticate the developer portal, so the unattended route is an API key, not an app password. Live free-team Apple ID login/2FA, `updateDevice` and short-id provisioning are verified (2026-10-28; short-id profiles expire 2026-11-04); the optional paid-team API-key path remains unexercised. Pure-Rust pairing creation is now hardware-verified on the Apple TV (2026-10-28: the manual-pairing client performs the RPPairing handshake and pair-verify attempt before pair-setup, and the TV displayed `impresario`); the P0 pair record itself came from pymobiledevice3. On 2026-11-15 `impresario apple pair-usb` created an iPhone record from scratch in pure Rust (`iPhone13,2`, iOS 18.7.8 build 22H352, fresh key `7163a184…`), and `device check iphone` plus the Wi-Fi inspector and the 107-step suite then passed with the cable unplugged (I-199). DDI personalization/download is still user-supplied. No plaintext Apple ID password or API private key is stored by Impresario. | Exercise the paid-team API-key path; DDI personalization/download remains user-supplied |
 | HD-3 | webOS TV transport and install | **Closed 2026-10-29.** The full native SSH/SFTP/luna transport, deterministic IPK packaging and install/launch/forward path ran on the LG TV at `192.168.93.116` (SSH 9922, key server 9991). The Developer Mode passphrase is now saved per device name in the OS credential store (`impresario device passphrase <name>`); the 2026-10-29 run used the session-only `IMPRESARIO_WEBOS_PASSPHRASE` override. This TV rejects SFTP writes, so the SSH `cat > /media/developer/temp/...` fallback is the live upload path. `com.impresario.stub` 1.0.1 -> 1.0.2 passed 105/105 steps (`20261029-065359-d11c`, 26.5 s) and 1.0.2 -> 1.0.3 passed 105/105 (`20261029-082618-7cc3`, 27.1 s), including install verification, launch, SSH-forwarded CDP and the `Player => Video Playing` probe. The earlier 2026-10-21 four-device run used the connector/web path, not this native transport. | Closed; runbook `docs/DEVICES.md` §1.3 retained for re-verification |
 | HD-4 | Tizen TV transport, install and signing | **Closed 2026-10-29.** The native SDB transport, version-gated re-signing, verified app-list install and forwarding are implemented and replay-tested. On 2026-10-25 the Samsung TV completed `device check` over SDB: the handshake finished without an AUTH challenge, then capabilities, DUID `P7CIFS3MU3C26`, 864 apps, Tizen 9.0, staging `/home/owner/share/tmp/sdk_tools`, and the signing-required warning. A self-signed profile reached certificate validation and was rejected with `[118, -12] Invalid certificate chain with certificate in signature`. On 2026-10-29 the native `impresario sign tizen profile create` flow obtained a Samsung-issued author/distributor profile for DUID `P7CIFS3MU3C26` through the browser login (no Tizen Studio); the TV installed and launched package `impresario` / app `impresario.stub` and passed 105/105 steps (`20261029-082529-96bd`, 30.8 s), including `0 debug`, forwarded CDP and the `Player => Video Playing` probe. Tizen package IDs are limited to 10 characters; longer IDs fail with `[118, -4] Load archive info fail`. | Closed; runbook `docs/DEVICES.md` §1.4 retained for re-verification |
-| HD-5 | Android USB data and playback probes | The native `libadb`/nusb path is implemented, but this host exposed no ADB USB interface; all live phone/TV runs used TCP. Windows WinUSB setup and the USB session limits need a hardware pass (gap 15). The Android media stub, hook and playback probes now pass on the phone and TV (2026-11-16); USB itself remains unexercised, and exact decoder/DRM facts remain vendor-dependent. | Phase 6/7 hardware window; runbook `docs/DEVICES.md` §4.1 |
+| HD-5 | Android USB data and playback probes | **Removed 2026-12-30 (I-265).** Android USB (`nusb`, native ADB USB transport, `usb://` and serial targets, discovery/wizard/doctor/web USB surfaces) was removed completely rather than hardware-tested; Android devices use TCP/wireless debugging only, while Apple `impresario apple pair-usb` remains. Hookless player/DRM probes (I-266) were validated on production STC TV on `androidtv` (`state=Playing` and `drm.enabled=true` corroborated) and `appletv` (clear-trailer `state=Playing` corroborated; protected-DRM positive inference blocked by the signed-out login); mobile Android phone/iOS validation is deferred as `T3-R11`. | Closed by removal 2026-12-30 (I-265) |
 | HD-6 | Managed Chromium outside Windows x64 | **Validated 2026-12-29 (I-264).** Five archives are pinned with version, size and SHA-256. T3-R9 adds the `launch:headless` local web endpoint, safe internal-symlink extraction on Unix, `scripts/validate-managed-chromium.sh` and the manual five-platform CI matrix; run `52589408844` at `7d2e71d` passed all five jobs (`linux64`, `linux-arm64`, `mac-arm64`, `mac-x64`, `win64`) with 16/16 checks each covering download, extraction, headless launch, smoke/media/hook/missing probes, removal and post-remove no-download behavior. The `win64` artifact lacked `SUMMARY.md` because of the pre-fix Python Unicode encoding bug; PR #168 (`7f00cfd`) fixes it and a post-fix Windows matrix summary run is pending. | Closed; runbook `docs/DEVICES.md` §4.2 retained for re-verification |
 | HD-7 | Real-TV CDP and web launch | **Closed 2026-10-29.** The connector is verified against headless Chrome. On both TVs the native transport launched the app, forwarded the inspector port, and handed the connector a working WebSocket: LG through SSH `direct-tcpip`, Tizen through `0 debug` plus an SDB `tcp:` forward. The shared 105-step play passed on both (`20261029-082618-7cc3`, 27.1 s; `20261029-082529-96bd`, 30.8 s), including D-pad keys, text entry, screenshots and the `Player => Video Playing` probe. The Tizen forward now retries transient sdbd handshake drops. | Closed; runbooks §1.3/§1.4 retained for re-verification |
 | HD-8 | Fresh re-run of the Phase 4 device matrix | The four-device run `20261021-080459-ec51` and LG-only run `20261021-080418-843e` passed on 2026-10-21 and remain the acceptance evidence. LG and Tizen TVs are now individually hardware-verified through the native transports: LG 105/105 (`20261029-082618-7cc3`), Tizen 105/105 (`20261029-082529-96bd`), both including the `Player => Video Playing` probe. The Apple TV has a working agent path (I-150/I-152) and its full short-id 105-step stub play passed (`20261028-110828-b477`). No single run has yet exercised all four device classes together with the native transports and media probes; that fresh matrix remains the open item. | Phase 6/7 regression window after Phase 7; runbook `docs/DEVICES.md` §4.3 |
