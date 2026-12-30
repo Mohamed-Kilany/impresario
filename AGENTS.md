@@ -278,8 +278,15 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   `drm.enabled=true` hardware evidence is Android TV only). Android phone and
   iOS hookless validation are deferred by decision as `T3-R11`. Docs updated
   in `docs/STATUS.md` (2026-12-30 section), `DEVICES.md`, `PROBES.md`,
-  `SPIKES.md`, `CLI.md`, `REMAINING-TASKS.md` and this file; PR #169 awaits
-  required checks/merge.
+  `SPIKES.md`, `CLI.md`, `REMAINING-TASKS.md` and this file. PR #169 merged
+  as `5aacd23` on 2026-12-30 after PR CI `52767527489` at `43459d8` passed all
+  jobs/`all checks`; master CodeQL `52769678701` and Apple Xcode `52769678778`
+  passed at `5aacd23`. Dependabot alert #37 (`minimatch` 11.0.13 dev
+  transitive, `GHSA-p9q2-3w37-w9wr`/`CVE-2026-162207`, patched 11.0.25) was
+  fixed by PR #170 merging `minimatch` 11.0.31 as `a4024fb`; alert state is
+  `fixed` (2026-12-30T14:56:25Z), zero open Dependabot alerts. Master CI
+  `52774960447` at `a4024fb` passed all jobs and `all checks` (including
+  `platform check (macos-15)` and the editor npm audit).
 - **INS-R7 Android WebView bridge device-validated; Apple WKWebView
   detection/degradation only (2026-12-29, PR #166 merged as `be4f23a`, I-263):**
   PR #166 (code commit `89bfde3`, rebased on `master` `e87c7a0`) adds
@@ -1476,14 +1483,13 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   CI-artifact device pass is recorded above; the rest of RD-7 remains open. The
   Playwright suite landed in #81, the accessibility scan in #83, and the visual
   baselines in #85.
-- **Working tree:** branch `feat/android-usb-removal-hookless-probes` (PR #169
-  open against `master` at `a4db739`; commits `5e2aa45` code, `067b150`
-  Cargo.lock advisory fix and the 2026-12-30 evidence/docs commit), ignored
+- **Working tree:** `master` at `a4024fb` (PR #170 minimatch bump) with
+  PR #169 merged as `5aacd23` and PR #170 merged as `a4024fb`; ignored
   evidence under `target/device-setup/`; the only intentionally untracked
-  file remains `logos/impresario-big.png`. `master` at `a4db739` includes
-  PR #167 (T3-R9/HD-6 managed Chromium validation), PR #166 (INS-R7 Android
-  WebView bridge, `be4f23a`), PR #168 (Windows UTF-8 summary fix,
-  `a586884`) and the earlier SEC-R4/R5 device evidence. PR #168
+  file remains `logos/impresario-big.png`. `master` also includes PR #167
+  (T3-R9/HD-6 managed Chromium validation), PR #166 (INS-R7 Android WebView
+  bridge, `be4f23a`), PR #168 (Windows UTF-8 summary fix, `a586884`) and the
+  earlier SEC-R4/R5 device evidence. PR #168
   (`fix/t3-r9-windows-summary-utf8`, code commit `7f00cfd`) carries the Windows
   UTF-8 summary fix and the five-platform evidence docs; the closed
   docs catch-up records #158/#159/#155/#156/#160 and closed #150/#153/#154.
@@ -1537,8 +1543,9 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   gap), the 2026-12-28 iOS P0 merge/partial validation and dependency PRs
   (#158/#159/#155/#156/#160), and dependency merge evidence. The only
   intentionally untracked file remains `logos/impresario-big.png`.
-- **Open:** PR #169 (`feat/android-usb-removal-hookless-probes`) is open
-  pending required checks/merge; `HD-5`/`T3-R8` are closed by Android USB
+- **Open:** PR #169 merged as `5aacd23` and dependency PR #170 merged as
+  `a4024fb` (Dependabot alert #37 fixed; zero open Dependabot alerts);
+  `HD-5`/`T3-R8` are closed by Android USB
   removal (I-265), production STC TV hookless player/DRM was validated on
   `androidtv` (positive state and DRM) and `appletv` (clear-trailer state
   positive; protected-DRM positive inference blocked by the signed-out STC TV
@@ -1596,9 +1603,7 @@ semantics and returns `UNSUPPORTED_ACTION` rather than faking a step.
   on STC TV Home. Renew the profile before `2027-12-27T11:15Z`. On 2026-12-29
   the post-`master-20261225` SEC-R4/R5 Tizen checks (signing, install, runtime
   and fresh host key) passed with CI run `52466999972` (see top).
-- **Next:** land PR #169 (`feat/android-usb-removal-hookless-probes`; Android
-  USB removal I-265, hookless probes I-266, Cargo.lock advisory fix and the
-  2026-12-30 evidence/docs) after its required checks. Then validate Apple TV
+- **Next:** validate Apple TV
   protected-DRM positive inference on production STC TV when a signed-in
   session is available (currently signed out; guest content only plays a
   clear trailer and `Watch Now` prompts sign in/sign up, with no credentials

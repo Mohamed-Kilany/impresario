@@ -30,8 +30,12 @@ unrun checks stay `unverifiable`/not claimed.
   the visible picture. Apple TV protected-DRM positive inference remains
   blocked by the signed-out STC TV login (no credentials). PR CI
   `52708528280`, manual CI `52708535496` and Apple Xcode `52711494852`
-  passed at `067b150`; PR #169 is open pending docs/merge. Details, run IDs,
-  hashes and evidence are in the 2026-12-30 section below.
+  passed at `067b150` and PR #169 merged as `5aacd23`; details, run IDs,
+  hashes and evidence are in the 2026-12-30 section below. Dependabot alert
+  #37 (`minimatch` 11.0.13, `GHSA-p9q2-3w37-w9wr`, patched 11.0.25) was fixed
+  by PR #170 merging `minimatch` 11.0.31 as `a4024fb`; alert state `fixed`
+  (2026-12-30T14:56:25Z), zero open Dependabot alerts, master CI
+  `52774960447` at `a4024fb` passed all jobs and `all checks`.
 - **Apple:** the Apple ID session and tvOS/iOS signing profiles were renewed
   on 2026-12-21 with the PR #130 CI artifact (`bb3ad63`, run `50795379823`):
   the interactive login completed 2FA (SMS refused, trusted-device code
@@ -209,6 +213,20 @@ audit)` passes on the unchanged dependency graph.
   generation and unsigned tvOS/iOS build). Manual CI run `52708535496`
   (`workflow_dispatch`, `build_windows_artifact=true`) passed and supplied
   the Windows CLI/connector and Android APKs used below.
+- **Merge and follow-up gates:** PR #169 merged as `5aacd23` on 2026-12-30.
+  PR CI `52767527489` at `43459d8` passed all jobs/`all checks` with
+  Dependency review `52767527454` and Rust advisories `52767527448`; master
+  CodeQL `52769678701` and Apple Xcode `52769678778` passed at `5aacd23`.
+  Master CI `52769678987` at `5aacd23` had its macOS `platform check` job
+  cancelled twice by the runner (no logs) and the run was cancelled when the
+  next push landed. PR #170 (Dependabot) merged as `a4024fb`, bumping
+  `minimatch` 11.0.13 -> 11.0.31 in `editors/vscode/package-lock.json`
+  (with `@isaacs/nonrecursive-glob-match` 1.1.14 and `brace-expansion` 5.1.6)
+  and fixing Dependabot alert #37 (`GHSA-p9q2-3w37-w9wr`/`CVE-2026-162207`,
+  medium, dev transitive; patched in 11.0.25); the alert is `fixed`
+  (2026-12-30T14:56:25Z) with zero open Dependabot alerts. Master CI
+  `52774960447` at `a4024fb` passed all jobs and `all checks` including
+  `platform check (macos-15)` (1m50s) and the editor npm audit.
 - **Artifacts (same commit, hashes in the ignored evidence
   `target/device-setup/hookless-20261230/evidence/00-sha256.txt`):**
   `impresario-windows-x64` artifact digest
