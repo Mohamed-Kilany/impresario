@@ -210,11 +210,11 @@ async fn collect_android(
     platform: Platform,
 ) -> PlatformReport {
     let mut report = PlatformReport::new(platform);
-    report.rung = "rung 1: pure-Rust libadb 0.6.0 (TCP, USB, TLS, SPAKE2 pairing)".to_string();
+    report.rung = "rung 1: pure-Rust libadb 0.6.0 (TCP, TLS, SPAKE2 pairing)".to_string();
     report.needed = vec![
         "native ADB transport (no adb binary)".to_string(),
         "host RSA key under ~/.impresario/keys".to_string(),
-        "reachable device over TCP/wireless debugging or USB".to_string(),
+        "reachable device over TCP/wireless debugging".to_string(),
     ];
     report.found.push(format!(
         "libadb {} (compiled in)",
@@ -226,37 +226,6 @@ async fn collect_android(
     } else {
         "host key: absent; generated on first connection (confirm the device prompt)".to_string()
     });
-
-    match adb::discover_usb() {
-        Ok(found) => {
-            let adb_devices: Vec<_> = found.iter().filter(|device| device.adb_interface).collect();
-            if adb_devices.is_empty() {
-                report
-                    .found
-                    .push("USB: no device exposing the ADB interface".to_string());
-            } else {
-                for device in &adb_devices {
-                    let driver = device.driver.as_deref().unwrap_or("unknown driver");
-                    report.found.push(format!(
-                        "USB: {} ({:04x}:{:04x}, {driver})",
-                        device.product, device.vendor_id, device.product_id
-                    ));
-                    #[cfg(target_os = "windows")]
-                    if !driver.eq_ignore_ascii_case("WinUSB") {
-                        report.degrade();
-                        report.fixes.push(format!(
-                            "USB device {} is not bound to WinUSB; bind it with the OEM/WinUSB \
-                             driver, or use wireless debugging (recommended)",
-                            device.serial
-                        ));
-                    }
-                }
-            }
-        }
-        Err(error) => {
-            report.degraded_finding(format!("USB discovery unavailable: {error}"));
-        }
-    }
 
     match adb::discover_mdns(Duration::from_millis(1200)) {
         Ok(found) if found.is_empty() => {

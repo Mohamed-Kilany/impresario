@@ -80,7 +80,7 @@ pub enum DeviceCommand {
         #[arg(long, conflicts_with = "workspace")]
         merged: bool,
     },
-    /// List USB and wireless-debugging devices using the native transport.
+    /// List wireless-debugging devices using the native transport.
     Discover {
         /// Machine-readable output.
         #[arg(long)]

@@ -1107,9 +1107,9 @@ fn onboarding(state: &WebState) -> Result<Value, ApiError> {
             {
                 "platform": "android",
                 "title": "Android / Android TV",
-                "summary": "Native USB and wireless ADB discovery and pairing; no adb binary is started.",
+                "summary": "Native wireless ADB discovery and pairing; no adb binary is started.",
                 "commands": [
-                    { "label": "Discover USB and wireless devices", "command": "impresario device discover", "action": "device_discover" },
+                    { "label": "Discover wireless devices", "command": "impresario device discover", "action": "device_discover" },
                     { "label": "Pair Android 11+ (HOST:PORT and 6-digit code)", "command": "impresario device pair <HOST:PORT> --code <6-digit code>" },
                     { "label": "Add the device (optional ADB port)", "command": "impresario device add --name phone --type android --ip <device-ip> --port 5555 --workspace" },
                     { "label": "Guided terminal wizard", "command": "impresario device wizard" },
@@ -1138,7 +1138,7 @@ fn onboarding(state: &WebState) -> Result<Value, ApiError> {
         ],
         "notes": [
             "Secrets stay out of the browser: pairing codes, password prompts, PKCS#12 passwords and 2FA run in a terminal or on the device.",
-            "Discovery probes the host's USB and mDNS interfaces; it is a POST action so loading this screen never starts hardware scans.",
+            "Discovery browses wireless-debugging services over mDNS; it is a POST action so loading this screen never starts network scans.",
             "Android add and edit accept an optional ADB port only for android and androidtv devices.",
         ],
     }))

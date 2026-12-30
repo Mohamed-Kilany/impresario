@@ -108,8 +108,6 @@ impl EvidenceSource {
             | EvidenceSource::EmeHook
             | EvidenceSource::AvPlayHook
             | EvidenceSource::MediaSession
-            | EvidenceSource::AudioPlayback
-            | EvidenceSource::MediaDrm
             | EvidenceSource::ScreenshotRegion
             | EvidenceSource::Dom
             | EvidenceSource::AppHook => EvidenceClass::Authoritative,
@@ -118,6 +116,8 @@ impl EvidenceSource {
             }
             EvidenceSource::SurfaceFlinger
             | EvidenceSource::MediaCodec
+            | EvidenceSource::MediaDrm
+            | EvidenceSource::AudioPlayback
             | EvidenceSource::LogcatTag
             | EvidenceSource::NetFlow
             | EvidenceSource::LunaMedia
@@ -1138,14 +1138,11 @@ pub fn support(platform: Platform) -> ProbeSupport {
                 available(EvidenceSource::A11yTree),
                 available(EvidenceSource::ScreenshotRegion),
                 available(EvidenceSource::MediaSession),
-                EvidenceSource::AudioPlayback
-                    .into_unavailable("global AudioManager state is not scoped to the target app"),
+                available(EvidenceSource::AudioPlayback),
                 available(EvidenceSource::MediaDrm),
                 available(EvidenceSource::AppHook),
-                EvidenceSource::MediaCodec
-                    .into_unavailable("codec counters are not exposed for arbitrary apps"),
-                EvidenceSource::SurfaceFlinger
-                    .into_unavailable("SurfaceFlinger layer parser not implemented"),
+                available(EvidenceSource::MediaCodec),
+                available(EvidenceSource::SurfaceFlinger),
                 EvidenceSource::LogcatTag.into_unavailable(
                     "the in-app hook is reported as app_hook; no generic logcat collector",
                 ),
@@ -1162,12 +1159,9 @@ pub fn support(platform: Platform) -> ProbeSupport {
             sources: vec![
                 available(EvidenceSource::A11yTree),
                 available(EvidenceSource::ScreenshotRegion),
+                available(EvidenceSource::AudioSession),
+                available(EvidenceSource::NowPlayingUi),
                 available(EvidenceSource::AppHook),
-                EvidenceSource::AudioSession.into_unavailable(
-                    "no public API for another app's audio session; the hook reports media facts",
-                ),
-                EvidenceSource::NowPlayingUi
-                    .into_unavailable("now-playing UI collector not implemented"),
                 EvidenceSource::Syslog
                     .into_unavailable("host-assisted syslog collector not implemented"),
                 EvidenceSource::DvtSysmon
@@ -1423,7 +1417,7 @@ mod tests {
         );
         assert_eq!(
             EvidenceSource::MediaDrm.evidence_class(),
-            EvidenceClass::Authoritative
+            EvidenceClass::System
         );
         assert_eq!(
             EvidenceSource::A11yTree.evidence_class(),

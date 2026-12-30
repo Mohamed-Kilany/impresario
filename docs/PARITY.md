@@ -231,10 +231,10 @@ confidence rules and SDK transport.
 | `web` | ✅ DOM + screenshot coverage + hook | ✅ | ✅ | `HTMLMediaElement`, EME hook, `app_hook` | protected pixels may be black; source is web-only |
 | `webos` | ✅ DOM + screenshot coverage + hook | ✅ | ✅ | `HTMLMediaElement`, `media.mediaKeys`, `app_hook` | native pipeline via Luna is not read yet |
 | `tizen` | ✅ DOM + screenshot coverage + hook | ✅ | ✅ | `HTMLMediaElement`/AVPlay hook, `mediaKeys`, `app_hook` | AVPlay fields limited to state/time/duration/rate |
-| `android` | ✅ a11y + screenshot + hook | ✅ | ✅ | MediaSession, `dumpsys media.drm`, `app_hook` | no decoded/codec/framerate without hook |
-| `androidtv` | ✅ a11y + screenshot + hook | ✅ | ✅ | MediaSession, `dumpsys media.drm`, `app_hook` | same as Android |
-| `ios` | ✅ a11y + screenshot + hook | ◐ | ◐ | `app_hook` only for player/DRM facts | XCUITest cannot read another app's AVPlayer/FairPlay |
-| `tvos` | ✅ a11y + screenshot + hook | ◐ | ◐ | `app_hook` only for player/DRM facts | same as iOS |
+| `android` | ✅ a11y + screenshot + hook | ✅ MediaSession + hookless system channels (`dumpsys audio` target pid, changing SurfaceFlinger video buffer) | ✅ hookless `media.resource_manager` DRM-session/secure-codec + secure/protected SurfaceFlinger layer (SYSTEM); hook authoritative | MediaSession, hookless system signals, `app_hook` | no decoded/framerate/dropped frames without hook; DRM provider or disabled needs hook |
+| `androidtv` | ✅ a11y + screenshot + hook | ✅ same as Android | ✅ same as Android | same as Android | same as Android |
+| `ios` | ✅ a11y + screenshot + hook | ◐ hookless SYSTEM audio + HEURISTIC player controls/time labels, or hook | ◐ hook authoritative; gated protected-surface inference (black region >=85% + UI Playing + active audio) | hook; hookless corroborated system/heuristic signals | XCUITest cannot read AVPlayer/FairPlay directly; black alone never infers DRM; mobile validation deferred |
+| `tvos` | ✅ a11y + screenshot + hook | ◐ same as iOS | ◐ same as iOS | same as iOS | same as iOS |
 
 ◐ means the command is planned and reachable, but a third-party app without
 the debug hook yields `unverifiable` rather than a guessed verdict. A missing

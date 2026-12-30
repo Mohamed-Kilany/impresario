@@ -106,9 +106,9 @@ keeping every interactive secret out of the browser:
 - **Setup (`#/onboarding`)** shows the guided checklist for configured devices,
   the per-device webOS passphrase state (never the value) and a path to run
   `device_discover` explicitly (a POST action, so loading the screen never starts a
-  hardware scan). The add/edit forms accept the optional `port` only for `android`
-  and `androidtv`; discovery renders parsed USB devices, mDNS wireless-debugging
-  services and errors. Pairing codes stay a terminal/device handoff.
+  network scan). The add/edit forms accept the optional `port` only for `android`
+  and `androidtv`; discovery renders parsed mDNS wireless-debugging services and
+  errors. Pairing codes stay a terminal/device handoff.
 - **Apple (`#/apple`)** reads the global account status without tokens, the
   machine-global pairing keys, signing sets with per-bundle profile metadata,
   product sets and DDI completeness. Login, 2FA, pairing, PKCS#12 passwords, API

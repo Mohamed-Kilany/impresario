@@ -1,4 +1,5 @@
 import AgentCore
+import AVFoundation
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -1143,6 +1144,68 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
         HookReceiver.shared.snapshot()?.drm
     }
 
+    /// Public AVAudioSession activity. The runner produces no audio of its
+    /// own during a probe, so `isOtherAudioPlaying` means another app (the
+    /// target while foregrounded) is playing audio. Muted playback is silent
+    /// and therefore leaves this `false`; the collector never uses a `false`
+    /// as standalone proof of pause.
+    func audioSessionSnapshot() -> AudioSessionSnapshot? {
+        let session = AVAudioSession.sharedInstance()
+        return AudioSessionSnapshot(
+            otherAudioPlaying: session.isOtherAudioPlaying,
+            secondaryAudioShouldBeSilencedHint: session.secondaryAudioShouldBeSilencedHint
+        )
+    }
+
+    /// Reads player controls/time labels from the target's accessibility
+    /// tree in one bulk snapshot (same IPC path as the inspector). Only
+    /// labels/identifiers/values are collected; parsing lives in
+    /// `NowPlayingUIHeuristics` so it is unit-tested on SwiftPM.
+    func nowPlayingUISnapshot() -> NowPlayingUISnapshot? {
+        do {
+            return try onQueue {
+                let app = try application()
+                var error: NSString?
+                guard let root = IMPXCUShim.snapshot(app, error: &error) else { return nil }
+                var controls: [(label: String, identifier: String)] = []
+                var texts: [String] = []
+                var sliders: [String] = []
+                var visited = 0
+                func walk(_ node: XCUIElementSnapshot, depth: Int) {
+                    if visited >= 12_000 || depth > 80 { return }
+                    visited += 1
+                    let label = node.label
+                    let identifier = node.identifier
+                    let type = node.elementType
+                    let lowerIdentifier = identifier.lowercased()
+                    if type == .button
+                        || lowerIdentifier.contains("play")
+                        || lowerIdentifier.contains("pause")
+                    {
+                        controls.append((label: label, identifier: identifier))
+                    }
+                    if type == .slider, let value = node.value as? String {
+                        sliders.append(value)
+                    }
+                    if label.contains(":") {
+                        texts.append(label)
+                    }
+                    for child in node.children {
+                        walk(child, depth: depth + 1)
+                    }
+                }
+                walk(root, depth: 0)
+                return NowPlayingUIHeuristics.snapshot(
+                    controls: Array(controls.prefix(200)),
+                    texts: Array(texts.prefix(200)),
+                    sliders: Array(sliders.prefix(50))
+                )
+            }
+        } catch {
+            return nil
+        }
+    }
+
     func showingDecoded(_ e: ElementRef) -> Bool? {
         HookReceiver.shared.snapshot()?.showing?.decoded
     }
@@ -1157,6 +1220,13 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
     /// decoder counter. A uniformly painted frame therefore reports low
     /// coverage, and the probe stays honest rather than guessing.
     func regionCoverage(png: Data, rect: CGRect) -> Double? {
+        regionLuminance(png: png, rect: rect)?.coverage
+    }
+
+    /// Luminance analysis of `rect` in `png`: coverage, the share of opaque
+    /// pixels at or below the near-black threshold (used only as HEURISTIC
+    /// protected-surface corroboration) and mean luminance.
+    func regionLuminance(png: Data, rect: CGRect) -> RegionLuminance? {
         onQueue {
             guard !png.isEmpty, rect.width > 1, rect.height > 1 else { return nil }
             guard let source = CGImageSourceCreateWithData(png as CFData, nil),
@@ -1211,10 +1281,17 @@ final class XCUIDriver: NSObject, UIDriver, DriverExtras, InspectorDriver {
                 }
                 y += step
             }
-            guard !luminance.isEmpty else { return 0 }
+            guard !luminance.isEmpty else {
+                return RegionLuminance(coverage: 0, blackFraction: 0, meanLuminance: 0)
+            }
             let mean = luminance.reduce(0, +) / Double(luminance.count)
             let painted = luminance.filter { abs($0 - mean) > 6.0 }.count
-            return Double(painted) * 100.0 / Double(luminance.count)
+            let black = luminance.filter { $0 <= 16.0 }.count
+            return RegionLuminance(
+                coverage: Double(painted) * 100.0 / Double(luminance.count),
+                blackFraction: Double(black) / Double(luminance.count),
+                meanLuminance: mean
+            )
         }
     }
 

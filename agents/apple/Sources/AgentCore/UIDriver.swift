@@ -188,10 +188,21 @@ public protocol DriverExtras: AnyObject {
     /// Current DRM evidence, again only where a legitimate channel exists.
     func drmSnapshot() -> DrmSnapshot?
 
+    /// Public audio-session activity in the runner process (SYSTEM).
+    func audioSessionSnapshot() -> AudioSessionSnapshot?
+
+    /// Player controls and time labels derived from the accessibility tree
+    /// (HEURISTIC).
+    func nowPlayingUISnapshot() -> NowPlayingUISnapshot?
+
     /// Fraction (0...1) of non-background pixels inside `rect` of `png`.
     /// Implemented with CoreGraphics in the XCUITest bundle; fakes used by
     /// `swift test` provide deterministic values.
     func regionCoverage(png: Data, rect: CGRect) -> Double?
+
+    /// Luminance analysis of `rect` in `png` (coverage, black fraction and
+    /// mean luminance). The XCUITest bundle implements it with CoreGraphics.
+    func regionLuminance(png: Data, rect: CGRect) -> RegionLuminance?
 
     /// Whether the selected element's media is decoded and presenting frames,
     /// when the platform hook can prove it.
@@ -234,7 +245,10 @@ public extension DriverExtras {
     func selectValue(_ e: ElementRef, _ value: String) throws -> Bool { false }
     func mediaSnapshot() -> MediaSnapshot? { nil }
     func drmSnapshot() -> DrmSnapshot? { nil }
+    func audioSessionSnapshot() -> AudioSessionSnapshot? { nil }
+    func nowPlayingUISnapshot() -> NowPlayingUISnapshot? { nil }
     func regionCoverage(png: Data, rect: CGRect) -> Double? { nil }
+    func regionLuminance(png: Data, rect: CGRect) -> RegionLuminance? { nil }
     func showingDecoded(_ e: ElementRef) -> Bool? { nil }
     func showingSource(_ e: ElementRef) -> String? { nil }
     func attributes(_ e: ElementRef) -> ElementAttributes? { nil }

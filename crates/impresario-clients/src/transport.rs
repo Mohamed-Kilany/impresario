@@ -1032,22 +1032,13 @@ impl AdbTransport {
     }
 
     /// Optional host-side `logcat`, filtered to the app pid when the app is
-    /// already running. USB carries a single ADB session, so it is skipped
-    /// there; the instrumentation output and agent logs still flow.
+    /// already running; the instrumentation output and agent logs still flow.
     async fn spawn_logcat(
         &mut self,
         client: &AdbClient,
         app: Option<&AppConfig>,
         platform: Platform,
     ) -> Result<(), TransportError> {
-        if client.target().is_usb() {
-            self.logs.push(LogRecord::new(
-                "logcat",
-                LogLevel::Debug,
-                "host-side logcat is unavailable over the single USB ADB session",
-            ));
-            return Ok(());
-        }
         let pid = match app
             .and_then(|app| app.platform_with_fallback(platform))
             .and_then(|entry| entry.id.as_deref())
@@ -1135,14 +1126,6 @@ impl DeviceTransport for AdbTransport {
             match wait_for_port(&address, start_timeout()).await {
                 Ok(()) => return Ok(Endpoint::new(address)),
                 Err(error) => {
-                    if client.target().is_usb() {
-                        return Err(TransportError::Transport(format!(
-                            "the Android agent is not reachable on {address} ({error}); \
-                             USB ADB carries one session, so the forward fallback cannot \
-                             coexist with instrumentation. Enable Wi-Fi and set the \
-                             device IP to a reachable address"
-                        )));
-                    }
                     tracing::warn!(
                         %address,
                         "the Android agent is not reachable over the network ({error}); \

@@ -45,6 +45,11 @@ class FakeDriver(
     var media: MediaSnapshot? = null
     var showing: ShowingSnapshot? = null
     var drm: DrmSnapshot? = null
+    var audio: AudioPlaybackSnapshot? = null
+    var resources: MediaResourceSnapshot? = null
+    var surface: SurfaceSnapshot? = null
+    var surfaces: List<SurfaceSnapshot> = emptyList()
+    private var surfaceCalls: Int = 0
     var coverage: Double? = null
 
     /** Real-time block inside `find`, for cancellation tests. */
@@ -207,6 +212,18 @@ class FakeDriver(
     override fun showingSnapshot(): ShowingSnapshot? = showing
 
     override fun drmSnapshot(): DrmSnapshot? = drm
+
+    override fun audioPlaybackSnapshot(): AudioPlaybackSnapshot? = audio
+
+    override fun mediaResourceSnapshot(): MediaResourceSnapshot? = resources
+
+    override fun surfaceSnapshot(): SurfaceSnapshot? {
+        if (surfaces.isEmpty()) return surface
+        if (surfaces.size == 1) return surfaces[0]
+        val index = surfaceCalls.coerceAtMost(surfaces.size - 1)
+        surfaceCalls += 1
+        return surfaces[index]
+    }
 
     override fun regionCoverage(png: ByteArray, rect: Rect): Double? = coverage
 

@@ -140,6 +140,150 @@ final class ProbeCollectorTests: XCTestCase {
         XCTAssertEqual(result.verdicts.first?.confidence, "authoritative")
     }
 
+    func testHooklessAudioAndPlayerControlsCorroboratePlaying() async throws {
+        let driver = FakeUIDriver()
+        video(driver)
+        driver.audioSessionSnapshotValue = AudioSessionSnapshot(otherAudioPlaying: true)
+        driver.nowPlayingUISnapshotValue = NowPlayingUISnapshot(
+            hasControls: true,
+            suggestedState: "Playing",
+            playPauseLabel: "Pause"
+        )
+        let clock = TestClock()
+        let command = ProbeCommandSpec(
+            kind: .player,
+            selector: selector(),
+            claims: [ProbeClaimSpec(claim: "state=Playing")],
+            minConfidence: "corroborated"
+        )
+        let result = try await collector(driver, clock: clock).collect(command, timeoutMs: 1_000)
+        XCTAssertEqual(result.verdicts.first?.verdict, "pass")
+        XCTAssertEqual(result.verdicts.first?.confidence, "corroborated")
+        XCTAssertTrue(result.evidence.contains { $0.source == .audioSession && $0.evidenceClass == .system })
+        XCTAssertTrue(result.evidence.contains { $0.source == .nowPlayingUi && $0.evidenceClass == .heuristic })
+        XCTAssertFalse(result.evidence.contains { $0.source == .inAppHook })
+    }
+
+    func testHooklessAudioInactiveAndPausedControlCorroboratePaused() async throws {
+        let driver = FakeUIDriver()
+        video(driver)
+        driver.audioSessionSnapshotValue = AudioSessionSnapshot(otherAudioPlaying: false)
+        driver.nowPlayingUISnapshotValue = NowPlayingUISnapshot(
+            hasControls: true,
+            suggestedState: "Paused",
+            playPauseLabel: "Play"
+        )
+        let clock = TestClock()
+        let command = ProbeCommandSpec(
+            kind: .player,
+            selector: selector(),
+            claims: [
+                ProbeClaimSpec(claim: "state=Paused"),
+                ProbeClaimSpec(claim: "state=Playing"),
+            ],
+            minConfidence: "corroborated"
+        )
+        let result = try await collector(driver, clock: clock).collect(command, timeoutMs: 1_000)
+        let byClaim = Dictionary(uniqueKeysWithValues: result.verdicts.map { ($0.claim, $0) })
+        XCTAssertEqual(byClaim["state=Paused"]?.verdict, "pass")
+        XCTAssertEqual(byClaim["state=Paused"]?.confidence, "corroborated")
+        XCTAssertEqual(byClaim["state=Playing"]?.verdict, "fail")
+    }
+
+    func testProtectedSurfaceInferenceRequiresBlackUiPlayingAndAudio() async throws {
+        let driver = FakeUIDriver()
+        video(driver)
+        driver.audioSessionSnapshotValue = AudioSessionSnapshot(otherAudioPlaying: true)
+        driver.nowPlayingUISnapshotValue = NowPlayingUISnapshot(
+            hasControls: true,
+            suggestedState: "Playing",
+            elapsedSeconds: 12,
+            durationSeconds: 120,
+            playPauseLabel: "Pause"
+        )
+        driver.regionLuminanceValue = RegionLuminance(
+            coverage: 12,
+            blackFraction: 0.96,
+            meanLuminance: 2
+        )
+        let clock = TestClock()
+        let command = ProbeCommandSpec(
+            kind: .player,
+            selector: selector(),
+            claims: [
+                ProbeClaimSpec(claim: "drm.enabled=true"),
+                ProbeClaimSpec(claim: "drm.provider=FairPlay"),
+            ],
+            assertions: [
+                ProbeAssertionSpec(property: "secure", operator: "=", value: "true"),
+            ],
+            minConfidence: "corroborated"
+        )
+        let result = try await collector(driver, clock: clock).collect(command, timeoutMs: 1_000)
+        let byClaim = Dictionary(uniqueKeysWithValues: result.verdicts.map { ($0.claim, $0) })
+        XCTAssertEqual(byClaim["drm.enabled=true"]?.verdict, "pass")
+        XCTAssertEqual(byClaim["drm.enabled=true"]?.confidence, "corroborated")
+        XCTAssertEqual(byClaim["drm.provider=FairPlay"]?.verdict, "pass")
+        XCTAssertEqual(byClaim["drm.provider=FairPlay"]?.confidence, "corroborated")
+        XCTAssertEqual(byClaim["property.secure"]?.verdict, "pass")
+        XCTAssertEqual(byClaim["property.secure"]?.confidence, "corroborated")
+        XCTAssertTrue(result.evidence.contains { $0.kind == "protected_surface" })
+        XCTAssertFalse(result.evidence.contains { $0.source == .inAppHook })
+    }
+
+    func testBlackRegionAloneNeverInfersDrm() async throws {
+        let driver = FakeUIDriver()
+        video(driver)
+        driver.regionLuminanceValue = RegionLuminance(
+            coverage: 0,
+            blackFraction: 0.99,
+            meanLuminance: 0.5
+        )
+        let clock = TestClock()
+        let command = ProbeCommandSpec(
+            kind: .player,
+            selector: selector(),
+            claims: [
+                ProbeClaimSpec(claim: "drm.enabled=true"),
+                ProbeClaimSpec(claim: "drm.provider=FairPlay"),
+            ],
+            minConfidence: "corroborated"
+        )
+        let result = try await collector(driver, clock: clock).collect(command, timeoutMs: 1_000)
+        for verdict in result.verdicts {
+            XCTAssertEqual(verdict.verdict, "unverifiable", verdict.claim)
+        }
+        XCTAssertTrue(result.evidence.contains { $0.kind == "region_black_fraction" })
+        XCTAssertFalse(result.evidence.contains { $0.kind == "protected_surface" })
+        XCTAssertFalse(result.evidence.contains { $0.source == .audioSession || $0.source == .nowPlayingUi })
+    }
+
+    func testBlackSurfaceWithPlaybackUiButNoAudioStaysUnverifiable() async throws {
+        let driver = FakeUIDriver()
+        video(driver)
+        driver.audioSessionSnapshotValue = AudioSessionSnapshot(otherAudioPlaying: false)
+        driver.nowPlayingUISnapshotValue = NowPlayingUISnapshot(
+            hasControls: true,
+            suggestedState: "Playing",
+            playPauseLabel: "Pause"
+        )
+        driver.regionLuminanceValue = RegionLuminance(
+            coverage: 5,
+            blackFraction: 0.94,
+            meanLuminance: 3
+        )
+        let clock = TestClock()
+        let command = ProbeCommandSpec(
+            kind: .player,
+            selector: selector(),
+            claims: [ProbeClaimSpec(claim: "drm.enabled=true")],
+            minConfidence: "corroborated"
+        )
+        let result = try await collector(driver, clock: clock).collect(command, timeoutMs: 1_000)
+        XCTAssertEqual(result.verdicts.first?.verdict, "unverifiable")
+        XCTAssertFalse(result.evidence.contains { $0.kind == "protected_surface" })
+    }
+
     func testProbeCommandRoundTripsThroughExecutor() async throws {
         let driver = FakeUIDriver()
         video(driver)

@@ -29,8 +29,7 @@ pub mod webos;
 pub mod webos_package;
 
 pub use adb::{
-    discover_mdns, discover_usb, pair_wireless, AdbClient, AdbError, AdbTarget, AndroidProbe,
-    MdnsAndroidDevice, UsbAndroidDevice,
+    discover_mdns, pair_wireless, AdbClient, AdbError, AdbTarget, AndroidProbe, MdnsAndroidDevice,
 };
 pub use agent_client::{
     AgentClient, AgentSession, Capability, CaptureOutcome, ClientError, DeviceInfo,

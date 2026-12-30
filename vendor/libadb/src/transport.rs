@@ -10,10 +10,8 @@
 //! * [`tcp`] — `TokioTcp` / `SmolTcp` aliases (features `tokio` / `smol`).
 //! * `runtime` — the [`Runtime`](runtime::Runtime) trait and its `Tokio`
 //!   / `Smol` markers, so both runtimes can be compiled in at once.
-//! * `nusb` — `UsbTransport` and the [`UsbBackend`] marker `Nusb`
-//!   (feature `nusb`, also enabled by the `usb` convenience alias).
-//! * `rusb` — the same via libusb (feature `rusb`). Both backends can be
-//!   compiled in at once; pick one per call site through [`UsbBackend`].
+//! * `rusb` — USB via libusb (feature `rusb`); Impresario does not enable
+//!   the USB backend (Android uses TCP only).
 //! * [`common`] — [`common::Transport`], a TCP-or-USB enum parameterised
 //!   over both halves, and [`common::NoUsb`] for builds with no backend.
 //! * [`any`] — [`any::AnyTransport`] and [`any::connect`] for URI-based
@@ -27,9 +25,6 @@ pub mod tcp;
 
 #[cfg(feature = "split")]
 pub mod runtime;
-
-#[cfg(feature = "nusb")]
-pub mod nusb;
 
 #[cfg(feature = "rusb")]
 pub mod rusb;
@@ -65,13 +60,12 @@ pub trait ReadCancelSafety {
 /// A USB backend: the way to obtain a USB transport from a
 /// [`UsbSelector`](crate::uri::UsbSelector).
 ///
-/// Implemented by the zero-sized markers `nusb::Nusb` and `rusb::Rusb`,
-/// and by [`common::NoUsb`] for builds without USB. Choosing a backend
+/// Implemented by the zero-sized marker `rusb::Rusb` and by
+/// [`common::NoUsb`] for builds without USB. Choosing a backend
 /// is a type argument rather than a feature, so enabling both features
 /// compiles and each call site says which one it wants.
 /// `R` is the runtime the resulting transport will run its blocking
-/// work on. A backend that has none — `nusb` does its own async IO —
-/// simply ignores it, while `rusb` uses it for every transfer. Because
+/// work on. `rusb` uses it for every transfer. Because
 /// the runtime comes from the same place as the one dialling TCP, the
 /// two cannot drift apart.
 pub trait UsbBackend<R> {

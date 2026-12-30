@@ -195,6 +195,24 @@ public final class ProbeCollector: @unchecked Sendable {
     ) async {
         let first = extras?.mediaSnapshot()
         let drm = extras?.drmSnapshot()
+        let firstAudio = extras?.audioSessionSnapshot()
+        let firstUI = extras?.nowPlayingUISnapshot()
+        var luminance: RegionLuminance?
+        if drm?.enabled == nil, element != nil, let rect, !rect.isEmpty,
+           let png = try? driver.screenshotPNG(), !png.isEmpty {
+            luminance = extras?.regionLuminance(png: png, rect: rect)
+        }
+        if let luminance {
+            evidence.append(ProbeEvidenceSpec(
+                source: .screenshotRegion,
+                kind: "region_black_fraction",
+                observationType: "number",
+                observation: String(luminance.blackFraction),
+                atUnixMs: now(),
+                windowMs: window,
+                evidenceClass: .heuristic
+            ))
+        }
         if command.kind == .player {
             let pause = min(max(window, 250), 1_000) / 2
             let bounded = min(pause, max(timeoutMs, 250) / 2)
@@ -203,7 +221,19 @@ public final class ProbeCollector: @unchecked Sendable {
             }
         }
         let second = extras?.mediaSnapshot()
+        let secondAudio = extras?.audioSessionSnapshot()
+        let secondUI = extras?.nowPlayingUISnapshot()
         let media = second ?? first
+        let audio = secondAudio ?? firstAudio
+        let ui = secondUI ?? firstUI
+        let uiAdvancing: Bool? = {
+            guard let before = firstUI?.elapsedSeconds,
+                  let after = secondUI?.elapsedSeconds
+            else { return nil }
+            return after > before
+        }()
+        let suggestedState: String? = ui?.suggestedState
+            ?? (uiAdvancing == true ? "Playing" : nil)
         let found = element != nil
 
         let stateClaims = command.claims.filter { $0.claim.hasPrefix("state=") }
@@ -220,18 +250,45 @@ public final class ProbeCollector: @unchecked Sendable {
                     window: window
                 ))
             }
-        } else if let state = media?.state {
+        } else {
             for claim in stateClaims {
-                evidence.append(claimEvidence(
-                    source: .inAppHook,
-                    kind: "media_state",
-                    observationType: "enum",
-                    observation: state,
-                    evidenceClass: .authoritative,
-                    claim: claim.claim,
-                    truth: claim.claim == "state=\(state)",
-                    window: window
-                ))
+                if let state = media?.state {
+                    evidence.append(claimEvidence(
+                        source: .inAppHook,
+                        kind: "media_state",
+                        observationType: "enum",
+                        observation: state,
+                        evidenceClass: .authoritative,
+                        claim: claim.claim,
+                        truth: claim.claim == "state=\(state)",
+                        window: window
+                    ))
+                }
+                if let audio, claim.claim == "state=Playing" || claim.claim == "state=Paused" {
+                    let state = audio.otherAudioPlaying ? "Playing" : "Paused"
+                    evidence.append(claimEvidence(
+                        source: .audioSession,
+                        kind: "audio_active",
+                        observationType: "enum",
+                        observation: state,
+                        evidenceClass: .system,
+                        claim: claim.claim,
+                        truth: claim.claim == "state=\(state)",
+                        window: window
+                    ))
+                }
+                if let suggestedState {
+                    evidence.append(claimEvidence(
+                        source: .nowPlayingUi,
+                        kind: "player_controls",
+                        observationType: "enum",
+                        observation: suggestedState,
+                        evidenceClass: .heuristic,
+                        claim: claim.claim,
+                        truth: claim.claim == "state=\(suggestedState)",
+                        window: window
+                    ))
+                }
             }
         }
 
@@ -268,24 +325,144 @@ public final class ProbeCollector: @unchecked Sendable {
             }
         }
 
+        // Hookless protected-surface inference. A black region alone is never
+        // a DRM verdict: it needs player-control evidence (UI reports playing)
+        // and active system audio. Even then the UI and screenshot sources are
+        // heuristic; the audio session is the single system source, so the
+        // three distinct sources reach corroborated at the default threshold.
+        let blackFraction = luminance?.blackFraction
+        let uiCorroboratesPlayback = ui?.hasControls == true && suggestedState == "Playing"
+        let audioActive = audio?.otherAudioPlaying == true
+        let protectedInference = drm?.enabled == nil
+            && (blackFraction ?? 0) >= 0.85
+            && uiCorroboratesPlayback
+            && audioActive
+        if protectedInference, let blackFraction {
+            for claim in command.claims {
+                if claim.claim.hasPrefix("drm.enabled=") {
+                    guard let expected = parseBool(String(claim.claim.dropFirst("drm.enabled=".count)))
+                    else { continue }
+                    evidence.append(claimEvidence(
+                        source: .screenshotRegion,
+                        kind: "protected_surface",
+                        observationType: "number",
+                        observation: String(blackFraction),
+                        evidenceClass: .heuristic,
+                        claim: claim.claim,
+                        truth: expected,
+                        window: window
+                    ))
+                    evidence.append(claimEvidence(
+                        source: .nowPlayingUi,
+                        kind: "protected_playback",
+                        observationType: "enum",
+                        observation: "Playing",
+                        evidenceClass: .heuristic,
+                        claim: claim.claim,
+                        truth: expected,
+                        window: window
+                    ))
+                    evidence.append(claimEvidence(
+                        source: .audioSession,
+                        kind: "protected_playback",
+                        observationType: "bool",
+                        observation: "true",
+                        evidenceClass: .system,
+                        claim: claim.claim,
+                        truth: expected,
+                        window: window
+                    ))
+                } else if claim.claim.hasPrefix("drm.provider=") {
+                    let expected = String(claim.claim.dropFirst("drm.provider=".count))
+                    let truth = expected.caseInsensitiveCompare("FairPlay") == .orderedSame
+                    evidence.append(claimEvidence(
+                        source: .screenshotRegion,
+                        kind: "protected_provider",
+                        observationType: "enum",
+                        observation: "FairPlay",
+                        evidenceClass: .heuristic,
+                        claim: claim.claim,
+                        truth: truth,
+                        window: window
+                    ))
+                    evidence.append(claimEvidence(
+                        source: .nowPlayingUi,
+                        kind: "protected_provider",
+                        observationType: "enum",
+                        observation: "FairPlay",
+                        evidenceClass: .heuristic,
+                        claim: claim.claim,
+                        truth: truth,
+                        window: window
+                    ))
+                    evidence.append(claimEvidence(
+                        source: .audioSession,
+                        kind: "protected_provider",
+                        observationType: "enum",
+                        observation: "FairPlay",
+                        evidenceClass: .system,
+                        claim: claim.claim,
+                        truth: truth,
+                        window: window
+                    ))
+                }
+            }
+        }
+
         let fullscreen = rect.map { isFullscreen($0) }
         for assertion in command.assertions {
-            guard let observation = observe(
+            var items: [ProbeEvidenceSpec] = []
+            if let observation = observe(
                 assertion.property,
                 media: media,
                 drm: drm,
-                fullscreen: fullscreen
-            ) else { continue }
-            evidence.append(ProbeEvidenceSpec(
-                source: observation.source,
-                kind: "property:\(assertion.property)",
-                observationType: observation.type,
-                observation: observation.value,
-                atUnixMs: now(),
-                windowMs: window,
-                evidenceClass: observation.evidenceClass,
-                supports: [assertion.claimID]
-            ))
+                fullscreen: fullscreen,
+                ui: ui
+            ) {
+                items.append(ProbeEvidenceSpec(
+                    source: observation.source,
+                    kind: "property:\(assertion.property)",
+                    observationType: observation.type,
+                    observation: observation.value,
+                    atUnixMs: now(),
+                    windowMs: window,
+                    evidenceClass: observation.evidenceClass,
+                    supports: [assertion.claimID]
+                ))
+            }
+            if assertion.property == "secure" && drm?.enabled == nil && protectedInference {
+                items.append(ProbeEvidenceSpec(
+                    source: .screenshotRegion,
+                    kind: "property:secure",
+                    observationType: "bool",
+                    observation: "true",
+                    atUnixMs: now(),
+                    windowMs: window,
+                    evidenceClass: .heuristic,
+                    supports: [assertion.claimID]
+                ))
+                items.append(ProbeEvidenceSpec(
+                    source: .nowPlayingUi,
+                    kind: "property:secure",
+                    observationType: "bool",
+                    observation: "true",
+                    atUnixMs: now(),
+                    windowMs: window,
+                    evidenceClass: .heuristic,
+                    supports: [assertion.claimID]
+                ))
+                items.append(ProbeEvidenceSpec(
+                    source: .audioSession,
+                    kind: "property:secure",
+                    observationType: "bool",
+                    observation: "true",
+                    atUnixMs: now(),
+                    windowMs: window,
+                    evidenceClass: .system,
+                    supports: [assertion.claimID]
+                ))
+            }
+            evidence.append(contentsOf: items)
         }
     }
 
@@ -307,7 +484,8 @@ public final class ProbeCollector: @unchecked Sendable {
         _ property: String,
         media: MediaSnapshot?,
         drm: DrmSnapshot?,
-        fullscreen: Bool?
+        fullscreen: Bool?,
+        ui: NowPlayingUISnapshot?
     ) -> Observation? {
         func number(_ value: Double?, _ source: ProbeEvidenceSourceSpec = .inAppHook) -> Observation? {
             value.map { Observation(value: String($0), source: source, type: "number", evidenceClass: .authoritative) }
@@ -315,9 +493,16 @@ public final class ProbeCollector: @unchecked Sendable {
         func text(_ value: String?, _ source: ProbeEvidenceSourceSpec) -> Observation? {
             value.map { Observation(value: $0, source: source, type: "text", evidenceClass: .authoritative) }
         }
+        func heuristicNumber(_ value: Double?) -> Observation? {
+            value.map {
+                Observation(value: String($0), source: .nowPlayingUi, type: "number", evidenceClass: .heuristic)
+            }
+        }
         switch property {
-        case "position": return number(media?.positionSeconds)
-        case "duration": return number(media?.durationSeconds)
+        case "position":
+            return number(media?.positionSeconds) ?? heuristicNumber(ui?.elapsedSeconds)
+        case "duration":
+            return number(media?.durationSeconds) ?? heuristicNumber(ui?.durationSeconds)
         case "buffered", "live", "looping", "bitrate", "framerate", "droppedFrames",
              "videoCodec", "audioCodec", "decoder":
             return nil

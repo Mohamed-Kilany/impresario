@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use clap::Args;
-use impresario_clients::adb::{self, AdbClient, AdbTarget, MdnsAndroidDevice, UsbAndroidDevice};
+use impresario_clients::adb::{self, AdbClient, AdbTarget, MdnsAndroidDevice};
 use impresario_clients::{tizen_cert, tizen_sign, webos};
 use impresario_core::config::{
     self, DeviceAuth, DeviceConfig, DeviceConnection, DeviceOptions, TransportKind,
@@ -46,20 +46,8 @@ pub struct WizardArgs {
 #[derive(Debug, Serialize)]
 struct DiscoverReport {
     android_key: String,
-    usb: Vec<UsbRow>,
     mdns: Vec<MdnsRow>,
     errors: Vec<String>,
-}
-
-#[derive(Debug, Serialize)]
-struct UsbRow {
-    serial: String,
-    vendor_id: String,
-    product_id: String,
-    product: String,
-    manufacturer: String,
-    driver: Option<String>,
-    adb_interface: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -74,13 +62,6 @@ struct MdnsRow {
 pub fn run_discover(home: &Home, json: bool, timeout: u64) -> i32 {
     let timeout = Duration::from_secs(timeout.clamp(1, 60));
     let mut errors = Vec::new();
-    let usb = match adb::discover_usb() {
-        Ok(devices) => devices,
-        Err(error) => {
-            errors.push(format!("USB discovery failed: {error}"));
-            Vec::new()
-        }
-    };
     let mdns = match adb::discover_mdns(timeout) {
         Ok(devices) => devices,
         Err(error) => {
@@ -90,7 +71,6 @@ pub fn run_discover(home: &Home, json: bool, timeout: u64) -> i32 {
     };
     let report = DiscoverReport {
         android_key: home.keys_dir().join("adbkey").display().to_string(),
-        usb: usb.iter().map(usb_row).collect(),
         mdns: mdns.iter().map(mdns_row).collect(),
         errors,
     };
@@ -103,32 +83,11 @@ pub fn run_discover(home: &Home, json: bool, timeout: u64) -> i32 {
             }
         }
     } else {
-        println!("Android devices (native ADB, no adb binary)");
+        println!("Android devices (native ADB over TCP, no adb binary)");
         println!("host key: {}", report.android_key);
         println!();
-        if report.usb.is_empty() {
-            println!("USB: none");
-        } else {
-            println!("USB:");
-            for device in &usb {
-                let driver = device.driver.as_deref().unwrap_or("unknown driver");
-                let adb = if device.adb_interface {
-                    "ADB interface"
-                } else {
-                    "no ADB interface (charging-only or driver missing)"
-                };
-                println!(
-                    "  {}  {}  {:04x}:{:04x}  {driver}  [{adb}]",
-                    device.serial,
-                    product_label(device),
-                    device.vendor_id,
-                    device.product_id
-                );
-            }
-        }
-        println!();
         if mdns.is_empty() {
-            println!("mDNS: none (enable wireless debugging, or use USB)");
+            println!("mDNS: none (enable wireless debugging)");
         } else {
             println!("mDNS:");
             for service in &mdns {
@@ -143,22 +102,10 @@ pub fn run_discover(home: &Home, json: bool, timeout: u64) -> i32 {
             println!("warning: {error}");
         }
     }
-    if report.errors.len() == 2 {
-        EXIT_INFRA
-    } else {
+    if report.errors.is_empty() {
         EXIT_OK
-    }
-}
-
-fn usb_row(device: &UsbAndroidDevice) -> UsbRow {
-    UsbRow {
-        serial: device.serial.clone(),
-        vendor_id: format!("{:04x}", device.vendor_id),
-        product_id: format!("{:04x}", device.product_id),
-        product: device.product.clone(),
-        manufacturer: device.manufacturer.clone(),
-        driver: device.driver.clone(),
-        adb_interface: device.adb_interface,
+    } else {
+        EXIT_INFRA
     }
 }
 
@@ -168,16 +115,6 @@ fn mdns_row(device: &MdnsAndroidDevice) -> MdnsRow {
         host: device.host.clone(),
         port: device.port,
         kind: device.kind.clone(),
-    }
-}
-
-fn product_label(device: &UsbAndroidDevice) -> String {
-    if device.product.is_empty() {
-        device.manufacturer.clone()
-    } else if device.manufacturer.is_empty() {
-        device.product.clone()
-    } else {
-        format!("{} {}", device.manufacturer, device.product)
     }
 }
 
@@ -1292,7 +1229,7 @@ impl<R: BufRead, W: Write> Session<'_, R, W> {
         match self
             .ui
             .ask_value(
-                "Address (HOST:PORT, host, or usb:SERIAL)",
+                "Address (HOST:PORT or host)",
                 default.as_ref(),
                 parse,
                 AndroidAddress::display,
@@ -1804,7 +1741,7 @@ impl<R: BufRead, W: Write> Session<'_, R, W> {
                     Err(error) => {
                         let _ = self.ui.say(format!("connection check failed: {error}"));
                         let _ = self.ui.say(
-                            "if the device is showing an 'Allow USB debugging?' prompt, accept it \
+                            "if the device is showing a debugging authorization prompt, accept it \
                              (and remember this computer), then retry",
                         );
                         match self
@@ -2051,31 +1988,6 @@ fn previous_stage(stage: Stage, answers: &Answers) -> Option<Stage> {
 fn discover() -> Discovery {
     let mut discovery = Discovery::default();
     let mut seen = HashSet::new();
-    match adb::discover_usb() {
-        Ok(devices) => {
-            let mut found = 0usize;
-            for device in devices.iter().filter(|device| device.adb_interface) {
-                found += 1;
-                let label = format!("USB {} ({})", product_label(device), device.serial);
-                discovery.routes.push(RouteOption {
-                    label,
-                    connection: DeviceConnection {
-                        transport: TransportKind::Usb,
-                        serial: Some(device.serial.clone()),
-                        ..DeviceConnection::default()
-                    },
-                });
-            }
-            if found == 0 {
-                discovery
-                    .notes
-                    .push("no USB device exposes the ADB interface".to_string());
-            }
-        }
-        Err(error) => discovery
-            .notes
-            .push(format!("USB discovery failed: {error}")),
-    }
     match adb::discover_mdns(Duration::from_secs(5)) {
         Ok(devices) => {
             let mut found = 0usize;
@@ -2129,7 +2041,6 @@ fn short_mdns_name(name: &str) -> String {
 #[derive(Debug, Clone)]
 enum AndroidAddress {
     Tcp { host: String, port: u16 },
-    Usb { serial: String },
 }
 
 impl AndroidAddress {
@@ -2141,32 +2052,18 @@ impl AndroidAddress {
                 port: Some(*port),
                 ..DeviceConnection::default()
             },
-            AndroidAddress::Usb { serial } => DeviceConnection {
-                transport: TransportKind::Usb,
-                serial: Some(serial.clone()),
-                ..DeviceConnection::default()
-            },
         }
     }
 
     fn display(&self) -> String {
         match self {
             AndroidAddress::Tcp { host, port } => format!("{host}:{port}"),
-            AndroidAddress::Usb { serial } => format!("usb:{serial}"),
         }
     }
 }
 
 fn parse_android_address(text: &str) -> Result<AndroidAddress, &'static str> {
     let text = text.trim();
-    if let Some(serial) = text.strip_prefix("usb:") {
-        if serial.is_empty() || serial.contains(char::is_whitespace) {
-            return Err("expected a USB serial after usb:");
-        }
-        return Ok(AndroidAddress::Usb {
-            serial: serial.to_string(),
-        });
-    }
     if let Some((host, port)) = text.rsplit_once(':') {
         let host = host.trim_start_matches('[').trim_end_matches(']');
         if host.is_empty() || port.is_empty() {
@@ -2187,7 +2084,7 @@ fn parse_android_address(text: &str) -> Result<AndroidAddress, &'static str> {
             port: adb::DEFAULT_TCP_PORT,
         });
     }
-    Err("expected HOST:PORT, a host (default port 5555), or usb:SERIAL")
+    Err("expected HOST:PORT or a host (default port 5555)")
 }
 
 fn parse_tvos_udid(text: &str) -> Result<String, String> {
@@ -2220,10 +2117,6 @@ fn parse_tvos_endpoint(text: &str) -> Result<String, String> {
 
 fn manual_default(connection: &DeviceConnection) -> Option<String> {
     match connection.transport {
-        TransportKind::Usb => connection
-            .serial
-            .as_ref()
-            .map(|serial| format!("usb:{serial}")),
         TransportKind::Tcp | TransportKind::Network => {
             connection.host.as_ref().map(|host| match connection.port {
                 Some(port) => format!("{host}:{port}"),
@@ -2361,8 +2254,7 @@ mod tests {
             default_port,
             AndroidAddress::Tcp { port: 5555, .. }
         ));
-        let usb = parse_android_address("usb:RMX3997").expect("usb");
-        assert!(matches!(usb, AndroidAddress::Usb { .. }));
+        assert!(parse_android_address("usb:RMX3997").is_err());
         assert!(parse_android_address("usb:").is_err());
         assert!(parse_android_address("host:0").is_err());
     }

@@ -4,8 +4,8 @@
 //! Both halves are type parameters: the runtime comes from
 //! [`Runtime`] and the USB backend
 //! from [`UsbBackend`], so a build may
-//! carry `tokio` and `smol`, `nusb` and `rusb`, and each call site says
-//! which it wants.
+//! carry `tokio` and `smol` (and optionally `rusb`), and each call site
+//! says which it wants.
 
 use embedded_io::ErrorType;
 
@@ -51,8 +51,7 @@ impl<E: core::fmt::Debug + core::fmt::Display> std::error::Error for ConnectErro
 /// serving `usb://` with backend `B`.
 ///
 /// ```ignore
-/// let t = any::connect::<Tokio, Nusb>("usb://18d1:4ee7").await?;
-/// let t = any::connect::<Smol, NoUsb>("tcp://127.0.0.1:5555").await?;
+/// let t = any::connect::<Tokio, NoUsb>("tcp://127.0.0.1:5555").await?;
 /// ```
 pub async fn connect<R, B>(
     uri_str: &str,
@@ -226,18 +225,6 @@ mod tests {
             );
             assert_eq!(format!("{}", err), "usb: no usb backend selected");
         }
-    }
-
-    #[cfg(all(feature = "nusb", feature = "rusb"))]
-    #[test]
-    fn both_usb_backends_can_be_selected_in_one_build() {
-        use crate::transport::{nusb::Nusb, rusb::Rusb, UsbBackend};
-
-        // Compiling this is the assertion: two backends, one build,
-        // chosen per call site rather than per feature set.
-        fn takes_backend<R, B: UsbBackend<R>>() {}
-        takes_backend::<TestRuntime, Nusb>();
-        takes_backend::<TestRuntime, Rusb>();
     }
 
     #[test]

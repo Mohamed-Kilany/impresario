@@ -218,6 +218,53 @@ data class DrmSnapshot(
 )
 
 /**
+ * App-scoped audio playback state from `dumpsys audio` players, filtered to
+ * the target process id. SYSTEM evidence: another app's players are never
+ * attributed to the target.
+ */
+data class AudioPlaybackSnapshot(
+    val hasPlayer: Boolean = false,
+    val playing: Boolean = false,
+    /** Normalized player states (`started`, `paused`, `stopped`, `idle`). */
+    val states: List<String> = emptyList(),
+    val usages: List<String> = emptyList(),
+    val playerTypes: List<String> = emptyList(),
+)
+
+/**
+ * Codec and DRM resources currently held by the target process in
+ * `dumpsys media.resource_manager`. SYSTEM evidence.
+ */
+data class MediaResourceSnapshot(
+    /** Codec client names (e.g. `OMX.realtek.video.decoder`, `c2.android.avc.decoder`). */
+    val codecs: List<String> = emptyList(),
+    /** Resource codec kinds (e.g. `video-codec`, `audio-codec`). */
+    val codecTypes: List<String> = emptyList(),
+    /** True when a secure codec is held; false when only non-secure codecs are. */
+    val secureCodec: Boolean? = null,
+    /** Active `drm-session` resources held by the target process. */
+    val drmSessions: Int = 0,
+)
+
+/**
+ * SurfaceFlinger layers belonging to the target package. [bufferSlot] and
+ * [bufferHandle] identify the buffer shown on [videoLayer]; a second sample
+ * with a different buffer shows that new frames are being presented.
+ * SYSTEM evidence: a changing video-surface buffer is a playback signal, and
+ * `secure`/`protectedContent`/secure codecs contribute to protected playback.
+ */
+data class SurfaceSnapshot(
+    val layers: List<String> = emptyList(),
+    val videoLayer: String? = null,
+    val secure: Boolean = false,
+    val protectedContent: Boolean = false,
+    val widthPx: Int? = null,
+    val heightPx: Int? = null,
+    val bufferSlot: Int? = null,
+    val bufferHandle: String? = null,
+)
+
+/**
  * Optional driver capabilities that only the real UiAutomator driver can
  * provide (they need `UiDevice.executeShellCommand` or the accessibility
  * service). Kept out of [UiDriver] so the spec interface stays exact; the
@@ -250,6 +297,15 @@ interface DriverExtras {
 
     /** Active MediaDrm sessions, when the platform exposes them. */
     fun drmSnapshot(): DrmSnapshot? = null
+
+    /** App-scoped audio playback players from the platform (SYSTEM). */
+    fun audioPlaybackSnapshot(): AudioPlaybackSnapshot? = null
+
+    /** Codec/DRM resources held by the target process (SYSTEM). */
+    fun mediaResourceSnapshot(): MediaResourceSnapshot? = null
+
+    /** SurfaceFlinger layers and shown video buffer for the target package (SYSTEM). */
+    fun surfaceSnapshot(): SurfaceSnapshot? = null
 
     /**
      * Share of non-uniform pixels in [rect] (0..100), decoded from the same

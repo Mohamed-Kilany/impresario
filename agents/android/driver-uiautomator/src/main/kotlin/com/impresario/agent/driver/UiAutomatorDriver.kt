@@ -19,6 +19,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import com.impresario.agent.AgentException
+import com.impresario.agent.AudioPlaybackSnapshot
 import com.impresario.agent.DeviceInfoData
 import com.impresario.agent.Direction
 import com.impresario.agent.DrmSnapshot
@@ -27,10 +28,12 @@ import com.impresario.agent.ElementHandle
 import com.impresario.agent.InspectorCapture
 import com.impresario.agent.InspectorCaptureOptions
 import com.impresario.agent.InspectorDriver
+import com.impresario.agent.MediaResourceSnapshot
 import com.impresario.agent.MediaSnapshot
 import com.impresario.agent.Rect
 import com.impresario.agent.SelectorSpec
 import com.impresario.agent.ShowingSnapshot
+import com.impresario.agent.SurfaceSnapshot
 import com.impresario.agent.UiDriver
 import impresario.v1.Impresario.InspectorNode
 import impresario.v1.Impresario.InspectorRect
@@ -825,6 +828,57 @@ class UiAutomatorDriver(
             ?: false
         if (!active) return null
         return DrmSnapshot(enabled = true, provider = provider)
+    }
+
+    /**
+     * Hookless audio channel: `dumpsys audio` lists AudioPlaybackConfiguration
+     * entries with uid/pid and state. Filtering to the target process keeps
+     * another app's audio from being attributed to this piece.
+     */
+    override fun audioPlaybackSnapshot(): AudioPlaybackSnapshot? {
+        val pkg = targetPackage()
+        if (pkg.isEmpty()) return null
+        val pids = targetPids(pkg)
+        if (pids.isEmpty()) return null
+        val output = runCatching { device.executeShellCommand("dumpsys audio") }.getOrNull() ?: return null
+        return MediaDumpsysParsers.parseAudio(output, pids)
+    }
+
+    /**
+     * Hookless decoder/DRM channel: MediaResourceManager lists codec and
+     * DRM-session resources per process. Only resources under the target pid
+     * are reported.
+     */
+    override fun mediaResourceSnapshot(): MediaResourceSnapshot? {
+        val pkg = targetPackage()
+        if (pkg.isEmpty()) return null
+        val pids = targetPids(pkg)
+        if (pids.isEmpty()) return null
+        val output = runCatching { device.executeShellCommand("dumpsys media.resource_manager") }
+            .getOrNull() ?: return null
+        return MediaDumpsysParsers.parseMediaResources(output, pids)
+    }
+
+    /**
+     * Hookless compositor channel: SurfaceFlinger layer flags, buffer size
+     * and shown video-surface buffer for the target package. A second sample
+     * taken by the collector shows whether the buffer is changing; flags are
+     * never inferred from other apps.
+     */
+    override fun surfaceSnapshot(): SurfaceSnapshot? {
+        val pkg = targetPackage()
+        if (pkg.isEmpty()) return null
+        val output = runCatching { device.executeShellCommand("dumpsys SurfaceFlinger") }.getOrNull()
+            ?: return null
+        return MediaDumpsysParsers.parseSurfaceFlinger(output, pkg)
+    }
+
+    private fun targetPackage(): String =
+        lastLaunchedPackage.ifEmpty { device.currentPackageName ?: "" }
+
+    private fun targetPids(pkg: String): Set<Int> {
+        val output = runCatching { device.executeShellCommand("pidof $pkg") }.getOrNull() ?: return emptySet()
+        return output.trim().split(Regex("\\s+")).mapNotNull { it.toIntOrNull() }.toSet()
     }
 
     /**

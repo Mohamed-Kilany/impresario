@@ -97,9 +97,9 @@ claim unverifiable. Hardware rows marked *unverified* have fixture coverage only
 | Showing pixels/coverage | CDP screenshot region | `UiAutomation` screenshot region | `XCUIScreen` screenshot region |
 | Image decoded | `complete`, `naturalWidth`, `decode()` | optional hook only; pixels cover occupancy | optional hook only; pixels cover occupancy |
 | Video decoded/frame | `readyState`, `getVideoPlaybackQuality`, `requestVideoFrameCallback` (fixtures use quality counters) | optional hook `decoded`; pixels cover presence; no frame counters | optional in-app hook; XCUITest cannot read AVPlayer |
-| Player status | HTMLMediaElement/AVPlay (authoritative) | MediaSession or optional hook, filtered to the target package | in-app hook only for third-party apps; no invented state |
-| Player properties | HTMLMediaElement/AVPlay fields and Web APIs | MediaSession fields; optional hook supplies the full set | in-app hook fields |
-| DRM enabled/provider | EME hook + `media.mediaKeys` | `dumpsys media.drm` only when an active session names the target package; hook overrides | in-app hook only |
+| Player status | HTMLMediaElement/AVPlay (authoritative) | MediaSession, hookless system audio + changing SurfaceFlinger video buffer, optional hook | AVAudioSession system audio, accessibility player controls/time labels (heuristic) + protected-surface probes, optional hook |
+| Player properties | HTMLMediaElement/AVPlay fields and Web APIs | MediaSession fields; hookless `secure`/`decoder`/`width`/`height`/`resolution` from codec/DRM resources and SurfaceFlinger; optional hook supplies the full set | optional hook fields; hookless `position`/`duration` heuristic fallback from player UI time labels, `secure` from gated protected-surface inference |
+| DRM enabled/provider | EME hook + `media.mediaKeys` | `media.resource_manager` DRM-session/secure-codec and SurfaceFlinger secure/protected flags (SYSTEM), `dumpsys media.drm` when active, hook overrides; provider needs hook | hook authoritative; hookless protected-surface inference (black region + UI Playing + active system audio) can corroborate enabled/FairPlay only when gated; provider not inferred from black alone |
 | DRM license/key status | EME session wrapper | optional hook only | in-app hook only |
 | Source URL | `currentSrc`, CSS `url(...)`, media element | MediaSession metadata or optional hook; showing.source is web-only | optional hook |
 | Network metadata | not implemented (`net_flow` unavailable) | not implemented | not implemented (pcapd/DVT are host-assisted and unshipped) |
@@ -139,17 +139,36 @@ implementation is in `driver-uiautomator`.
   occupancy, and optional hook values for decoded/source. The hook's dedicated `showing`
   object is authoritative; pixels alone prove occupancy, not decode.
 - **Player**: `dumpsys media_session` playback state (the block for the target package; no
-  fallback to another app's session). `state=` is authoritative only when that session
-  reports it; otherwise it stays unverifiable. When the optional app hook reports a media
-  snapshot, it takes precedence and evidence is labelled `app_hook`; MediaSession evidence
-  stays `media_session`. AudioManager is deliberately not used because it is system-wide,
-  not app-scoped.
-- **DRM**: `dumpsys media.drm` evidence only when the dump names the target package and
-  lists an active session. Provider is derived conservatively. The app hook overrides the
-  dump and is labelled `app_hook`. `DRM-disabled` is not inferred from an empty dump;
-  license/key status and security level generally need the hook.
-- **Not available**: reliable decoded flag, codec, framerate or dropped frames for arbitrary
-  players without the hook; no SurfaceFlinger parser or network collector is shipped yet.
+  fallback to another app's session) plus hookless system channels. `dumpsys audio`
+  (`AudioPlaybackConfiguration` entries) is filtered to the current target pids, so
+  another app's player is never attributed to this piece; `started` maps to `Playing` and
+  `paused` to `Paused`, labelled `audio_playback` SYSTEM. `SurfaceFlinger` layer flags,
+  buffer size and the shown video-layer buffer handle/slot for the target package are
+  sampled twice during a player probe: a changing buffer maps to `Playing`, an unchanged
+  buffer to `Paused`, labelled `surfaceflinger` SYSTEM (requires the same target video
+  layer with buffer state in both samples; a missing value stays absent). When the optional app hook
+  reports a media snapshot, it takes precedence as `app_hook` AUTHORITATIVE; MediaSession
+  evidence stays `media_session`. Two independent SYSTEM channels (for example audio
+  `started` plus advancing frames) corroborate `state=Playing/Paused` at the default
+  confidence; a single channel is only `inferred`.
+- **Properties**: `decoder` comes from the target pid's codec client name in
+  `dumpsys media.resource_manager`; `secure` from a secure codec, DRM session or
+  secure/protected SurfaceFlinger layer; `width`/`height`/`resolution` fall back to the
+  target video layer's buffer size when MediaSession omits them. `media.resource_manager`
+  codecs and `drm-session` resources are parsed only under the target pid. Framerate,
+  bitrate, dropped frames and audio/video codec properties still need the hook.
+- **DRM**: hookless SYSTEM signals are an active `drm-session` resource or secure codec
+  held by the target pid (`media.resource_manager`) and a secure/hasProtectedContent
+  SurfaceFlinger layer for the target package. Independent signals corroborate
+  `drm.enabled=true`; their absence never proves DRM is disabled. `dumpsys media.drm`
+  evidence is SYSTEM (not authoritative) and only when the dump names the target package
+  with an active session; provider is derived conservatively and needs the hook where
+  the dump does not name it. The app hook overrides and is labelled `app_hook`
+  AUTHORITATIVE. `license`, `keyStatus`, `securityLevel` and `hdcp` need the hook.
+- **Not available**: reliable decoded flag, framerate or dropped frames for arbitrary
+  players without the hook; no network collector is shipped yet. System audio is parsed
+  from `dumpsys audio` instead of global `AudioManager` state, and SurfaceFlinger /
+  `media.resource_manager` parsers are app-scoped as described above.
 - **Hook**: debug-only SDK requires `ImpresarioHook.start(context)` once, then writes an
   `IMPRESARIO_HOOK` JSON line including its package; the driver reads the latest line from
   logcat, rejects a foreign package and treats the snapshot as authoritative. The
@@ -169,8 +188,24 @@ The Apple agent therefore does not invent player or DRM state:
 
 - Showing: element presence/visibility/hittability, screenshot-region coverage, and an
   optional hook for decoded/source.
-- Player/DRM: evidence comes from the optional in-app hook. Without it, the claims are
-  `unverifiable`; a missing selected element still authoritatively contradicts state.
+- Player/DRM hookless channels: `AVAudioSession.isOtherAudioPlaying` /
+  `secondaryAudioShouldBeSilencedHint` is SYSTEM audio activity (`audio_session`; the
+  runner stays silent, and `otherAudioPlaying=false` is never proof of pause by itself);
+  player-control labels/identifiers and time values from the target's accessibility tree
+  feed pure `NowPlayingUIHeuristics` (`now_playing_ui`, HEURISTIC; a Pause control implies
+  `Playing`, Play/Resume implies `Paused`, generic toggles stay ambiguous); screenshot
+  region luminance gives `coverage`, `blackFraction` and mean luminance (`screenshot_region`,
+  HEURISTIC for black fraction). Elapsed/duration UI values are a HEURISTIC fallback for
+  `position`/`duration` only when no hook is present.
+- Protected-surface inference: when no hook reports DRM, `drm.enabled=true` and
+  `FairPlay` can be corroborated only when the selected region is >=85% black **and** the
+  UI reports playing **and** system audio is active (three independent sources, two
+  heuristic plus one SYSTEM). A black region alone, or black with only one of the other
+  signals, never yields a DRM verdict; absence (visible picture or inactive audio) never
+  proves DRM disabled. Provider is never claimed from black alone. `license`, `keyStatus`,
+  `securityLevel` and `hdcp` still need the hook; an in-app hook remains AUTHORITATIVE.
+- Without either the hook or corroborated hookless signals, claims stay `unverifiable`; a
+  missing selected element still authoritatively contradicts state.
 - The Apple stub ships local H.264/AAC media, a still image, an intentionally empty image
   slot and Apple's public BipBop HLS stream. It reports through the Swift hook when the
   runner is listening.
@@ -306,9 +341,16 @@ run view shows the same redacted `probe`, `reason` and `observed.*` details unde
 a failed or unverifiable step. MCP runs inherit the same planner, probe commands
 and policy.
 
-The live command and MCP tool are covered by mock-agent CLI/MCP tests. Physical
-device runs of the new command are still pending; the existing LG/Tizen/Apple TV
-hardware evidence exercised the same probe commands through `run`.
+The live command and MCP tool are covered by mock-agent CLI/MCP tests. On
+2026-12-30 `impresario probe` was physically run on production STC TV on
+`androidtv` for `player` (`state=Playing`) and `drm` (`drm.enabled=true`),
+both corroborated from hookless SYSTEM evidence (CI artifacts at `067b150`,
+runs `20261230-082425-aa87` and `20261230-082441-1a50`). The `appletv`
+hookless validation used the same probe through `run` (trailer navigation and
+`key down` control wake in one session; clear-trailer `state=Playing`
+corroborated, protected-DRM positive inference blocked by the signed-out STC
+TV login); existing LG/Tizen/Apple TV hardware evidence also exercised the
+same probe commands through `run`.
 
 ## Fixtures
 
@@ -327,8 +369,9 @@ the optional hook contract is exercised by
 `web_app_hook_supplies_authoritative_player_evidence`. The Android and Apple fixture apps
 compile in their own toolchains. Android playback probes ran on hardware on 2026-11-16:
 the Galaxy A51 phone (`run 20261116-102116-0599`) and TCL TV (`run 20261116-102211-2f1f`)
-passed `Showing` coverage/decoded and `Player` Playing with position/duration/muted, while
-USB remains deferred (`HD-5`/`HD-8`). The Apple TV hook/position/resolution path and the
+passed `Showing` coverage/decoded and `Player` Playing with position/duration/muted; Android
+USB support was later removed completely (I-265), so Android devices use TCP/wireless
+debugging only. The Apple TV hook/position/resolution path and the
 uniform empty-slot control ran on hardware on 2026-11-04, while Apple decoder/DRM claims
 remain unverifiable (`HD-1`). Web probes on all five managed Chromium archives
 (Linux, macOS and Windows) were exercised by the T3-R9 CI matrix run
@@ -343,10 +386,13 @@ remain unverifiable (`HD-1`). Web probes on all five managed Chromium archives
   passed on both (105/105 steps). On Android the 2026-11-16 phone/TV runs passed
   `Showing` coverage/decoded and `Player` state/position/duration/muted on the
   stub Media screen, and paused playback passed on both targets (stable
-  position, `rate=0`, then `rate=1`); Android DRM remains fixture/vendor-dependent
-  and USB is deferred. On the Apple TV the hook/position/resolution path and
-  `Showing` coverage ran on 2026-11-04; paused playback passed on both Apple
-  targets on 2026-11-16; decoder/DRM stayed unverifiable.
+  position, `rate=0`, then `rate=1`); Android DRM remains vendor-dependent
+  and hookless player/DRM channels are covered in the 2026-12-30 entry in
+  `docs/STATUS.md`, while Android phone and iOS mobile validation is deferred
+  by decision. Android USB was removed (I-265). On the Apple TV the
+  hook/position/resolution path and `Showing` coverage ran on 2026-11-04;
+  paused playback passed on both Apple targets on 2026-11-16; decoder/DRM
+  without the hook or corroborated hookless signals stayed unverifiable.
 - Apple host-side DVT/syslog/pcapd evidence remains unimplemented. The in-app hook
   over loopback is now hardware-tested (2026-11-04), including honest `unverifiable`
   decoder/DRM results. The iPhone transport and its `Player => Video Playing` check
